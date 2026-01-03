@@ -8,6 +8,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+@MainActor
 struct LibraryView: View {
     @StateObject private var bookManager = BookManager()
     @State private var showFileImporter = false
@@ -151,7 +152,9 @@ struct LibraryView: View {
         switch result {
         case .success(let urls):
             if let url = urls.first {
-                _ = bookManager.importBook(from: url)
+                Task {
+                    _ = await bookManager.importBook(from: url)
+                }
             }
         case .failure(let error):
             bookManager.errorMessage = error.localizedDescription
@@ -160,6 +163,7 @@ struct LibraryView: View {
 }
 
 // MARK: - Modern Grid Item
+@MainActor
 struct BookGridItem: View {
     let book: Book
     @ObservedObject var bookManager: BookManager
