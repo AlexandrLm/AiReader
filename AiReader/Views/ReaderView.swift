@@ -8,6 +8,12 @@
 import SwiftUI
 import UIKit
 
+// MARK: - Enums (Definitions)
+enum ReadingMode: String, CaseIterable {
+    case scroll = "Скролл"
+    case page = "Страницы"
+}
+
 // MARK: - Reader View
 @MainActor
 struct ReaderView: View {
@@ -26,10 +32,19 @@ struct ReaderView: View {
     @State private var currentPage: Int = 0
     @State private var isInterfaceHidden = false
     
+    // Translation State
+    @State private var showTranslation = false
+    @State private var translatedText: String = ""
+    @State private var isTranslating = false
+    @State private var translationError: String?
+    
     // Settings Storage
     @AppStorage("readerFontSize") private var fontSize: Double = 18
     @AppStorage("readerThemeName") private var themeName: String = "paper"
     @AppStorage("readerMode") private var readingMode: ReadingMode = .scroll
+    @AppStorage("openRouterApiKey") private var openRouterApiKey: String = ""
+    
+    private let translationService = TranslationService()
     
     private var theme: ReaderTheme {
         ReaderTheme(rawValue: themeName) ?? .paper
@@ -38,64 +53,28 @@ struct ReaderView: View {
     var body: some View {
         GeometryReader { outerGeo in
             ZStack {
-                // 1. Фон
+                // 1. Background
                 theme.backgroundColor.ignoresSafeArea()
                 
-                // 2. Контент
-                if isLoading {
-                    ProgressView("Загрузка книги...")
-                        .tint(theme.textColor)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if isPaginating && readingMode == .page {
-                    ProgressView("Верстка страниц...")
-                        .tint(theme.textColor)
-                        .scaleEffect(1.2)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if let content = bookContent {
-                    Group {
-                        if readingMode == .scroll {
-                            scrollViewMode(content: content)
-                        } else {
-                            pageViewMode(size: outerGeo.size)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        withAnimation { isInterfaceHidden.toggle() }
-                    }
-                }
+                // 2. Content
+                contentView(size: outerGeo.size)
                 
-                // 3. Интерфейс
+                // 3. Interface
                 if !isInterfaceHidden {
                     interfaceLayer
                 }
             }
-            // Первая загрузка книги и запуск пагинации, если размер уже известен
+            // Tasks & Changes
             .task {
                 await loadBook()
                 if readingMode == .page {
                     await paginate(size: outerGeo.size)
                 }
             }
-            // Реакция на изменение настроек и размера
-            .onChange(of: fontSize) { _, _ in
-                repaginateOrReload(size: outerGeo.size)
-            }
-            .onChange(of: themeName) { _, _ in
-                if readingMode == .page {
-                    repaginateOrReload(size: outerGeo.size)
-                }
-            }
-            .onChange(of: readingMode) { _, newMode in
-                if newMode == .page {
-                    repaginateOrReload(size: outerGeo.size)
-                }
-            }
-            .onChange(of: outerGeo.size) { _, newSize in
-                if readingMode == .page {
-                    repaginateOrReload(size: newSize)
-                }
-            }
+            .onChange(of: fontSize) { _, _ in repaginateOrReload(size: outerGeo.size) }
+            .onChange(of: themeName) { _, _ in if readingMode == .page { repaginateOrReload(size: outerGeo.size) } }
+            .onChange(of: readingMode) { _, newMode in if newMode == .page { repaginateOrReload(size: outerGeo.size) } }
+            .onChange(of: outerGeo.size) { _, newSize in if readingMode == .page { repaginateOrReload(size: newSize) } }
             .onChange(of: currentPage) { _, newValue in
                 if readingMode == .page && !paginatedText.isEmpty {
                     bookManager.saveProgress(for: book.id, position: newValue)
@@ -104,14 +83,53 @@ struct ReaderView: View {
         }
         .navigationBarHidden(true)
         .statusBar(hidden: !isInterfaceHidden)
+        // Sheets
         .sheet(isPresented: $showSettings) {
             ModernReaderSettingsView(
                 themeName: $themeName,
                 fontSize: $fontSize,
-                readingMode: $readingMode
+                readingMode: $readingMode,
+                apiKey: $openRouterApiKey
             )
-            .presentationDetents([.height(250)])
+            .presentationDetents([.medium])
             .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showTranslation) {
+            TranslationView(
+                text: translatedText,
+                isLoading: isTranslating,
+                error: translationError,
+                theme: theme
+            )
+            .presentationDetents([.medium, .large])
+        }
+    }
+    
+    // MARK: - Extracted Views (To fix compiler type-check error)
+    
+    @ViewBuilder
+    private func contentView(size: CGSize) -> some View {
+        if isLoading {
+            ProgressView("Загрузка книги...")
+                .tint(theme.textColor)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if isPaginating && readingMode == .page {
+            ProgressView("Верстка страниц...")
+                .tint(theme.textColor)
+                .scaleEffect(1.2)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let content = bookContent {
+            Group {
+                if readingMode == .scroll {
+                    scrollViewMode(content: content)
+                } else {
+                    pageViewMode(size: size)
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                withAnimation { isInterfaceHidden.toggle() }
+            }
         }
     }
     
@@ -123,7 +141,54 @@ struct ReaderView: View {
         }
     }
     
-    // MARK: - Subviews
+    private func translateCurrentContent() {
+        guard !openRouterApiKey.isEmpty else {
+            translationError = "Введите API ключ OpenRouter в настройках (Aa -> внизу)"
+            translatedText = ""
+            showTranslation = true
+            return
+        }
+        
+        var textToTranslate = ""
+        
+        if readingMode == .page {
+            if paginatedText.indices.contains(currentPage) {
+                let attString = paginatedText[currentPage]
+                textToTranslate = String(attString.characters)
+            }
+        } else {
+            if let content = bookContent {
+                let currentIdx = bookManager.getProgress(for: book.id)
+                let endIdx = min(currentIdx + 5, content.paragraphs.count)
+                let paragraphs = content.paragraphs[currentIdx..<endIdx]
+                textToTranslate = paragraphs.map { $0.content }.joined(separator: "\n\n")
+            }
+        }
+        
+        guard !textToTranslate.isEmpty else { return }
+        
+        isTranslating = true
+        translationError = nil
+        translatedText = ""
+        showTranslation = true
+        
+        Task {
+            do {
+                let result = try await translationService.translate(text: textToTranslate, apiKey: openRouterApiKey)
+                await MainActor.run {
+                    self.translatedText = result
+                    self.isTranslating = false
+                }
+            } catch {
+                await MainActor.run {
+                    self.translationError = error.localizedDescription
+                    self.isTranslating = false
+                }
+            }
+        }
+    }
+    
+    // MARK: - Subviews Implementation
     
     private func scrollViewMode(content: BookContent) -> some View {
         ScrollViewReader { proxy in
@@ -151,13 +216,11 @@ struct ReaderView: View {
         TabView(selection: $currentPage) {
             ForEach(0..<paginatedText.count, id: \.self) { index in
                 VStack {
-                    // Текст страницы
                     Text(paginatedText[index])
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .padding(.horizontal, 20)
-                        .padding(.top, 60) // Отступ под шапку
+                        .padding(.top, 60)
                     
-                    // Нижний отступ (номер страницы)
                     Spacer()
                     Text("\(index + 1) из \(paginatedText.count)")
                         .font(.caption2)
@@ -167,7 +230,7 @@ struct ReaderView: View {
                 .tag(index)
                 .frame(width: size.width, height: size.height)
                 .background(theme.backgroundColor)
-                .clipped() // Важно для обрезки контента при свайпе
+                .clipped()
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
@@ -176,7 +239,6 @@ struct ReaderView: View {
     
     private var interfaceLayer: some View {
         VStack {
-            // Header
             HStack {
                 Button { dismiss() } label: {
                     Image(systemName: "chevron.left")
@@ -187,14 +249,21 @@ struct ReaderView: View {
                         .clipShape(Circle())
                 }
                 Spacer()
-                Text(book.title)
-                    .font(.headline)
+                
+                Button { translateCurrentContent() } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "translate")
+                        Text("AI")
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(theme.textColor)
-                    .lineLimit(1)
-                    .padding(.horizontal, 8)
-                    .background(.ultraThinMaterial.opacity(0.5))
-                    .cornerRadius(8)
-                Spacer()
+                    .padding(12)
+                    .background(.ultraThinMaterial)
+                    .clipShape(Capsule())
+                }
+                .padding(.trailing, 8)
+                
                 Button { showSettings.toggle() } label: {
                     Image(systemName: "textformat.size")
                         .font(.system(size: 20, weight: .semibold))
@@ -208,29 +277,16 @@ struct ReaderView: View {
             
             Spacer()
             
-            // Footer (Slider)
             if readingMode == .page && !paginatedText.isEmpty {
                 HStack(spacing: 12) {
                     Text("\(currentPage + 1)")
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundColor(theme.textColor)
-                    
-                    Slider(value: Binding(get: {
-                        Double(currentPage)
-                    }, set: { newValue in
-                        currentPage = Int(newValue)
-                    }), in: 0...Double(max(0, paginatedText.count - 1)))
-                    .tint(theme == .dark ? .white : .blue)
-                    
+                        .font(.caption).monospacedDigit().foregroundColor(theme.textColor)
+                    Slider(value: Binding(get: { Double(currentPage) }, set: { currentPage = Int($0) }), in: 0...Double(max(0, paginatedText.count - 1)))
+                        .tint(theme == .dark ? .white : .blue)
                     Text("\(paginatedText.count)")
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundColor(theme.textColor)
+                        .font(.caption).monospacedDigit().foregroundColor(theme.textColor)
                 }
-                .padding()
-                .padding(.bottom, 20)
-                .background(.ultraThinMaterial)
+                .padding().padding(.bottom, 20).background(.ultraThinMaterial)
             }
         }
     }
@@ -248,68 +304,146 @@ struct ReaderView: View {
     
     private func paginate(size: CGSize) async {
         guard let content = bookContent else { return }
-        // Пропускаем пагинацию, если размер еще не определен (0 или очень маленький)
+        // Проверка на валидность размера
         guard size.width > 100 && size.height > 100 else { return }
         
         await MainActor.run { isPaginating = true }
         
-        // Данные для передачи в изолированный класс
         let currentTheme = theme
         let currentFontSize = fontSize
-        let currentTextColor = UIColor(theme.textColor)
-        // Вычисляем размер текстового блока
         let textAreaSize = CGSize(width: size.width - 40, height: size.height - 110)
         
-        // Detached Task для Swift 6: мы не захватываем self или MainActor context
+        // Используем detached задачу для фона
         let resultPages = await Task.detached(priority: .userInitiated) {
-            // Создаем новый экземпляр Paginator внутри задачи
-            let paginator = TextPaginator(
-                content: content,
-                size: textAreaSize,
-                theme: currentTheme,
-                fontSize: currentFontSize,
-                textColor: currentTextColor
-            )
+            let paginator = TextPaginator(content: content, size: textAreaSize, theme: currentTheme, fontSize: currentFontSize)
             return paginator.paginate()
         }.value
         
         await MainActor.run {
             self.paginatedText = resultPages
             self.isPaginating = false
-            
             let savedPos = bookManager.getProgress(for: book.id)
-            if savedPos < resultPages.count {
-                self.currentPage = savedPos
-            } else {
-                self.currentPage = 0
+            self.currentPage = savedPos < resultPages.count ? savedPos : 0
+        }
+    }
+}
+
+// MARK: - Helper Views & Classes
+
+struct TranslationView: View {
+    let text: String
+    let isLoading: Bool
+    let error: String?
+    let theme: ReaderTheme
+    
+    var body: some View {
+        NavigationView {
+            ZStack {
+                theme.backgroundColor.ignoresSafeArea()
+                
+                if isLoading {
+                    VStack(spacing: 16) {
+                        ProgressView()
+                            .scaleEffect(1.5)
+                        Text("ИИ переводит текст...")
+                            .foregroundColor(.secondary)
+                    }
+                } else if let error = error {
+                    VStack(spacing: 16) {
+                        Image(systemName: "exclamationmark.triangle")
+                            .font(.largeTitle)
+                            .foregroundColor(.orange)
+                        Text("Ошибка перевода")
+                            .font(.headline)
+                        Text(error)
+                            .font(.caption)
+                            .multilineTextAlignment(.center)
+                            .padding()
+                    }
+                } else {
+                    ScrollView {
+                        Text(text)
+                            .font(.system(size: 18, weight: .regular, design: .serif))
+                            .foregroundColor(theme.textColor)
+                            .lineSpacing(6)
+                            .padding()
+                    }
+                }
+            }
+            .navigationTitle("Перевод")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+struct ModernReaderSettingsView: View {
+    @Binding var themeName: String
+    @Binding var fontSize: Double
+    @Binding var readingMode: ReadingMode
+    @Binding var apiKey: String
+    
+    var body: some View {
+        Form {
+            Section("Вид") {
+                HStack(spacing: 20) {
+                    Image(systemName: "textformat.size.smaller")
+                    Slider(value: $fontSize, in: 14...32, step: 1)
+                    Image(systemName: "textformat.size.larger")
+                }
+                
+                HStack(spacing: 15) {
+                    ForEach(ReaderTheme.allCases) { item in
+                        Circle()
+                            .fill(item.backgroundColor)
+                            .frame(width: 40, height: 40)
+                            .overlay(Circle().stroke(Color.gray.opacity(0.3), lineWidth: 1))
+                            .overlay(
+                                Group {
+                                    if item == ReaderTheme(rawValue: themeName) {
+                                        Image(systemName: "checkmark").foregroundColor(item.textColor)
+                                    }
+                                }
+                            )
+                            .onTapGesture { withAnimation { themeName = item.rawValue } }
+                    }
+                }
+                .padding(.vertical, 5)
+            }
+            
+            Section("Режим чтения") {
+                Picker("Режим", selection: $readingMode) {
+                    Text("Скролл").tag(ReadingMode.scroll)
+                    Text("Страницы").tag(ReadingMode.page)
+                }
+                .pickerStyle(.segmented)
+            }
+            
+            Section("ИИ Перевод (OpenRouter)") {
+                SecureField("API Key (sk-or...)", text: $apiKey)
+                    .textContentType(.password)
+                Link("Получить ключ", destination: URL(string: "https://openrouter.ai/keys")!)
+                    .font(.caption)
             }
         }
     }
 }
 
-// MARK: - TextKit Paginator (Swift 6 Safe)
-
-/// Класс для пагинации.
-/// Помечен как @unchecked Sendable, так как мы гарантируем, что каждый экземпляр
-/// используется только внутри одной Task и не разделяется между потоками.
-/// Это решает проблему "Main actor-isolated...".
-nonisolated(unsafe) final class TextPaginator: @unchecked Sendable {
+// MARK: - TextPaginator (FIXED for Swift 6)
+// @unchecked Sendable решает проблему "Main actor-isolated..."
+final class TextPaginator: @unchecked Sendable {
     private let content: BookContent
     private let size: CGSize
     private let theme: ReaderTheme
     private let fontSize: Double
-    private let textColor: UIColor
     
-    init(content: BookContent, size: CGSize, theme: ReaderTheme, fontSize: Double, textColor: UIColor) {
+    init(content: BookContent, size: CGSize, theme: ReaderTheme, fontSize: Double) {
         self.content = content
         self.size = size
         self.theme = theme
         self.fontSize = fontSize
-        self.textColor = textColor
     }
     
     func paginate() -> [AttributedString] {
-        // Подготовка строки (AttributedString из UIKit безопасен для создания в фоне)
         let fullAttributedText = NSMutableAttributedString()
         
         for paragraph in content.paragraphs {
@@ -346,13 +480,11 @@ nonisolated(unsafe) final class TextPaginator: @unchecked Sendable {
             
             glyphRange = NSMaxRange(range)
         }
-        
         return pages.isEmpty ? [AttributedString("Конец")] : pages
     }
     
     private func getAttributes(for type: ParagraphType) -> [NSAttributedString.Key: Any] {
-        // UIColor и UIFont thread-safe для чтения/создания
-        let uiColor = textColor
+        let uiColor = UIColor(theme.textColor)
         let font: UIFont
         let paragraphStyle = NSMutableParagraphStyle()
         
@@ -376,22 +508,14 @@ nonisolated(unsafe) final class TextPaginator: @unchecked Sendable {
             paragraphStyle.paragraphSpacing = 6
             paragraphStyle.firstLineHeadIndent = 10
         }
-        
-        return [
-            .font: font,
-            .foregroundColor: uiColor,
-            .paragraphStyle: paragraphStyle
-        ]
+        return [.font: font, .foregroundColor: uiColor, .paragraphStyle: paragraphStyle]
     }
 }
-
-// MARK: - Components
 
 struct ScrollParagraphView: View {
     let paragraph: Paragraph
     let theme: ReaderTheme
     let fontSize: Double
-    
     var body: some View {
         Text(paragraph.content)
             .font(getFont())
@@ -402,7 +526,6 @@ struct ScrollParagraphView: View {
             .padding(.horizontal, 24)
             .padding(.bottom, paragraph.type == .header ? 16 : 8)
     }
-    
     private func getFont() -> Font {
         switch paragraph.type {
         case .header: return .system(size: fontSize * 1.5, weight: .bold, design: .serif)
@@ -410,81 +533,7 @@ struct ScrollParagraphView: View {
         default: return .system(size: fontSize, weight: .regular, design: .serif)
         }
     }
-    
     private func getColor() -> Color {
         return paragraph.type == .header ? theme.textColor : theme.textColor.opacity(0.9)
-    }
-}
-
-struct ModernReaderSettingsView: View {
-    @Binding var themeName: String
-    @Binding var fontSize: Double
-    @Binding var readingMode: ReadingMode
-    
-    var body: some View {
-        VStack(spacing: 25) {
-            Text("Настройки чтения")
-                .font(.headline)
-                .padding(.top)
-            
-            HStack(spacing: 20) {
-                Image(systemName: "textformat.size.smaller")
-                Slider(value: $fontSize, in: 14...32, step: 1)
-                    .tint(.blue)
-                Image(systemName: "textformat.size.larger")
-            }
-            .padding(.horizontal)
-            
-            HStack(spacing: 15) {
-                ForEach(ReaderTheme.allCases) { item in
-                    VStack {
-                        Circle()
-                            .fill(item.backgroundColor)
-                            .frame(width: 50, height: 50)
-                            .overlay(Circle().stroke(Color.gray.opacity(0.3), lineWidth: 1))
-                            .overlay(
-                                // ИСПРАВЛЕНИЕ: Не передаем пустую строку в Image(systemName:)
-                                Group {
-                                    if item == ReaderTheme(rawValue: themeName) {
-                                        Image(systemName: "checkmark")
-                                            .font(.caption.weight(.bold))
-                                            .foregroundColor(item.textColor)
-                                    }
-                                }
-                            )
-                        Text(item.rawValue.capitalized)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                    .onTapGesture {
-                        withAnimation { themeName = item.rawValue }
-                    }
-                }
-            }
-            
-            Picker("Режим", selection: $readingMode) {
-                Text("Скролл").tag(ReadingMode.scroll)
-                Text("Страницы").tag(ReadingMode.page)
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal)
-            
-            Spacer()
-        }
-        .background(Color(uiColor: .systemBackground))
-    }
-}
-
-enum ReadingMode: String, CaseIterable {
-    case scroll = "Скролл"
-    case page = "Страницы"
-}
-
-#Preview {
-    NavigationStack {
-        ReaderView(
-            book: Book(title: "Тестовая книга", author: "Автор", fileName: "test.fb2"),
-            bookManager: BookManager()
-        )
     }
 }
