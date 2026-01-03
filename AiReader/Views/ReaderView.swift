@@ -32,19 +32,15 @@ struct ReaderView: View {
     @State private var currentPage: Int = 0
     @State private var isInterfaceHidden = false
     
-    // Translation State
-    @State private var showTranslation = false
-    @State private var translatedText: String = ""
-    @State private var isTranslating = false
-    @State private var translationError: String?
+    // Translation State (New)
+    @StateObject private var translationManager = TranslationManager()
+    @State private var showTranslationMode = false // Переключатель Оригинал/Перевод
     
     // Settings Storage
     @AppStorage("readerFontSize") private var fontSize: Double = 18
     @AppStorage("readerThemeName") private var themeName: String = "paper"
     @AppStorage("readerMode") private var readingMode: ReadingMode = .scroll
     @AppStorage("openRouterApiKey") private var openRouterApiKey: String = ""
-    
-    private let translationService = TranslationService()
     
     private var theme: ReaderTheme {
         ReaderTheme(rawValue: themeName) ?? .paper
@@ -67,6 +63,10 @@ struct ReaderView: View {
             // Tasks & Changes
             .task {
                 await loadBook()
+                // Конфигурируем менеджер переводов после загрузки контента
+                if let content = bookContent {
+                    translationManager.configure(bookId: book.id, content: content, apiKey: openRouterApiKey)
+                }
                 if readingMode == .page {
                     await paginate(size: outerGeo.size)
                 }
@@ -78,6 +78,31 @@ struct ReaderView: View {
             .onChange(of: currentPage) { _, newValue in
                 if readingMode == .page && !paginatedText.isEmpty {
                     bookManager.saveProgress(for: book.id, position: newValue)
+                }
+            }
+            // При изменении API ключа или включении перевода, передаем ключ менеджеру
+            .onChange(of: openRouterApiKey) { _, newKey in
+                if let content = bookContent {
+                    translationManager.configure(bookId: book.id, content: content, apiKey: newKey)
+                }
+            }
+            // Триггер перевода при переключении режима или смене страницы
+            .onChange(of: showTranslationMode) { _, isTranslation in
+                if isTranslation && readingMode == .page {
+                    // Немедленная пагинация с подменой текста
+                    repaginateOrReload(size: outerGeo.size)
+                }
+                // В скролл режиме обновление происходит в onAppear параграфов
+                if isTranslation {
+                    let currentPos = bookManager.getProgress(for: book.id)
+                    translationManager.ensureTranslation(for: currentPos)
+                }
+            }
+            // При смене страницы (Page Mode) запускаем перевод для новой страницы
+            .onChange(of: currentPage) { _, newVal in
+                if showTranslationMode && readingMode == .page {
+                    let approxIndex = newVal * 3 // Грубая оценка
+                    translationManager.ensureTranslation(for: approxIndex)
                 }
             }
         }
@@ -94,15 +119,7 @@ struct ReaderView: View {
             .presentationDetents([.medium])
             .presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $showTranslation) {
-            TranslationView(
-                text: translatedText,
-                isLoading: isTranslating,
-                error: translationError,
-                theme: theme
-            )
-            .presentationDetents([.medium, .large])
-        }
+        // Убрали .sheet(showTranslation) - оно больше не нужно
     }
     
     // MARK: - Extracted Views (To fix compiler type-check error)
@@ -140,53 +157,7 @@ struct ReaderView: View {
             }
         }
     }
-    
-    private func translateCurrentContent() {
-        guard !openRouterApiKey.isEmpty else {
-            translationError = "Введите API ключ OpenRouter в настройках (Aa -> внизу)"
-            translatedText = ""
-            showTranslation = true
-            return
-        }
-        
-        var textToTranslate = ""
-        
-        if readingMode == .page {
-            if paginatedText.indices.contains(currentPage) {
-                let attString = paginatedText[currentPage]
-                textToTranslate = String(attString.characters)
-            }
-        } else {
-            if let content = bookContent {
-                let currentIdx = bookManager.getProgress(for: book.id)
-                let endIdx = min(currentIdx + 5, content.paragraphs.count)
-                let paragraphs = content.paragraphs[currentIdx..<endIdx]
-                textToTranslate = paragraphs.map { $0.content }.joined(separator: "\n\n")
-            }
-        }
-        
-        guard !textToTranslate.isEmpty else { return }
-        
-        isTranslating = true
-        translationError = nil
-        translatedText = ""
-        showTranslation = true
-        
-        Task {
-            do {
-                let result = try await translationService.translate(text: textToTranslate, apiKey: openRouterApiKey)
-                await MainActor.run {
-                    self.translatedText = result
-                    self.isTranslating = false
-                }
-            } catch {
-                await MainActor.run {
-                    self.translationError = error.localizedDescription
-                    self.isTranslating = false
-                }
-            }
-        }
-    }
+
     
     // MARK: - Subviews Implementation
     
@@ -195,8 +166,23 @@ struct ReaderView: View {
             ScrollView(showsIndicators: true) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(content.paragraphs.enumerated()), id: \.offset) { index, paragraph in
-                        ScrollParagraphView(paragraph: paragraph, theme: theme, fontSize: fontSize)
-                            .id(index)
+                        // Передаем текущий перевод и режим
+                        let translation = showTranslationMode ? translationManager.translations[paragraph.id] : nil
+                        
+                        ScrollParagraphView(
+                            paragraph: paragraph,
+                            theme: theme,
+                            fontSize: fontSize,
+                            translatedText: translation,
+                            isLoadingTranslation: showTranslationMode && translation == nil
+                        )
+                        .id(index)
+                        .onAppear {
+                            // Запускаем перевод, когда параграф виден (особенно важные для контекста)
+                            if showTranslationMode {
+                                translationManager.ensureTranslation(for: index)
+                            }
+                        }
                     }
                 }
                 .padding(.vertical, 60)
@@ -250,19 +236,57 @@ struct ReaderView: View {
                 }
                 Spacer()
                 
-                Button { translateCurrentContent() } label: {
+                // Кнопка-переключатель режима перевода
+                Button {
+                    showTranslationMode.toggle()
+                    // При включении пытаемся сразу получить перевод для текущей позиции
+                    if showTranslationMode {
+                        let currentPos = readingMode == .page ? currentPage * 3 : bookManager.getProgress(for: book.id)
+                        translationManager.ensureTranslation(for: currentPos)
+                    }
+                } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "translate")
-                        Text("AI")
-                            .font(.system(size: 10, weight: .bold))
+                        if showTranslationMode {
+                            Text("RU")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(.white)
+                        } else {
+                            Text("AI")
+                                .font(.system(size: 10, weight: .bold))
+                        }
                     }
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(theme.textColor)
+                    .foregroundColor(showTranslationMode ? Color.blue : theme.textColor)
                     .padding(12)
-                    .background(.ultraThinMaterial)
+                    .background(
+                        Group {
+                            if showTranslationMode {
+                                Color.white
+                            } else {
+                                Color.black.opacity(0.1) // Equivalent to ultraThinMaterial for most contexts
+                                    .background(.ultraThinMaterial)
+                            }
+                        }
+                    )
                     .clipShape(Capsule())
+                    .overlay(
+                        Group {
+                            if translationManager.isTranslating {
+                                ProgressView()
+                                    .scaleEffect(0.6)
+                                    .tint(Color.blue)
+                            }
+                        }
+                    )
                 }
                 .padding(.trailing, 8)
+                // Показываем ошибку если она есть
+                .alert("Ошибка перевода", isPresented: Binding(get: { translationManager.errorMessage != nil }, set: { _ in translationManager.errorMessage = nil })) {
+                    Button("OK") { translationManager.errorMessage = nil }
+                } message: {
+                    Text(translationManager.errorMessage ?? "")
+                }
                 
                 Button { showSettings.toggle() } label: {
                     Image(systemName: "textformat.size")
@@ -304,7 +328,6 @@ struct ReaderView: View {
     
     private func paginate(size: CGSize) async {
         guard let content = bookContent else { return }
-        // Проверка на валидность размера
         guard size.width > 100 && size.height > 100 else { return }
         
         await MainActor.run { isPaginating = true }
@@ -313,9 +336,19 @@ struct ReaderView: View {
         let currentFontSize = fontSize
         let textAreaSize = CGSize(width: size.width - 40, height: size.height - 110)
         
-        // Используем detached задачу для фона
+        // Передаем переводы и режим перевода в пагинатор
+        let translations = translationManager.translations
+        let useTranslation = showTranslationMode
+        
         let resultPages = await Task.detached(priority: .userInitiated) {
-            let paginator = TextPaginator(content: content, size: textAreaSize, theme: currentTheme, fontSize: currentFontSize)
+            let paginator = TextPaginator(
+                content: content,
+                size: textAreaSize,
+                theme: currentTheme,
+                fontSize: currentFontSize,
+                translations: translations,
+                useTranslation: useTranslation
+            )
             return paginator.paginate()
         }.value
         
@@ -329,52 +362,6 @@ struct ReaderView: View {
 }
 
 // MARK: - Helper Views & Classes
-
-struct TranslationView: View {
-    let text: String
-    let isLoading: Bool
-    let error: String?
-    let theme: ReaderTheme
-    
-    var body: some View {
-        NavigationView {
-            ZStack {
-                theme.backgroundColor.ignoresSafeArea()
-                
-                if isLoading {
-                    VStack(spacing: 16) {
-                        ProgressView()
-                            .scaleEffect(1.5)
-                        Text("ИИ переводит текст...")
-                            .foregroundColor(.secondary)
-                    }
-                } else if let error = error {
-                    VStack(spacing: 16) {
-                        Image(systemName: "exclamationmark.triangle")
-                            .font(.largeTitle)
-                            .foregroundColor(.orange)
-                        Text("Ошибка перевода")
-                            .font(.headline)
-                        Text(error)
-                            .font(.caption)
-                            .multilineTextAlignment(.center)
-                            .padding()
-                    }
-                } else {
-                    ScrollView {
-                        Text(text)
-                            .font(.system(size: 18, weight: .regular, design: .serif))
-                            .foregroundColor(theme.textColor)
-                            .lineSpacing(6)
-                            .padding()
-                    }
-                }
-            }
-            .navigationTitle("Перевод")
-            .navigationBarTitleDisplayMode(.inline)
-        }
-    }
-}
 
 struct ModernReaderSettingsView: View {
     @Binding var themeName: String
@@ -435,12 +422,16 @@ final class TextPaginator: @unchecked Sendable {
     private let size: CGSize
     private let theme: ReaderTheme
     private let fontSize: Double
+    private let translations: [UUID: String] // Добавлено
+    private let useTranslation: Bool // Добавлено
     
-    init(content: BookContent, size: CGSize, theme: ReaderTheme, fontSize: Double) {
+    init(content: BookContent, size: CGSize, theme: ReaderTheme, fontSize: Double, translations: [UUID: String] = [:], useTranslation: Bool = false) {
         self.content = content
         self.size = size
         self.theme = theme
         self.fontSize = fontSize
+        self.translations = translations
+        self.useTranslation = useTranslation
     }
     
     func paginate() -> [AttributedString] {
@@ -448,7 +439,14 @@ final class TextPaginator: @unchecked Sendable {
         
         for paragraph in content.paragraphs {
             let attributes: [NSAttributedString.Key: Any] = getAttributes(for: paragraph.type)
-            let text = paragraph.content + "\n"
+            
+            // ЛОГИКА ПОДМЕНЫ ТЕКСТА
+            var displayText = paragraph.content
+            if useTranslation, let translation = translations[paragraph.id] {
+                displayText = translation
+            }
+            
+            let text = displayText + "\n"
             let attrString = NSAttributedString(string: text, attributes: attributes)
             fullAttributedText.append(attrString)
             
@@ -516,16 +514,44 @@ struct ScrollParagraphView: View {
     let paragraph: Paragraph
     let theme: ReaderTheme
     let fontSize: Double
+    let translatedText: String?
+    let isLoadingTranslation: Bool
+    
     var body: some View {
-        Text(paragraph.content)
-            .font(getFont())
-            .foregroundColor(getColor())
-            .lineSpacing(6)
-            .multilineTextAlignment(paragraph.type == .header ? .center : .leading)
-            .frame(maxWidth: .infinity, alignment: paragraph.type == .header ? .center : .leading)
-            .padding(.horizontal, 24)
-            .padding(.bottom, paragraph.type == .header ? 16 : 8)
+        VStack(alignment: .leading, spacing: 4) {
+            // Текст: Перевод или Оригинал
+            if let translation = translatedText, !translation.isEmpty {
+                // В режиме перевода
+                Text(translation)
+                    .font(getFont())
+                    .foregroundColor(theme.textColor)
+                    .lineSpacing(6)
+                    .multilineTextAlignment(paragraph.type == .header ? .center : .leading)
+            } else {
+                // Оригинал (или оригинал пока переводится)
+                Text(paragraph.content)
+                    .font(getFont())
+                    .foregroundColor(isLoadingTranslation ? .secondary : getColor())
+                    .lineSpacing(6)
+                    .multilineTextAlignment(paragraph.type == .header ? .center : .leading)
+            }
+            
+            // Индикатор загрузки для этого абзаца
+            if isLoadingTranslation {
+                HStack {
+                    ProgressView()
+                        .scaleEffect(0.5)
+                        .frame(height: 4)
+                    Spacer()
+                }
+                .padding(.leading, 4)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: paragraph.type == .header ? .center : .leading)
+        .padding(.horizontal, 24)
+        .padding(.bottom, paragraph.type == .header ? 16 : 8)
     }
+    
     private func getFont() -> Font {
         switch paragraph.type {
         case .header: return .system(size: fontSize * 1.5, weight: .bold, design: .serif)
@@ -533,6 +559,7 @@ struct ScrollParagraphView: View {
         default: return .system(size: fontSize, weight: .regular, design: .serif)
         }
     }
+    
     private func getColor() -> Color {
         return paragraph.type == .header ? theme.textColor : theme.textColor.opacity(0.9)
     }

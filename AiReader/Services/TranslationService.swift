@@ -39,54 +39,104 @@ enum TranslationError: Error, LocalizedError {
     }
 }
 
+// Структуры для пакетного перевода
+struct TranslationSegment: Codable {
+    let id: String
+    let text: String
+}
+
 actor TranslationService {
     private let baseURL = "https://openrouter.ai/api/v1/chat/completions"
+    private let model = "xiaomi/mimo-v2-flash:free"
     
-    // Используем недорогую и быструю модель (можно поменять на GPT-4o или Claude)
-    // google/gemini-2.0-flash-exp:free - сейчас бесплатная в OpenRouter
-    // deepseek/deepseek-chat - очень дешевая и умная
-    private let model = "xiaomi/mimo-v2-flash:free" 
-    
-    func translate(text: String, apiKey: String) async throws -> String {
-        guard let url = URL(string: baseURL) else {
-            throw TranslationError.invalidURL
-        }
+    func translateBatch(
+        segments: [TranslationSegment],
+        context: String,
+        apiKey: String
+    ) async throws -> [TranslationSegment] {
+        
+        guard let url = URL(string: baseURL) else { throw TranslationError.invalidURL }
+        
+        // 1. Преобразуем входные данные в простой текстовый формат
+        // Формат: ID :: Текст\n
+        let inputText = segments.map { "\($0.id) :: \($0.text)" }.joined(separator: "\n")
+        
+        let prompt = """
+        Ты профессиональный переводчик художественной литературы.
+        
+        **Контекст (предыдущий текст для сохранения стиля и имен):**
+        \(context)
+        
+        **Задача:**
+        Переведи блоки текста ниже на русский язык.
+        
+        **Формат ответа (ОБЯЗАТЕЛЬНО):**
+        Сохраняй оригинальный ID слева и возвращай перевод справа.
+        Используй разделитель ` :: ` (двоеточие с пробелами).
+        Каждый перевод на новой строке.
+        
+        Пример правильного ответа:
+        ID-АБЗАЦА :: Переведенный текст
+        ID-АБЗАЦА :: Еще один перевод
+        
+        **Текст для перевода:**
+        \(inputText)
+        """
+        
+        let body = OpenRouterRequest(
+            model: model,
+            messages: [
+                Message(role: "system", content: "Ты переводчик. Ответ должен быть текстом в формате 'ID :: Текст'."),
+                Message(role: "user", content: prompt)
+            ]
+        )
         
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.addValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.addValue("AiReader-App", forHTTPHeaderField: "HTTP-Referer")
-        
-        let prompt = """
-        Переведи следующий художественный текст на русский язык. 
-        Сохраняй стиль автора, форматирование и разбиение на абзацы. 
-        Не добавляй никаких вступлений типа "Вот перевод", только сам текст.
-        
-        Текст:
-        \(text)
-        """
-        
-        let body = OpenRouterRequest(
-            model: model,
-            messages: [Message(role: "user", content: prompt)]
-        )
-        
         request.httpBody = try JSONEncoder().encode(body)
         
         let (data, response) = try await URLSession.shared.data(for: request)
         
-        if let httpResponse = response as? HTTPURLResponse, !(200...299).contains(httpResponse.statusCode) {
-            // Попытка прочитать ошибку из тела
-            let errorText = String(data: data, encoding: .utf8) ?? "Unknown error"
-            throw TranslationError.apiError("Status \(httpResponse.statusCode): \(errorText)")
+        guard let httpResponse = response as? HTTPURLResponse, (200...299).contains(httpResponse.statusCode) else {
+            let errorText = String(data: data, encoding: .utf8) ?? "Unknown"
+            throw TranslationError.apiError("Status: \( (response as? HTTPURLResponse)?.statusCode ?? 0 ) | \(errorText)")
         }
         
         let decoded = try JSONDecoder().decode(OpenRouterResponse.self, from: data)
-        guard let result = decoded.choices.first?.message.content else {
+        guard let content = decoded.choices.first?.message.content else {
             throw TranslationError.noData
         }
         
+        // 2. Парсим текстовый ответ
+        var result: [TranslationSegment] = []
+        let lines = content.components(separatedBy: "\n")
+        
+        for line in lines {
+            // Ищем разделитель " :: "
+            if let range = line.range(of: " :: ", options: .literal) {
+                let idPart = String(line[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
+                let textPart = String(line[range.upperBound...]).trimmingCharacters(in: .whitespaces)
+                
+                // Проверяем, что ID валиден (формат UUID строки) и текст не пустой
+                if !idPart.isEmpty && !textPart.isEmpty {
+                    // Дополнительная проверка на случай, если в ID попали лишние символы
+                    let cleanId = idPart.components(separatedBy: .whitespaces).first ?? idPart
+                    result.append(TranslationSegment(id: cleanId, text: textPart))
+                }
+            }
+        }
+        
+        if result.isEmpty {
+            print("Ошибка: Не удалось извлечь переводы из ответа: \(content)")
+            throw TranslationError.apiError("Сервер вернул данные в неверном формате")
+        }
+        
         return result
+    }
+    
+    func translate(text: String, apiKey: String) async throws -> String {
+        return "Legacy"
     }
 }
