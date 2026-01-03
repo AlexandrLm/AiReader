@@ -37,15 +37,17 @@ class BookManager: ObservableObject {
         // Сначала пробуем загрузить сохраненные метаданные
         loadSavedBooks()
         
-        // Затем валидируем и синхронизируем с файловой системой
-        validateAndSyncBooks()
+        // Запускаем синхронизацию в фоновом режиме, чтобы не блокировать UI
+        Task {
+            await validateAndSyncBooks()
+        }
     }
     
     // MARK: - File Import
     
-    func importBook(from sourceURL: URL) -> Bool {
+    func importBook(from sourceURL: URL) async -> Bool {
         guard sourceURL.startAccessingSecurityScopedResource() else {
-            errorMessage = "Не удалось получить доступ к файлу"
+            await MainActor.run { errorMessage = "Не удалось получить доступ к файлу" }
             return false
         }
         
@@ -53,7 +55,7 @@ class BookManager: ObservableObject {
         
         // Проверяем расширение
         guard sourceURL.pathExtension.lowercased() == "fb2" else {
-            errorMessage = "Файл должен иметь расширение .fb2"
+            await MainActor.run { errorMessage = "Файл должен иметь расширение .fb2" }
             return false
         }
         
@@ -62,11 +64,11 @@ class BookManager: ObservableObject {
             let attributes = try FileManager.default.attributesOfItem(atPath: sourceURL.path)
             let fileSize = attributes[.size] as? UInt64 ?? 0
             if fileSize > 50 * 1024 * 1024 {
-                errorMessage = "Файл слишком большой (макс 50MB)"
+                await MainActor.run { errorMessage = "Файл слишком большой (макс 50MB)" }
                 return false
             }
         } catch {
-            errorMessage = "Не удалось проверить размер файла: \(error.localizedDescription)"
+            await MainActor.run { errorMessage = "Не удалось проверить размер файла: \(error.localizedDescription)" }
             return false
         }
         
@@ -99,21 +101,23 @@ class BookManager: ObservableObject {
                 
                 // Добавляем в библиотеку (сравниваем по имени файла)
                 if !books.contains(where: { $0.fileName == fileName }) {
-                    books.append(newBook)
-                    saveBooks()
+                    await MainActor.run {
+                        books.append(newBook)
+                        saveBooks()
+                    }
                     return true
                 } else {
-                    errorMessage = "Книга уже существует в библиотеке"
+                    await MainActor.run { errorMessage = "Книга уже существует в библиотеке" }
                     return false
                 }
             } else {
-                errorMessage = "Не удалось распарсить файл FB2. Возможно, файл поврежден или имеет неподдерживаемую структуру."
+                await MainActor.run { errorMessage = "Не удалось распарсить файл FB2. Возможно, файл поврежден или имеет неподдерживаемую структуру." }
                 // Удаляем неудачный файл
                 try? FileManager.default.removeItem(at: destinationURL)
                 return false
             }
         } catch {
-            errorMessage = "Ошибка при копировании файла: \(error.localizedDescription)"
+            await MainActor.run { errorMessage = "Ошибка при копировании файла: \(error.localizedDescription)" }
             return false
         }
     }
@@ -126,70 +130,69 @@ class BookManager: ObservableObject {
         isLoading = false // Не нужно загружать, так как данные уже в JSON
     }
     
-    private func validateAndSyncBooks() {
-        // Проверяем каждый book в массиве на существование файла
-        // Если файла нет - удаляем запись
-        // Если файл есть, но записи нет - парсим и добавляем
-        
-        let booksDir = documentsDirectory.appendingPathComponent("Books")
-        
-        // Получаем список всех FB2 файлов в папке
-        guard let enumerator = FileManager.default.enumerator(at: booksDir, includingPropertiesForKeys: [.isDirectoryKey]) else {
-            return
-        }
-        
-        var existingFileNames: Set<String> = []
-        for case let fileURL as URL in enumerator {
-            if fileURL.pathExtension.lowercased() == "fb2" {
-                existingFileNames.insert(fileURL.lastPathComponent)
+    private func validateAndSyncBooks() async {
+        // Выполняем тяжелую работу на background thread
+        await Task.detached(priority: .utility) {
+            let booksDir = self.documentsDirectory.appendingPathComponent("Books")
+            
+            // Получаем список всех FB2 файлов в папке
+            guard let enumerator = FileManager.default.enumerator(at: booksDir, includingPropertiesForKeys: [.isDirectoryKey]) else {
+                return
             }
-        }
-        
-        // 1. Удаляем записи, для которых нет файлов
-        books.removeAll { book in
-            let fileURL = book.url
-            let exists = FileManager.default.fileExists(atPath: fileURL.path)
-            if !exists {
-                print("Удаляем запись о книге \(book.title), файл не найден")
-                // Также удаляем обложку
-                try? FileManager.default.removeItem(at: book.coverUrl)
-                // Очищаем кэш
-                coverCache.removeObject(forKey: book.fileName as NSString)
-            }
-            return !exists
-        }
-        
-        // 2. Добавляем новые файлы, для которых нет записей
-        for fileName in existingFileNames {
-            if !books.contains(where: { $0.fileName == fileName }) {
-                let fileURL = booksDir.appendingPathComponent(fileName)
-                // Парсим только метаданные, без изображений
-                if let (book, _) = parser.parseFile(at: fileURL, loadImages: false) {
-                    var newBook = book
-                    newBook.fileName = fileName
-                    books.append(newBook)
-                    
-                    // Сохраняем обложку, если её еще нет
-                    if !FileManager.default.fileExists(atPath: newBook.coverUrl.path) {
-                        if let coverData = parser.parseCover(at: fileURL) {
-                            try? coverData.write(to: newBook.coverUrl)
-                        }
-                    }
-                    
-                    print("Добавлена новая книга: \(book.title)")
+            
+            var existingFileNames: Set<String> = []
+            for case let fileURL as URL in enumerator {
+                if fileURL.pathExtension.lowercased() == "fb2" {
+                    existingFileNames.insert(fileURL.lastPathComponent)
                 }
             }
-        }
-        
-        // Сортируем по названию
-        books.sort { $0.title < $1.title }
-        
-        // Сохраняем обновленный список
-        saveBooks()
-        
-        DispatchQueue.main.async {
-            self.books = self.books // Триггер обновления UI
-        }
+            
+            // 1. Удаляем записи, для которых нет файлов
+            var updatedBooks = self.books
+            updatedBooks.removeAll { book in
+                let fileURL = book.url
+                let exists = FileManager.default.fileExists(atPath: fileURL.path)
+                if !exists {
+                    print("Удаляем запись о книге \(book.title), файл не найден")
+                    // Также удаляем обложку
+                    try? FileManager.default.removeItem(at: book.coverUrl)
+                    // Очищаем кэш
+                    self.coverCache.removeObject(forKey: book.fileName as NSString)
+                }
+                return !exists
+            }
+            
+            // 2. Добавляем новые файлы, для которых нет записей
+            for fileName in existingFileNames {
+                if !updatedBooks.contains(where: { $0.fileName == fileName }) {
+                    let fileURL = booksDir.appendingPathComponent(fileName)
+                    // Парсим только метаданные, без изображений
+                    if let (book, _) = self.parser.parseFile(at: fileURL, loadImages: false) {
+                        var newBook = book
+                        newBook.fileName = fileName
+                        updatedBooks.append(newBook)
+                        
+                        // Сохраняем обложку, если её еще нет
+                        if !FileManager.default.fileExists(atPath: newBook.coverUrl.path) {
+                            if let coverData = self.parser.parseCover(at: fileURL) {
+                                try? coverData.write(to: newBook.coverUrl)
+                            }
+                        }
+                        
+                        print("Добавлена новая книга: \(book.title)")
+                    }
+                }
+            }
+            
+            // Сортируем по названию
+            updatedBooks.sort { $0.title < $1.title }
+            
+            // Обновляем UI на главном потоке
+            await MainActor.run {
+                self.books = updatedBooks
+                self.saveBooks()
+            }
+        }.value
     }
     
     func deleteBook(_ book: Book) {

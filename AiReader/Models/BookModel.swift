@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import SwiftUI
 
 // MARK: - Book Model
 struct Book: Identifiable, Codable, Hashable {
@@ -43,14 +44,91 @@ struct Book: Identifiable, Codable, Hashable {
     }
 }
 
-// MARK: - Book Content Model
-struct BookContent: Identifiable {
+// MARK: - Paragraph Types
+enum ParagraphType: String, Codable {
+    case text = "text"
+    case header = "header"
+    case subtitle = "subtitle"
+}
+
+// MARK: - Paragraph Model
+struct Paragraph: Identifiable, Codable {
     var id = UUID()
-    var paragraphs: [String] // Упростим: пока просто массив строк текста
+    var type: ParagraphType
+    var content: String
+}
+
+// MARK: - Book Content Model
+struct BookContent: Identifiable, Codable {
+    var id = UUID()
+    var paragraphs: [Paragraph]
     
     // Возвращаем полный текст для отображения
     var fullText: String {
-        return paragraphs.joined(separator: "\n\n")
+        return paragraphs.map { $0.content }.joined(separator: "\n\n")
+    }
+    
+    // Возвращаем только текстовые параграфы для старого режима
+    var textOnly: [String] {
+        return paragraphs.filter { $0.type == .text || $0.type == .subtitle }.map { $0.content }
+    }
+}
+
+// MARK: - Reader Theme (Modern Apple Style)
+enum ReaderTheme: String, CaseIterable, Identifiable {
+    case system, white, paper, dark
+    
+    var id: String { rawValue }
+    
+    var backgroundColor: Color {
+        switch self {
+        case .system: return Color(uiColor: .systemBackground)
+        case .white: return Color.white
+        case .paper: return Color(red: 0.98, green: 0.96, blue: 0.93) // Теплый бежевый
+        case .dark: return Color(red: 0.11, green: 0.11, blue: 0.12) // Мягкий черный
+        }
+    }
+    
+    var textColor: Color {
+        switch self {
+        case .system: return Color(uiColor: .label)
+        case .white, .paper: return Color(red: 0.1, green: 0.1, blue: 0.1)
+        case .dark: return Color(red: 0.9, green: 0.9, blue: 0.9)
+        }
+    }
+    
+    var iconName: String {
+        switch self {
+        case .system: return "iphone"
+        case .white: return "circle.fill"
+        case .paper: return "doc.fill"
+        case .dark: return "moon.fill"
+        }
+    }
+}
+
+// MARK: - Cover Gradient Generator
+struct CoverGradient {
+    static func generate(for book: Book) -> (start: Color, end: Color) {
+        // Используем стабильный алгоритм хеширования на основе UTF-8 байтов
+        let stableHash = book.title.utf8.reduce(0) { $0 + Int($1) }
+        let index = stableHash % 6
+        
+        // Возвращаем градиент в зависимости от индекса
+        switch index {
+        case 0:
+            return (Color.blue.opacity(0.6), Color.purple.opacity(0.6))
+        case 1:
+            return (Color.green.opacity(0.6), Color.teal.opacity(0.6))
+        case 2:
+            return (Color.orange.opacity(0.6), Color.red.opacity(0.6))
+        case 3:
+            return (Color.pink.opacity(0.6), Color.purple.opacity(0.6))
+        case 4:
+            return (Color.cyan.opacity(0.6), Color.blue.opacity(0.6))
+        default:
+            return (Color.mint.opacity(0.6), Color.green.opacity(0.6))
+        }
     }
 }
 

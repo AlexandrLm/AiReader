@@ -13,8 +13,9 @@ class FB2Parser: NSObject, XMLParserDelegate {
     private var bookTitle: String = ""
     private var authorFirstName: String = ""
     private var authorLastName: String = ""
-    private var paragraphs: [String] = []
+    private var paragraphs: [Paragraph] = []
     private var currentParagraph: String = ""
+    private var currentType: ParagraphType = .text
     private var inBody: Bool = false
     private var inParagraph: Bool = false
     private var inSection: Bool = false
@@ -98,7 +99,7 @@ class FB2Parser: NSObject, XMLParserDelegate {
                     fileName: "" // Будет установлено при сохранении
                 )
                 
-                let content = BookContent(paragraphs: paragraphs.filter { !$0.isEmpty })
+                let content = BookContent(paragraphs: paragraphs)
                 
                 // Сброс состояния для следующего парсинга
                 resetState()
@@ -143,6 +144,7 @@ class FB2Parser: NSObject, XMLParserDelegate {
         authorLastName = ""
         paragraphs = []
         currentParagraph = ""
+        currentType = .text
         inBody = false
         inParagraph = false
         inSection = false
@@ -177,11 +179,19 @@ class FB2Parser: NSObject, XMLParserDelegate {
             if inBody || inSection {
                 inTitle = true
                 currentParagraph = ""
+                currentType = .header
             }
         case "p":
             if inBody {
                 inParagraph = true
                 currentParagraph = ""
+                currentType = .text
+            }
+        case "subtitle":
+            if inBody {
+                inParagraph = true
+                currentParagraph = ""
+                currentType = .subtitle
             }
         case "binary":
             binaryId = attributeDict["id"]
@@ -198,22 +208,23 @@ class FB2Parser: NSObject, XMLParserDelegate {
     }
     
     func parser(_ parser: XMLParser, foundCharacters string: String) {
-        if currentElement == "binary", let id = binaryId {
+        if currentElement == "binary", let _ = binaryId {
             // Накапливаем строку без декодирования, только если нужно парсить изображения
+            // Используем append для уменьшения аллокаций памяти
             if parseImages {
-                currentBinaryString += string
+                currentBinaryString.append(string)
             }
         }
         else if currentElement == "book-title" {
-            bookTitle += string.trimmingCharacters(in: .whitespacesAndNewlines)
+            bookTitle.append(string.trimmingCharacters(in: .whitespacesAndNewlines))
         } else if currentElement == "first-name" {
-            authorFirstName += string.trimmingCharacters(in: .whitespacesAndNewlines)
+            authorFirstName.append(string.trimmingCharacters(in: .whitespacesAndNewlines))
         } else if currentElement == "last-name" {
-            authorLastName += string.trimmingCharacters(in: .whitespacesAndNewlines)
+            authorLastName.append(string.trimmingCharacters(in: .whitespacesAndNewlines))
         } else if inParagraph {
-            currentParagraph += string
+            currentParagraph.append(string)
         } else if inTitle {
-            currentParagraph += string
+            currentParagraph.append(string)
         }
     }
     
@@ -227,19 +238,31 @@ class FB2Parser: NSObject, XMLParserDelegate {
             if inTitle {
                 let cleanedTitle = currentParagraph.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !cleanedTitle.isEmpty {
-                    paragraphs.append(cleanedTitle) // Добавляем заголовок как отдельный абзац
+                    paragraphs.append(Paragraph(type: .header, content: cleanedTitle))
                 }
                 currentParagraph = ""
                 inTitle = false
+                currentType = .text
             }
         case "p":
             if inParagraph {
                 let cleanedParagraph = currentParagraph.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !cleanedParagraph.isEmpty {
-                    paragraphs.append(cleanedParagraph)
+                    paragraphs.append(Paragraph(type: currentType, content: cleanedParagraph))
                 }
                 currentParagraph = ""
                 inParagraph = false
+                currentType = .text
+            }
+        case "subtitle":
+            if inParagraph {
+                let cleanedSubtitle = currentParagraph.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !cleanedSubtitle.isEmpty {
+                    paragraphs.append(Paragraph(type: .subtitle, content: cleanedSubtitle))
+                }
+                currentParagraph = ""
+                inParagraph = false
+                currentType = .text
             }
         case "binary":
             if parseImages, let id = binaryId, !currentBinaryString.isEmpty {
