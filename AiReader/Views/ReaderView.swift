@@ -2,11 +2,11 @@
 //  ReaderView.swift
 //  AiReader
 //
-//  Created by AI Assistant on 2026/01/02.
+//  Created by Aleksandr on 1/2/26.
 //
 
 import SwiftUI
-import UIKit // Нужно для более точного расчета текста
+import UIKit
 
 // MARK: - Reader View
 @MainActor
@@ -17,11 +17,12 @@ struct ReaderView: View {
     
     // Content State
     @State private var bookContent: BookContent?
-    @State private var calculatedPages: [BookPage] = []
+    @State private var paginatedText: [AttributedString] = []
     
     // UI State
     @State private var showSettings = false
     @State private var isLoading = true
+    @State private var isPaginating = false
     @State private var currentPage: Int = 0
     @State private var isInterfaceHidden = false
     
@@ -34,43 +35,75 @@ struct ReaderView: View {
         ReaderTheme(rawValue: themeName) ?? .paper
     }
     
-    private var customFont: Font {
-        .system(size: fontSize, weight: .regular, design: .serif)
-    }
-    
     var body: some View {
-        ZStack {
-            // 1. Фон (самый нижний слой)
-            theme.backgroundColor.ignoresSafeArea()
-            
-            // 2. Контент
-            if isLoading {
-                ProgressView()
-                    .tint(theme.textColor)
-                    .scaleEffect(1.5)
-            } else if let content = bookContent {
-                Group {
-                    if readingMode == .scroll {
-                        scrollViewMode(content: content)
-                    } else {
-                        pageViewMode(content: content)
+        GeometryReader { outerGeo in
+            ZStack {
+                // 1. Фон
+                theme.backgroundColor.ignoresSafeArea()
+                
+                // 2. Контент
+                if isLoading {
+                    ProgressView("Загрузка книги...")
+                        .tint(theme.textColor)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if isPaginating && readingMode == .page {
+                    ProgressView("Верстка страниц...")
+                        .tint(theme.textColor)
+                        .scaleEffect(1.2)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let content = bookContent {
+                    Group {
+                        if readingMode == .scroll {
+                            scrollViewMode(content: content)
+                        } else {
+                            pageViewMode(size: outerGeo.size)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        withAnimation { isInterfaceHidden.toggle() }
                     }
                 }
-                // Жест нажатия вешаем на сам контент, чтобы он не перекрывал кнопки
-                .onTapGesture {
-                    withAnimation { isInterfaceHidden.toggle() }
+                
+                // 3. Интерфейс
+                if !isInterfaceHidden {
+                    interfaceLayer
                 }
             }
-            
-            // 3. Интерфейс (самый верхний слой)
-            // Показываем его поверх контента
-            if !isInterfaceHidden {
-                interfaceLayer
+            // Первая загрузка книги и запуск пагинации, если размер уже известен
+            .task {
+                await loadBook()
+                if readingMode == .page {
+                    await paginate(size: outerGeo.size)
+                }
+            }
+            // Реакция на изменение настроек и размера
+            .onChange(of: fontSize) { _, _ in
+                repaginateOrReload(size: outerGeo.size)
+            }
+            .onChange(of: themeName) { _, _ in
+                if readingMode == .page {
+                    repaginateOrReload(size: outerGeo.size)
+                }
+            }
+            .onChange(of: readingMode) { _, newMode in
+                if newMode == .page {
+                    repaginateOrReload(size: outerGeo.size)
+                }
+            }
+            .onChange(of: outerGeo.size) { _, newSize in
+                if readingMode == .page {
+                    repaginateOrReload(size: newSize)
+                }
+            }
+            .onChange(of: currentPage) { _, newValue in
+                if readingMode == .page && !paginatedText.isEmpty {
+                    bookManager.saveProgress(for: book.id, position: newValue)
+                }
             }
         }
         .navigationBarHidden(true)
         .statusBar(hidden: !isInterfaceHidden)
-        .task { await loadBook() }
         .sheet(isPresented: $showSettings) {
             ModernReaderSettingsView(
                 themeName: $themeName,
@@ -80,21 +113,12 @@ struct ReaderView: View {
             .presentationDetents([.height(250)])
             .presentationDragIndicator(.visible)
         }
-        // Пересчет страниц при изменении настроек
-        .onChange(of: fontSize) { _, _ in
-            Task { await recalculatePages() }
-        }
-        .onChange(of: readingMode) { _, newMode in
-            Task {
-                if newMode == .page && !calculatedPages.isEmpty {
-                    bookManager.saveProgress(for: book.id, position: currentPage)
-                }
-                await recalculatePages()
-            }
-        }
-        .onChange(of: currentPage) { _, newValue in
+    }
+    
+    private func repaginateOrReload(size: CGSize) {
+        Task {
             if readingMode == .page {
-                bookManager.saveProgress(for: book.id, position: Int(newValue))
+                await paginate(size: size)
             }
         }
     }
@@ -106,27 +130,16 @@ struct ReaderView: View {
             ScrollView(showsIndicators: true) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(content.paragraphs.enumerated()), id: \.offset) { index, paragraph in
-                        ParagraphView(paragraph: paragraph, theme: theme, font: customFont, fontSize: fontSize)
+                        ScrollParagraphView(paragraph: paragraph, theme: theme, fontSize: fontSize)
                             .id(index)
-                            .onAppear {
-                                // Сохраняем прогресс реже, чтобы не нагружать
-                                if index % 5 == 0 {
-                                    let currentProgress = bookManager.getProgress(for: book.id)
-                                    // Сохраняем только если продвинулись вперед
-                                    if index > currentProgress {
-                                        bookManager.saveProgress(for: book.id, position: index)
-                                    }
-                                }
-                            }
                     }
                 }
-                .padding(.vertical, 60) // Отступы сверху и снизу для интерфейса
+                .padding(.vertical, 60)
             }
             .onAppear {
                 let savedPos = bookManager.getProgress(for: book.id)
                 if savedPos > 0 {
-                    // Небольшая задержка нужна для корректной прокрутки при загрузке
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                         proxy.scrollTo(savedPos, anchor: .top)
                     }
                 }
@@ -134,52 +147,36 @@ struct ReaderView: View {
         }
     }
     
-    private func pageViewMode(content: BookContent) -> some View {
-        GeometryReader { geometry in
-            if calculatedPages.isEmpty {
-                // Плейсхолдер пока считаются страницы
-                ProgressView("Верстка страниц...")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                TabView(selection: $currentPage) {
-                    ForEach(0..<calculatedPages.count, id: \.self) { index in
-                        VStack(alignment: .leading, spacing: 10) {
-                            // Верхний отступ
-                            Spacer().frame(height: 40)
-                            
-                            ForEach(calculatedPages[index].paragraphs) { paragraph in
-                                ParagraphView(paragraph: paragraph, theme: theme, font: customFont, fontSize: fontSize)
-                            }
-                            
-                            Spacer()
-                            
-                            // Номер страницы внизу
-                            Text("\(index + 1) из \(calculatedPages.count)")
-                                .font(.caption2)
-                                .foregroundColor(theme.textColor.opacity(0.5))
-                                .frame(maxWidth: .infinity)
-                                .padding(.bottom, 20)
-                        }
-                        .frame(width: geometry.size.width)
-                        .contentShape(Rectangle()) // Чтобы кликалось по пустому месту
-                        .tag(index)
-                    }
+    private func pageViewMode(size: CGSize) -> some View {
+        TabView(selection: $currentPage) {
+            ForEach(0..<paginatedText.count, id: \.self) { index in
+                VStack {
+                    // Текст страницы
+                    Text(paginatedText[index])
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 60) // Отступ под шапку
+                    
+                    // Нижний отступ (номер страницы)
+                    Spacer()
+                    Text("\(index + 1) из \(paginatedText.count)")
+                        .font(.caption2)
+                        .foregroundColor(theme.textColor.opacity(0.5))
+                        .padding(.bottom, 30)
                 }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                .animation(.linear(duration: 0.2), value: currentPage)
+                .tag(index)
+                .frame(width: size.width, height: size.height)
+                .background(theme.backgroundColor)
+                .clipped() // Важно для обрезки контента при свайпе
             }
         }
-        // Запускаем пересчет при изменении размеров экрана (поворот)
-        .overlay(GeometryReader { geo in
-            Color.clear.task(id: geo.size) {
-                await recalculatePages(with: geo.size)
-            }
-        })
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .animation(.linear(duration: 0.2), value: currentPage)
     }
     
     private var interfaceLayer: some View {
         VStack {
-            // Верхняя панель
+            // Header
             HStack {
                 Button { dismiss() } label: {
                     Image(systemName: "chevron.left")
@@ -189,9 +186,7 @@ struct ReaderView: View {
                         .background(.ultraThinMaterial)
                         .clipShape(Circle())
                 }
-                
                 Spacer()
-                
                 Text(book.title)
                     .font(.headline)
                     .foregroundColor(theme.textColor)
@@ -199,9 +194,7 @@ struct ReaderView: View {
                     .padding(.horizontal, 8)
                     .background(.ultraThinMaterial.opacity(0.5))
                     .cornerRadius(8)
-                
                 Spacer()
-                
                 Button { showSettings.toggle() } label: {
                     Image(systemName: "textformat.size")
                         .font(.system(size: 20, weight: .semibold))
@@ -215,8 +208,8 @@ struct ReaderView: View {
             
             Spacer()
             
-            // Нижняя панель (слайдер страниц)
-            if readingMode == .page && !calculatedPages.isEmpty {
+            // Footer (Slider)
+            if readingMode == .page && !paginatedText.isEmpty {
                 HStack(spacing: 12) {
                     Text("\(currentPage + 1)")
                         .font(.caption)
@@ -227,10 +220,10 @@ struct ReaderView: View {
                         Double(currentPage)
                     }, set: { newValue in
                         currentPage = Int(newValue)
-                    }), in: 0...Double(max(0, calculatedPages.count - 1)))
+                    }), in: 0...Double(max(0, paginatedText.count - 1)))
                     .tint(theme == .dark ? .white : .blue)
                     
-                    Text("\(calculatedPages.count)")
+                    Text("\(paginatedText.count)")
                         .font(.caption)
                         .monospacedDigit()
                         .foregroundColor(theme.textColor)
@@ -250,127 +243,169 @@ struct ReaderView: View {
                 self.bookContent = content
                 self.isLoading = false
             }
-            // Если режим страниц, ждем геометрию для расчета, иначе скролл работает сразу
         }
     }
     
-    /// Сложный расчет страниц с учетом переноса слов
-    func recalculatePages(with size: CGSize? = nil) async {
-        guard readingMode == .page, let content = bookContent else { return }
+    private func paginate(size: CGSize) async {
+        guard let content = bookContent else { return }
+        // Пропускаем пагинацию, если размер еще не определен (0 или очень маленький)
+        guard size.width > 100 && size.height > 100 else { return }
         
-        // Используем размеры экрана по умолчанию, если GeometryReader еще не отработал
-        let screenWidth = size?.width ?? UIScreen.main.bounds.width
-        let screenHeight = size?.height ?? UIScreen.main.bounds.height
+        await MainActor.run { isPaginating = true }
         
+        // Данные для передачи в изолированный класс
+        let currentTheme = theme
         let currentFontSize = fontSize
+        let currentTextColor = UIColor(theme.textColor)
+        // Вычисляем размер текстового блока
+        let textAreaSize = CGSize(width: size.width - 40, height: size.height - 110)
         
-        // Доступная высота для текста (экран минус отступы сверху/снизу)
-        let safeAreaHeight = screenHeight - 140
-        // Доступная ширина (экран минус отступы по краям 24+24)
-        let textAreaWidth = screenWidth - 48
-        
-        await MainActor.run {
-            self.calculatedPages = [] // Сброс перед расчетом
-        }
-        
-        let newPages = await Task.detached(priority: .userInitiated) {
-            var pages: [BookPage] = []
-            var currentPageParagraphs: [Paragraph] = []
-            var currentY: CGFloat = 0
-            
-            // Эвристика для оценки высоты текста без UI-рендеринга
-            // Средняя ширина символа (приблизительно 0.5 от размера шрифта для обычного текста)
-            let avgCharWidth = currentFontSize * 0.48
-            let charsPerLine = max(1, textAreaWidth / avgCharWidth)
-            
-            for paragraph in content.paragraphs {
-                let paragraphHeight: CGFloat
-                
-                // Расчет количества строк в абзаце
-                let textLength = CGFloat(paragraph.content.count)
-                let linesCount = ceil(textLength / charsPerLine)
-                
-                // Базовая высота одной строки
-                let lineHeight: CGFloat
-                let spacing: CGFloat
-                
-                switch paragraph.type {
-                case .header:
-                    lineHeight = currentFontSize * 1.5
-                    spacing = 20
-                case .subtitle:
-                    lineHeight = currentFontSize * 1.3
-                    spacing = 15
-                default:
-                    lineHeight = currentFontSize * 1.4 // Межстрочный интервал ~1.4
-                    spacing = 10
-                }
-                
-                // Полная высота абзаца = (кол-во строк * высоту строки) + отступ после абзаца
-                let totalHeight = (linesCount * lineHeight) + spacing
-                
-                // Логика разбиения
-                if currentY + totalHeight <= safeAreaHeight {
-                    // Влезает целиком
-                    currentPageParagraphs.append(paragraph)
-                    currentY += totalHeight
-                } else {
-                    // Не влезает, создаем новую страницу
-                    // (Улучшение: можно добавить разрыв длинного абзаца, но пока просто перенос)
-                    if !currentPageParagraphs.isEmpty {
-                        pages.append(BookPage(paragraphs: currentPageParagraphs))
-                    }
-                    
-                    // Если абзац больше чем вся страница, он все равно будет обрезан в текущей реализации,
-                    // но это редкий кейс для книг.
-                    currentPageParagraphs = [paragraph]
-                    currentY = totalHeight
-                }
-            }
-            
-            if !currentPageParagraphs.isEmpty {
-                pages.append(BookPage(paragraphs: currentPageParagraphs))
-            }
-            
-            return pages.isEmpty ? [BookPage(paragraphs: [Paragraph(type: .text, content: "Конец книги")])] : pages
+        // Detached Task для Swift 6: мы не захватываем self или MainActor context
+        let resultPages = await Task.detached(priority: .userInitiated) {
+            // Создаем новый экземпляр Paginator внутри задачи
+            let paginator = TextPaginator(
+                content: content,
+                size: textAreaSize,
+                theme: currentTheme,
+                fontSize: currentFontSize,
+                textColor: currentTextColor
+            )
+            return paginator.paginate()
         }.value
         
         await MainActor.run {
-            self.calculatedPages = newPages
-            // Восстановление позиции при переключении режима
-            let savedPos = self.bookManager.getProgress(for: self.book.id)
-            if self.currentPage == 0 && savedPos > 0 {
-                 // Пытаемся примерно попасть на страницу (очень грубо, т.к. индексы разные)
-                 // В идеале нужно мапить индекс абзаца на индекс страницы
+            self.paginatedText = resultPages
+            self.isPaginating = false
+            
+            let savedPos = bookManager.getProgress(for: book.id)
+            if savedPos < resultPages.count {
+                self.currentPage = savedPos
+            } else {
+                self.currentPage = 0
             }
         }
     }
 }
 
-// MARK: - Extracted Views
-struct ParagraphView: View {
+// MARK: - TextKit Paginator (Swift 6 Safe)
+
+/// Класс для пагинации.
+/// Помечен как @unchecked Sendable, так как мы гарантируем, что каждый экземпляр
+/// используется только внутри одной Task и не разделяется между потоками.
+/// Это решает проблему "Main actor-isolated...".
+nonisolated(unsafe) final class TextPaginator: @unchecked Sendable {
+    private let content: BookContent
+    private let size: CGSize
+    private let theme: ReaderTheme
+    private let fontSize: Double
+    private let textColor: UIColor
+    
+    init(content: BookContent, size: CGSize, theme: ReaderTheme, fontSize: Double, textColor: UIColor) {
+        self.content = content
+        self.size = size
+        self.theme = theme
+        self.fontSize = fontSize
+        self.textColor = textColor
+    }
+    
+    func paginate() -> [AttributedString] {
+        // Подготовка строки (AttributedString из UIKit безопасен для создания в фоне)
+        let fullAttributedText = NSMutableAttributedString()
+        
+        for paragraph in content.paragraphs {
+            let attributes: [NSAttributedString.Key: Any] = getAttributes(for: paragraph.type)
+            let text = paragraph.content + "\n"
+            let attrString = NSAttributedString(string: text, attributes: attributes)
+            fullAttributedText.append(attrString)
+            
+            if paragraph.type != .header {
+                let spacer = NSAttributedString(string: "\n", attributes: [.font: UIFont.systemFont(ofSize: 4)])
+                fullAttributedText.append(spacer)
+            }
+        }
+        
+        let layoutManager = NSLayoutManager()
+        let textStorage = NSTextStorage(attributedString: fullAttributedText)
+        textStorage.addLayoutManager(layoutManager)
+        
+        var pages: [AttributedString] = []
+        var glyphRange = 0
+        let numberOfGlyphs = layoutManager.numberOfGlyphs
+        
+        while glyphRange < numberOfGlyphs {
+            let textContainer = NSTextContainer(size: size)
+            textContainer.lineFragmentPadding = 0
+            layoutManager.addTextContainer(textContainer)
+            
+            let range = layoutManager.glyphRange(for: textContainer)
+            let pageText = fullAttributedText.attributedSubstring(from: range)
+            
+            if let swiftUIAttributed = try? AttributedString(pageText, including: \.uiKit) {
+                pages.append(swiftUIAttributed)
+            }
+            
+            glyphRange = NSMaxRange(range)
+        }
+        
+        return pages.isEmpty ? [AttributedString("Конец")] : pages
+    }
+    
+    private func getAttributes(for type: ParagraphType) -> [NSAttributedString.Key: Any] {
+        // UIColor и UIFont thread-safe для чтения/создания
+        let uiColor = textColor
+        let font: UIFont
+        let paragraphStyle = NSMutableParagraphStyle()
+        
+        switch type {
+        case .header:
+            font = .systemFont(ofSize: fontSize * 1.5, weight: .bold)
+            paragraphStyle.alignment = .center
+            paragraphStyle.paragraphSpacing = 10
+        case .subtitle:
+            font = .systemFont(ofSize: fontSize * 1.2, weight: .semibold)
+            paragraphStyle.alignment = .left
+            paragraphStyle.paragraphSpacing = 8
+        case .text:
+            if let descriptor = UIFont.systemFont(ofSize: fontSize, weight: .regular).fontDescriptor.withDesign(.serif) {
+                font = UIFont(descriptor: descriptor, size: fontSize)
+            } else {
+                font = .systemFont(ofSize: fontSize)
+            }
+            paragraphStyle.alignment = .justified
+            paragraphStyle.lineHeightMultiple = 1.2
+            paragraphStyle.paragraphSpacing = 6
+            paragraphStyle.firstLineHeadIndent = 10
+        }
+        
+        return [
+            .font: font,
+            .foregroundColor: uiColor,
+            .paragraphStyle: paragraphStyle
+        ]
+    }
+}
+
+// MARK: - Components
+
+struct ScrollParagraphView: View {
     let paragraph: Paragraph
     let theme: ReaderTheme
-    let font: Font
     let fontSize: Double
     
     var body: some View {
         Text(paragraph.content)
             .font(getFont())
             .foregroundColor(getColor())
-            // Выравнивание текста и интерлиньяж
             .lineSpacing(6)
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, alignment: .leading) // Заполняет ширину
+            .multilineTextAlignment(paragraph.type == .header ? .center : .leading)
+            .frame(maxWidth: .infinity, alignment: paragraph.type == .header ? .center : .leading)
             .padding(.horizontal, 24)
             .padding(.bottom, paragraph.type == .header ? 16 : 8)
-            // Важно: fixedSize по вертикали помогает избежать обрезания внутри LazyVStack
-            .fixedSize(horizontal: false, vertical: true)
     }
     
     private func getFont() -> Font {
         switch paragraph.type {
-        case .header: return .system(size: fontSize * 1.4, weight: .bold, design: .serif)
+        case .header: return .system(size: fontSize * 1.5, weight: .bold, design: .serif)
         case .subtitle: return .system(size: fontSize * 1.2, weight: .semibold, design: .serif)
         default: return .system(size: fontSize, weight: .regular, design: .serif)
         }
@@ -394,7 +429,7 @@ struct ModernReaderSettingsView: View {
             
             HStack(spacing: 20) {
                 Image(systemName: "textformat.size.smaller")
-                Slider(value: $fontSize, in: 14...32, step: 1) // Увеличил минимальный шрифт
+                Slider(value: $fontSize, in: 14...32, step: 1)
                     .tint(.blue)
                 Image(systemName: "textformat.size.larger")
             }
@@ -408,9 +443,14 @@ struct ModernReaderSettingsView: View {
                             .frame(width: 50, height: 50)
                             .overlay(Circle().stroke(Color.gray.opacity(0.3), lineWidth: 1))
                             .overlay(
-                                Image(systemName: item == ReaderTheme(rawValue: themeName) ? "checkmark" : "")
-                                    .foregroundColor(item.textColor)
-                                    .font(.caption.weight(.bold))
+                                // ИСПРАВЛЕНИЕ: Не передаем пустую строку в Image(systemName:)
+                                Group {
+                                    if item == ReaderTheme(rawValue: themeName) {
+                                        Image(systemName: "checkmark")
+                                            .font(.caption.weight(.bold))
+                                            .foregroundColor(item.textColor)
+                                    }
+                                }
                             )
                         Text(item.rawValue.capitalized)
                             .font(.caption)
@@ -435,11 +475,6 @@ struct ModernReaderSettingsView: View {
     }
 }
 
-struct BookPage: Identifiable {
-    var id = UUID()
-    var paragraphs: [Paragraph]
-}
-
 enum ReadingMode: String, CaseIterable {
     case scroll = "Скролл"
     case page = "Страницы"
@@ -448,7 +483,7 @@ enum ReadingMode: String, CaseIterable {
 #Preview {
     NavigationStack {
         ReaderView(
-            book: Book(title: "Пример книги", author: "Автор", fileName: "example.fb2"),
+            book: Book(title: "Тестовая книга", author: "Автор", fileName: "test.fb2"),
             bookManager: BookManager()
         )
     }
