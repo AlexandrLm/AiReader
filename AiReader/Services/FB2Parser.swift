@@ -1,0 +1,275 @@
+//
+//  FB2Parser.swift
+//  AiReader
+//
+//  Created by AI Assistant on 2026/01/02.
+//
+
+import Foundation
+
+// MARK: - FB2 Parser
+class FB2Parser: NSObject, XMLParserDelegate {
+    private var currentElement: String = ""
+    private var bookTitle: String = ""
+    private var authorFirstName: String = ""
+    private var authorLastName: String = ""
+    private var paragraphs: [String] = []
+    private var currentParagraph: String = ""
+    private var inBody: Bool = false
+    private var inParagraph: Bool = false
+    private var inSection: Bool = false
+    private var inTitle: Bool = false
+    private var binaryId: String? = nil
+    private var currentBinaryString: String = "" // Накапливаем строку Base64
+    private var binaries: [String: Data] = [:]
+    private var coverImageId: String? = nil
+    private var parseImages: Bool = false // Флаг для парсинга изображений
+    
+    // MARK: - Public Methods
+    
+    func parseFile(at url: URL, loadImages: Bool = false) -> (Book, BookContent)? {
+        self.parseImages = loadImages
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
+            print("Failed to read file data")
+            return nil
+        }
+        
+        // Попытка определить кодировку и распарсить
+        if let result = tryParseWithEncoding(data: data, encoding: .utf8) {
+            return result
+        }
+        
+        // Пробуем Windows-1251, если UTF-8 не сработал
+        if let result = tryParseWithEncoding(data: data, encoding: .windowsCP1251) {
+            return result
+        }
+        
+        // Пробуем ISO-8859-1 как запасной вариант
+        if let result = tryParseWithEncoding(data: data, encoding: .isoLatin1) {
+            return result
+        }
+        
+        print("Failed to parse FB2 file with any encoding")
+        return nil
+    }
+    
+    // Новый метод для получения только обложки
+    func parseCover(at url: URL) -> Data? {
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
+            return nil
+        }
+        
+        // Парсим только для получения обложки
+        if let result = tryParseCoverWithEncoding(data: data, encoding: .utf8) {
+            return result
+        }
+        
+        if let result = tryParseCoverWithEncoding(data: data, encoding: .windowsCP1251) {
+            return result
+        }
+        
+        if let result = tryParseCoverWithEncoding(data: data, encoding: .isoLatin1) {
+            return result
+        }
+        
+        return nil
+    }
+    
+    // MARK: - Private Methods
+    
+    private func tryParseWithEncoding(data: Data, encoding: String.Encoding) -> (Book, BookContent)? {
+        guard let string = String(data: data, encoding: encoding) else {
+            return nil
+        }
+        
+        // Для XML парсинга нам нужен Data, но мы можем попробовать перекодировать
+        if let recodedData = string.data(using: .utf8) {
+            let parser = XMLParser(data: recodedData)
+            parser.delegate = self
+            parser.shouldResolveExternalEntities = true
+            
+            if parser.parse() {
+                // Создаем объекты
+                let author = formatAuthor()
+                
+                let book = Book(
+                    title: bookTitle.isEmpty ? "Unknown Title" : bookTitle,
+                    author: author,
+                    fileName: "" // Будет установлено при сохранении
+                )
+                
+                let content = BookContent(paragraphs: paragraphs.filter { !$0.isEmpty })
+                
+                // Сброс состояния для следующего парсинга
+                resetState()
+                
+                return (book, content)
+            }
+        }
+        
+        return nil
+    }
+    
+    private func tryParseCoverWithEncoding(data: Data, encoding: String.Encoding) -> Data? {
+        guard let string = String(data: data, encoding: encoding) else {
+            return nil
+        }
+        
+        if let recodedData = string.data(using: .utf8) {
+            let parser = XMLParser(data: recodedData)
+            parser.delegate = self
+            parser.shouldResolveExternalEntities = true
+            
+            // Парсим только для получения обложки
+            parser.parse()
+            
+            // Возвращаем обложку, если нашли
+            var coverData: Data? = nil
+            if let coverId = coverImageId {
+                coverData = binaries[coverId]
+            }
+            
+            resetState()
+            return coverData
+        }
+        
+        return nil
+    }
+    
+    private func resetState() {
+        currentElement = ""
+        bookTitle = ""
+        authorFirstName = ""
+        authorLastName = ""
+        paragraphs = []
+        currentParagraph = ""
+        inBody = false
+        inParagraph = false
+        inSection = false
+        inTitle = false
+        binaryId = nil
+        currentBinaryString = ""
+        binaries = [:]
+        coverImageId = nil
+        parseImages = false
+    }
+    
+    private func formatAuthor() -> String {
+        var authorComponents: [String] = []
+        if !authorFirstName.isEmpty { authorComponents.append(authorFirstName) }
+        if !authorLastName.isEmpty { authorComponents.append(authorLastName) }
+        return authorComponents.isEmpty ? "Unknown Author" : authorComponents.joined(separator: " ")
+    }
+    
+    // MARK: - XMLParserDelegate
+    
+    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String : String] = [:]) {
+        currentElement = elementName
+        
+        switch elementName {
+        case "body":
+            inBody = true
+        case "section":
+            if inBody {
+                inSection = true
+            }
+        case "title":
+            if inBody || inSection {
+                inTitle = true
+                currentParagraph = ""
+            }
+        case "p":
+            if inBody {
+                inParagraph = true
+                currentParagraph = ""
+            }
+        case "binary":
+            binaryId = attributeDict["id"]
+            currentBinaryString = "" // Сбрасываем накопленную строку
+        case "image":
+            if let href = attributeDict["l:href"] ?? attributeDict["xlink:href"] {
+                let id = href.hasPrefix("#") ? String(href.dropFirst()) : href
+                // Сохраняем ID изображения для возможной обложки
+                coverImageId = id
+            }
+        default:
+            break
+        }
+    }
+    
+    func parser(_ parser: XMLParser, foundCharacters string: String) {
+        if currentElement == "binary", let id = binaryId {
+            // Накапливаем строку без декодирования, только если нужно парсить изображения
+            if parseImages {
+                currentBinaryString += string
+            }
+        }
+        else if currentElement == "book-title" {
+            bookTitle += string.trimmingCharacters(in: .whitespacesAndNewlines)
+        } else if currentElement == "first-name" {
+            authorFirstName += string.trimmingCharacters(in: .whitespacesAndNewlines)
+        } else if currentElement == "last-name" {
+            authorLastName += string.trimmingCharacters(in: .whitespacesAndNewlines)
+        } else if inParagraph {
+            currentParagraph += string
+        } else if inTitle {
+            currentParagraph += string
+        }
+    }
+    
+    func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
+        switch elementName {
+        case "body":
+            inBody = false
+        case "section":
+            inSection = false
+        case "title":
+            if inTitle {
+                let cleanedTitle = currentParagraph.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !cleanedTitle.isEmpty {
+                    paragraphs.append(cleanedTitle) // Добавляем заголовок как отдельный абзац
+                }
+                currentParagraph = ""
+                inTitle = false
+            }
+        case "p":
+            if inParagraph {
+                let cleanedParagraph = currentParagraph.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !cleanedParagraph.isEmpty {
+                    paragraphs.append(cleanedParagraph)
+                }
+                currentParagraph = ""
+                inParagraph = false
+            }
+        case "binary":
+            if parseImages, let id = binaryId, !currentBinaryString.isEmpty {
+                // Декодируем Base64 только здесь, после накопления всей строки
+                if let data = Data(base64Encoded: currentBinaryString, options: .ignoreUnknownCharacters) {
+                    binaries[id] = data
+                }
+                currentBinaryString = ""
+                binaryId = nil
+            }
+        case "book-title", "first-name", "last-name":
+            currentElement = ""
+        default:
+            break
+        }
+    }
+    
+    func parser(_ parser: XMLParser, parseErrorOccurred parseError: Error) {
+        print("XML Parser Error: \(parseError.localizedDescription)")
+        // Можно добавить логирование ошибок в будущем
+    }
+    
+    // Добавим обработку недопустимых XML структур
+    func parserDidStartDocument(_ parser: XMLParser) {
+        // Сброс состояния перед началом парсинга
+        resetState()
+    }
+}
+
+// MARK: - String Encoding Extension
+extension String.Encoding {
+    static let windowsCP1251 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.windowsCyrillic.rawValue)))
+}
