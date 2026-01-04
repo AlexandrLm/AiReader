@@ -57,36 +57,22 @@ actor TranslationService {
         
         guard let url = URL(string: baseURL) else { throw TranslationError.invalidURL }
         
-        // 1. Преобразуем входные данные в простой текстовый формат
-        // Формат: ID :: Текст\n
-        let inputText = segments.map { "\($0.id) :: \($0.text)" }.joined(separator: "\n")
+        // Используем XML-формат для надежности
+        let inputText = segments.map { "<t id=\"\($0.id)\">\($0.text)</t>" }.joined(separator: "\n")
         
         let prompt = """
-        Ты профессиональный переводчик художественной литературы.
+        Переведи текст на русский.
+        ПРАВИЛО: Оберни каждый перевод в тег <t id="ID_АБЗАЦА">Текст перевода</t>.
+        Никаких вступлений, только теги.
         
-        **Контекст (предыдущий текст для сохранения стиля и имен):**
-        \(context)
-        
-        **Задача:**
-        Переведи блоки текста ниже на русский язык.
-        
-        **Формат ответа (ОБЯЗАТЕЛЬНО):**
-        Сохраняй оригинальный ID слева и возвращай перевод справа.
-        Используй разделитель ` :: ` (двоеточие с пробелами).
-        Каждый перевод на новой строке.
-        
-        Пример правильного ответа:
-        ID-АБЗАЦА :: Переведенный текст
-        ID-АБЗАЦА :: Еще один перевод
-        
-        **Текст для перевода:**
+        ВХОДНЫЕ ДАННЫЕ:
         \(inputText)
         """
         
         let body = OpenRouterRequest(
             model: model,
             messages: [
-                Message(role: "system", content: "Ты переводчик. Ответ должен быть текстом в формате 'ID :: Текст'."),
+                Message(role: "system", content: "Ты переводчик. Ответ должен быть XML-тегами <t id='ID'>Текст</t>."),
                 Message(role: "user", content: prompt)
             ]
         )
@@ -109,28 +95,36 @@ actor TranslationService {
             throw TranslationError.noData
         }
         
-        // 2. Парсим текстовый ответ
+        // Парсинг через Regex
+        return parseXMLResponse(content)
+    }
+    
+    private func parseXMLResponse(_ content: String) -> [TranslationSegment] {
         var result: [TranslationSegment] = []
-        let lines = content.components(separatedBy: "\n")
         
-        for line in lines {
-            // Ищем разделитель " :: "
-            if let range = line.range(of: " :: ", options: .literal) {
-                let idPart = String(line[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
-                let textPart = String(line[range.upperBound...]).trimmingCharacters(in: .whitespaces)
-                
-                // Проверяем, что ID валиден (формат UUID строки) и текст не пустой
-                if !idPart.isEmpty && !textPart.isEmpty {
-                    // Дополнительная проверка на случай, если в ID попали лишние символы
-                    let cleanId = idPart.components(separatedBy: .whitespaces).first ?? idPart
-                    result.append(TranslationSegment(id: cleanId, text: textPart))
-                }
-            }
+        // Регулярное выражение для <t id="UUID">Текст</t>
+        // Ищет <t id="..."> внутри которого текст, закрывающий </t>
+        let pattern = #"<t\s+id="([^"]+)">([^<]*)</t>"#
+        
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else {
+            return []
         }
         
-        if result.isEmpty {
-            print("Ошибка: Не удалось извлечь переводы из ответа: \(content)")
-            throw TranslationError.apiError("Сервер вернул данные в неверном формате")
+        let nsString = content as NSString
+        let matches = regex.matches(in: content, options: [], range: NSRange(location: 0, length: nsString.length))
+        
+        for match in matches {
+            if match.numberOfRanges == 3 {
+                let idRange = match.range(at: 1)
+                let textRange = match.range(at: 2)
+                
+                let id = nsString.substring(with: idRange)
+                let text = nsString.substring(with: textRange).trimmingCharacters(in: .whitespacesAndNewlines)
+                
+                if !id.isEmpty && !text.isEmpty {
+                    result.append(TranslationSegment(id: id, text: text))
+                }
+            }
         }
         
         return result

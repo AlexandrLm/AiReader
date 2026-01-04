@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 
 @MainActor
 struct LibraryView: View {
-    @StateObject private var bookManager = BookManager()
+    @EnvironmentObject var bookManager: BookManager
     @State private var showFileImporter = false
     @State private var selectedBook: Book?
     @State private var searchText = ""
@@ -40,59 +40,97 @@ struct LibraryView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 30) {
+                VStack(alignment: .leading, spacing: 25) {
                     
-                    // Секция: Продолжить чтение
-                    if !recentlyReadBooks.isEmpty {
-                        VStack(alignment: .leading, spacing: 15) {
-                            Text("Продолжить")
-                                .font(.title3.weight(.bold))
-                                .padding(.horizontal)
-                            
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 15) {
-                                    ForEach(recentlyReadBooks) { book in
-                                        NavigationLink(destination: ReaderView(book: book, bookManager: bookManager)) {
-                                            ContinueReadingCard(book: book, bookManager: bookManager)
-                                        }
+                    // Заголовок
+                    Text("Библиотека")
+                        .font(.system(size: 34, weight: .bold, design: .rounded))
+                        .padding(.horizontal)
+                        .padding(.top, 10)
+                    
+                    // HERO CARD: Последняя книга (самая важная)
+                    if let lastBook = recentlyReadBooks.first {
+                        NavigationLink(destination: ReaderView(book: lastBook)) {
+                            HStack(spacing: 20) {
+                                // Обложка
+                                BookCoverView(book: lastBook, size: CGSize(width: 80, height: 120))
+                                    .shadow(radius: 5, x: 0, y: 5)
+                                
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text("ПРОДОЛЖИТЬ ЧТЕНИЕ")
+                                        .font(.caption)
+                                        .fontWeight(.bold)
+                                        .foregroundColor(.secondary)
+                                    
+                                    Text(lastBook.title)
+                                        .font(.title3)
+                                        .fontWeight(.bold)
+                                        .foregroundColor(.primary)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.leading)
+                                    
+                                    HStack {
+                                        Text("Стр. \(lastBook.lastReadPosition)")
+                                            .font(.subheadline)
+                                            .foregroundColor(.secondary)
+                                        
+                                        Spacer()
+                                        
+                                        // Индикатор прогресса
+                                        ProgressView(value: calculateProgress(lastBook))
+                                            .frame(width: 60)
+                                            .tint(.blue)
                                     }
                                 }
-                                .padding(.horizontal)
+                                Spacer()
                             }
+                            .padding(20)
+                            .background(Color(uiColor: .secondarySystemBackground))
+                            .cornerRadius(20)
+                            .padding(.horizontal)
                         }
                     }
                     
-                    // Секция: Библиотека
-                    VStack(alignment: .leading, spacing: 15) {
-                        Text("Библиотека")
-                            .font(.title3.weight(.bold))
-                            .padding(.horizontal)
-                        
-                        if filteredBooks.isEmpty {
-                            emptyLibraryView
-                        } else {
-                            LazyVGrid(columns: columns, spacing: 25) {
-                                ForEach(filteredBooks) { book in
-                                    NavigationLink(destination: ReaderView(book: book, bookManager: bookManager)) {
-                                        BookGridItem(book: book, bookManager: bookManager)
-                                    }
-                                    .contextMenu {
-                                        Button(role: .destructive) {
-                                            bookManager.deleteBook(book)
-                                        } label: {
-                                            Label("Удалить", systemImage: "trash")
+                    // СЕТКА КНИГ
+                    if !filteredBooks.isEmpty {
+                        LazyVGrid(columns: columns, spacing: 25) {
+                            ForEach(filteredBooks) { book in
+                                NavigationLink(destination: ReaderView(book: book)) {
+                                    VStack(alignment: .leading, spacing: 10) {
+                                        BookCoverView(book: book, size: CGSize(width: (UIScreen.main.bounds.width / 2) - 40, height: 240))
+                                            .cornerRadius(12)
+                                            .shadow(color: .black.opacity(0.1), radius: 4, y: 2)
+                                        
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(book.title)
+                                                .font(.headline)
+                                                .lineLimit(1)
+                                                .foregroundColor(.primary)
+                                            Text(book.author)
+                                                .font(.subheadline)
+                                                .foregroundColor(.secondary)
+                                                .lineLimit(1)
                                         }
                                     }
                                 }
+                                .contextMenu {
+                                    Button(role: .destructive) {
+                                        bookManager.deleteBook(book)
+                                    } label: {
+                                        Label("Удалить", systemImage: "trash")
+                                    }
+                                }
                             }
-                            .padding(.horizontal)
                         }
+                        .padding(.horizontal)
+                    } else if recentlyReadBooks.isEmpty {
+                        // Пустая библиотека
+                        emptyLibraryView
                     }
                 }
-                .padding(.top)
+                .padding(.bottom)
             }
             .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("Мои книги")
             .searchable(text: $searchText, prompt: "Поиск книг")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -160,55 +198,50 @@ struct LibraryView: View {
             bookManager.errorMessage = error.localizedDescription
         }
     }
+    
+    // MARK: - Helpers
+    private func calculateProgress(_ book: Book) -> Double {
+        // Прогресс чтения (эмуляция, так как мы не знаем общее количество страниц без загрузки контента)
+        // В реальном приложении можно сохранять общее количество абзацев в Book
+        return min(1.0, Double(book.lastReadPosition) / 100.0)
+    }
 }
 
-// MARK: - Modern Grid Item
+// MARK: - Book Cover View (Replaces GridItem and ContinueReading)
 @MainActor
-struct BookGridItem: View {
+struct BookCoverView: View {
     let book: Book
-    @ObservedObject var bookManager: BookManager
+    let size: CGSize
+    @EnvironmentObject var bookManager: BookManager
     @State private var coverImage: UIImage?
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // Обложка книги с градиентом
-            ZStack {
-                if let coverImage = coverImage {
-                    Image(uiImage: coverImage)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(height: 220)
-                        .clipped()
-                } else {
-                    // Градиентная обложка
-                    let gradient = CoverGradient.generate(for: book)
-                    LinearGradient(
-                        colors: [gradient.start, gradient.end],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    .frame(height: 220)
-                    .overlay(
+        ZStack {
+            if let coverImage = coverImage {
+                Image(uiImage: coverImage)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: size.width, height: size.height)
+                    .clipped()
+            } else {
+                // Градиентная обложка на основе хеша названия
+                let gradient = CoverGradient.generate(for: book)
+                LinearGradient(
+                    colors: [gradient.start, gradient.end],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .frame(width: size.width, height: size.height)
+                .overlay(
+                    VStack(spacing: 8) {
                         Image(systemName: "book.closed.fill")
-                            .font(.system(size: 40))
+                            .font(.system(size: size.width * 0.25))
+                            .foregroundColor(.white.opacity(0.9))
+                        Text(book.title.prefix(1))
+                            .font(.system(size: size.width * 0.2, weight: .bold, design: .rounded))
                             .foregroundColor(.white.opacity(0.8))
-                    )
-                }
-            }
-            .cornerRadius(12)
-            .shadow(color: .black.opacity(0.15), radius: 8, x: 0, y: 4)
-            
-            // Информация о книге
-            VStack(alignment: .leading, spacing: 4) {
-                Text(book.title)
-                    .font(.headline)
-                    .lineLimit(2)
-                    .foregroundColor(.primary)
-                
-                Text(book.author)
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
+                    }
+                )
             }
         }
         .onAppear {
@@ -219,87 +252,11 @@ struct BookGridItem: View {
                 }
             }
         }
-    }
-}
-
-// MARK: - Continue Reading Card
-struct ContinueReadingCard: View {
-    let book: Book
-    @ObservedObject var bookManager: BookManager
-    @State private var coverImage: UIImage?
-    
-    var body: some View {
-        HStack(spacing: 15) {
-            // Мини-обложка
-            ZStack {
-                if let coverImage = coverImage {
-                    Image(uiImage: coverImage)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: 60, height: 80)
-                        .clipped()
-                } else {
-                    let gradient = CoverGradient.generate(for: book)
-                    LinearGradient(
-                        colors: [gradient.start, gradient.end],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    .frame(width: 60, height: 80)
-                    .overlay(
-                        Image(systemName: "text.book.closed")
-                            .font(.caption)
-                            .foregroundColor(.white.opacity(0.8))
-                    )
-                }
-            }
-            .cornerRadius(8)
-            .shadow(color: .black.opacity(0.1), radius: 3, x: 0, y: 2)
-            
-            VStack(alignment: .leading, spacing: 5) {
-                Text(book.title)
-                    .font(.headline)
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
-                Text(book.author)
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                
-                // Прогресс бар
-                ProgressView(value: calculateProgress())
-                    .tint(.blue)
-                    .scaleEffect(x: 1, y: 0.6, anchor: .center)
-            }
-            
-            Spacer()
-            
-            Image(systemName: "play.circle.fill")
-                .font(.largeTitle)
-                .foregroundColor(.blue)
-        }
-        .padding()
-        .frame(width: 300)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .cornerRadius(16)
-        .shadow(color: .black.opacity(0.05), radius: 5, x: 0, y: 2)
-        .onAppear {
-            if coverImage == nil {
-                Task {
-                    let image = bookManager.loadCover(for: book)
-                    await MainActor.run { self.coverImage = image }
-                }
-            }
-        }
-    }
-    
-    private func calculateProgress() -> Double {
-        // Простая эмуляция прогресса
-        return book.lastReadPosition > 0 ? 0.3 : 0.0
     }
 }
 
 // MARK: - Preview
 #Preview {
     LibraryView()
+        .environmentObject(BookManager())
 }

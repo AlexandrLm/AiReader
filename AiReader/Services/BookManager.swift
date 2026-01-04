@@ -168,7 +168,8 @@ class BookManager: ObservableObject {
                 if !updatedBooks.contains(where: { $0.fileName == fileName }) {
                     let parseResult = await MainActor.run {
                         let parser = FB2Parser()
-                        return parser.parseFile(at: fileURL, loadImages: false)
+                        // Используем metadataOnly для ускорения сканирования
+                        return parser.parseFile(at: fileURL, loadImages: false, metadataOnly: true)
                     }
                     if let (book, _) = parseResult {
                         var newBook = book

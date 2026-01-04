@@ -25,11 +25,13 @@ class FB2Parser: NSObject, XMLParserDelegate {
     private var binaries: [String: Data] = [:]
     private var coverImageId: String? = nil
     private var parseImages: Bool = false // Флаг для парсинга изображений
+    private var metadataOnly: Bool = false // Флаг для парсинга только метаданных
     
     // MARK: - Public Methods
     
-    func parseFile(at url: URL, loadImages: Bool = false) -> (Book, BookContent)? {
+    func parseFile(at url: URL, loadImages: Bool = false, metadataOnly: Bool = false) -> (Book, BookContent)? {
         self.parseImages = loadImages
+        self.metadataOnly = metadataOnly
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
             print("Failed to read file data")
             return nil
@@ -230,6 +232,11 @@ class FB2Parser: NSObject, XMLParserDelegate {
     
     func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
         switch elementName {
+        case "description":
+            // Если нужны только метаданные, останавливаем парсинг после описания
+            if metadataOnly {
+                parser.abortParsing()
+            }
         case "body":
             inBody = false
         case "section":
@@ -281,8 +288,13 @@ class FB2Parser: NSObject, XMLParserDelegate {
     }
     
     func parser(_ parser: XMLParser, parseErrorOccurred parseError: Error) {
+        // Игнорируем ошибки при принудительной остановке парсинга (metadataOnly)
+        if (parseError as NSError).code == 4 { // NSXMLParserErrorDomain, code 4 = "Unexpected end of document"
+            if metadataOnly {
+                return // Это ожидаемое поведение при metadataOnly
+            }
+        }
         print("XML Parser Error: \(parseError.localizedDescription)")
-        // Можно добавить логирование ошибок в будущем
     }
     
     // Добавим обработку недопустимых XML структур
