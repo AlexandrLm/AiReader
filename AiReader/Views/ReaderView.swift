@@ -314,6 +314,48 @@ struct AppearanceSettingsView: View {
     }
 }
 
+// MARK: - Justified Text Component
+struct JustifiedText: UIViewRepresentable {
+    var text: String
+    var fontSize: Double
+    var fontDesign: ReaderFont
+    var textColor: Color
+    
+    func makeUIView(context: Context) -> UILabel {
+        let label = UILabel()
+        label.numberOfLines = 0
+        label.textAlignment = .justified
+        label.lineBreakMode = .byWordWrapping
+        label.allowsDefaultTighteningForTruncation = true
+        return label
+    }
+    
+    func updateUIView(_ uiView: UILabel, context: Context) {
+        uiView.text = text
+        uiView.textColor = UIColor(textColor)
+        uiView.font = getUIFont()
+        uiView.preferredMaxLayoutWidth = UIScreen.main.bounds.width - 48
+    }
+    
+    private func getUIFont() -> UIFont {
+        let size = CGFloat(fontSize)
+        switch fontDesign {
+        case .serif:
+            if let descriptor = UIFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif) {
+                return UIFont(descriptor: descriptor, size: size)
+            }
+            return UIFont.systemFont(ofSize: size)
+        case .rounded:
+            if let descriptor = UIFont.systemFont(ofSize: size).fontDescriptor.withDesign(.rounded) {
+                return UIFont(descriptor: descriptor, size: size)
+            }
+            return UIFont.systemFont(ofSize: size)
+        case .system:
+            return UIFont.systemFont(ofSize: size)
+        }
+    }
+}
+
 struct ScrollParagraphView: View {
     let paragraph: Paragraph
     let theme: ReaderTheme
@@ -324,21 +366,38 @@ struct ScrollParagraphView: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            // Текст: Перевод или Оригинал
-            if let translation = translatedText, !translation.isEmpty {
-                // В режиме перевода
-                Text(translation)
+            
+            let textToShow = (translatedText != nil && !translatedText!.isEmpty) ? translatedText! : paragraph.content
+            let isHeader = paragraph.type == .header
+            let isSubtitle = paragraph.type == .subtitle
+            let textColor = isHeader ? theme.textColor : theme.textColor.opacity(0.9)
+            
+            // Если это заголовок или подзаголовок - используем обычный Text (SwiftUI)
+            if isHeader || isSubtitle {
+                Text(textToShow)
                     .font(getFont())
-                    .foregroundColor(theme.textColor)
-                    .lineSpacing(fontSize * 0.4) // "Дышащий" текст
-                    .multilineTextAlignment(paragraph.type == .header ? .center : .leading)
+                    .foregroundColor(textColor)
+                    .multilineTextAlignment(.center) // Заголовки по центру
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
-                // Оригинал (или оригинал пока переводится)
-                Text(paragraph.content)
-                    .font(getFont())
-                    .foregroundColor(isLoadingTranslation ? .secondary : getColor())
-                    .lineSpacing(fontSize * 0.4) // "Дышащий" текст
-                    .multilineTextAlignment(paragraph.type == .header ? .center : .leading)
+                // Если это обычный текст - используем наш JustifiedText (UIKit)
+                if isLoadingTranslation && translatedText == nil {
+                    // Пока переводится, показываем оригинал полупрозрачным
+                    JustifiedText(
+                        text: paragraph.content,
+                        fontSize: fontSize,
+                        fontDesign: fontDesign,
+                        textColor: theme.textColor.opacity(0.5)
+                    )
+                } else {
+                    // Показываем текст (оригинал или перевод) с выравниванием по ширине
+                    JustifiedText(
+                        text: textToShow,
+                        fontSize: fontSize,
+                        fontDesign: fontDesign,
+                        textColor: theme.textColor
+                    )
+                }
             }
             
             // Индикатор загрузки для этого абзаца
@@ -353,19 +412,16 @@ struct ScrollParagraphView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: paragraph.type == .header ? .center : .leading)
-        .padding(.horizontal, 24) // Широкие поля
+        .padding(.horizontal, 24) // Поля слева и справа
         .padding(.bottom, paragraph.type == .header ? 16 : 8)
     }
     
+    // Вспомогательная функция для шрифтов заголовков (SwiftUI Font)
     private func getFont() -> Font {
         switch paragraph.type {
         case .header: return .system(size: fontSize * 1.5, weight: .bold, design: fontDesign.design)
         case .subtitle: return .system(size: fontSize * 1.2, weight: .semibold, design: fontDesign.design)
         default: return .system(size: fontSize, weight: .regular, design: fontDesign.design)
         }
-    }
-    
-    private func getColor() -> Color {
-        return paragraph.type == .header ? theme.textColor : theme.textColor.opacity(0.9)
     }
 }
