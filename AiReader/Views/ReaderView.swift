@@ -30,6 +30,12 @@ struct ReaderView: View {
     @State private var currentVisibleIndex: Int = 0
     @State private var scrollTarget: Int? // For programmatic scrolling
     
+    // Pagination State
+    @State private var pages: [Page] = []
+    @State private var currentPageIndex: Int = 0
+    @State private var isPaginationCalculating = false
+    @State private var paginationService = PaginationService()
+    
     // Translation State
     @StateObject private var translationManager = TranslationManager()
     @State private var showTranslationMode = false
@@ -43,6 +49,8 @@ struct ReaderView: View {
     @AppStorage("readerLineSpacing") private var lineSpacing: Double = 6
     @AppStorage("readerParagraphSpacing") private var paragraphSpacing: Double = 16
     @AppStorage("readerParallelMode") private var parallelMode: Bool = false
+    
+    @AppStorage("readerModePaged") private var isPagedMode: Bool = true // Default to Paged
     
     private var theme: ReaderTheme {
         ReaderTheme(rawValue: themeName) ?? .paper
@@ -74,12 +82,21 @@ struct ReaderView: View {
             .task {
                 await loadBook()
                 if let content = bookContent {
+                    // Restore position
                     currentVisibleIndex = book.lastReadPosition
+                    
                     if book.totalParagraphs == 0 {
                         let totalCount = content.paragraphs.count
                         self.bookManager.saveProgress(for: self.book.id, position: self.book.lastReadPosition, total: totalCount)
                     }
                     translationManager.configure(bookId: book.id, content: content, apiKey: openRouterApiKey, modelId: translationModel)
+                    
+                    // Initial Pagination if needed
+                    if isPagedMode {
+                        await calculatePages(size: outerGeo.size)
+                        // Restore page index based on paragraph index
+                        restorePageIndex()
+                    }
                 }
             }
             .onChange(of: openRouterApiKey) { _, newKey in
@@ -95,9 +112,38 @@ struct ReaderView: View {
             .onChange(of: showTranslationMode) { _, isTranslation in
                 if isTranslation {
                     // Start translation when mode is activated
-                    let currentPos = bookManager.getProgress(for: book.id)
+                    let currentPos = isPagedMode ? (pages.isEmpty ? 0 : pages[currentPageIndex].startParagraphIndex) : currentVisibleIndex
                     translationManager.ensureTranslation(for: currentPos)
                 }
+            }
+            // Recalculate pages on settings change
+            .onChange(of: fontSize) { _, _ in rePaginate(size: outerGeo.size) }
+            .onChange(of: fontDesign) { _, _ in rePaginate(size: outerGeo.size) }
+            .onChange(of: lineSpacing) { _, _ in rePaginate(size: outerGeo.size) }
+            .onChange(of: paragraphSpacing) { _, _ in rePaginate(size: outerGeo.size) }
+            .onChange(of: isPagedMode) { _, newMode in
+                if newMode {
+                   rePaginate(size: outerGeo.size)
+                } else {
+                   // Switching to Scroll: Scroll to current page's start paragraph
+                   if !pages.isEmpty && currentPageIndex < pages.count {
+                       scrollTarget = pages[currentPageIndex].startParagraphIndex
+                       currentVisibleIndex = scrollTarget ?? 0
+                   }
+                }
+            }
+            // Sync Page Index -> Paragraph Index
+            .onChange(of: currentPageIndex) { _, newIndex in
+                 if isPagedMode && !pages.isEmpty && newIndex < pages.count {
+                     let page = pages[newIndex]
+                     // We track the *start* paragraph of the page as the "read" position
+                     updateCurrentPosition(page.startParagraphIndex)
+                     
+                     // Also trigger translation check if needed
+                     if showTranslationMode {
+                         translationManager.ensureTranslation(for: page.startParagraphIndex)
+                     }
+                 }
             }
             .onDisappear {
                 let manager = self.bookManager
@@ -114,24 +160,97 @@ struct ReaderView: View {
                 parallelMode: $parallelMode,
                 apiKey: $openRouterApiKey,
                 modelId: $translationModel,
+                isPagedMode: $isPagedMode,
                 onClearTranslations: {
                     translationManager.clearTranslations()
                 }
             )
-            .presentationDetents([.fraction(0.65), .large])
-            .presentationDragIndicator(.visible)
+            .presentationDetents([.fraction(0.7), .large])
             .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showTOC) {
             if let content = bookContent {
-                ChaptersView(chapters: content.chapters, currentParagraphIndex: currentVisibleIndex) { index in
+                // Determine current index to highlight
+                let currentIndex = isPagedMode && !pages.isEmpty 
+                    ? pages[currentPageIndex].startParagraphIndex 
+                    : currentVisibleIndex
+                
+                ChaptersView(chapters: content.chapters, currentParagraphIndex: currentIndex) { index in
                      showTOC = false
-                     // Delay to allow sheet dismiss animation to start
                      DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                         scrollTarget = index
+                         navigateToParagraph(index)
                      }
                 }
             }
+        }
+    }
+    
+    // MARK: - Logic Helpers
+    
+    private func rePaginate(size: CGSize) {
+        guard isPagedMode else { return }
+        Task {
+            // Save current relative position (percentage)
+            let oldProgress = book.totalParagraphs > 0 ? Double(currentVisibleIndex) / Double(book.totalParagraphs) : 0
+            
+            await calculatePages(size: size)
+            
+            // Restore position approximately
+            if !pages.isEmpty {
+                 let targetPara = Int(Double(book.totalParagraphs) * oldProgress)
+                 navigateToParagraph(targetPara)
+            }
+        }
+    }
+    
+    private func calculatePages(size: CGSize) async {
+        guard let content = bookContent else { return }
+        
+        // Indicate loading if it takes time
+        isPaginationCalculating = true
+        
+        let newPages = await paginationService.paginate(
+            content: content,
+            bookId: book.id,
+            size: size,
+            fontSize: fontSize,
+            fontDesign: fontDesign,
+            lineSpacing: lineSpacing,
+            paragraphSpacing: paragraphSpacing
+        )
+        
+        await MainActor.run {
+            self.pages = newPages
+            self.isPaginationCalculating = false
+        }
+    }
+    
+    private func restorePageIndex() {
+        // Find page containing currentVisibleIndex
+        if let idx = pages.firstIndex(where: { $0.startParagraphIndex <= currentVisibleIndex && $0.endParagraphIndex >= currentVisibleIndex }) {
+            currentPageIndex = idx
+        } else {
+            // fallback
+            currentPageIndex = 0
+        }
+    }
+    
+    private func navigateToParagraph(_ index: Int) {
+        currentVisibleIndex = index
+        updateCurrentPosition(index)
+        
+        if isPagedMode {
+            // Find page
+             if let pageIdx = pages.firstIndex(where: { $0.startParagraphIndex <= index && $0.endParagraphIndex >= index }) {
+                 currentPageIndex = pageIdx
+             } else if let pageIdx = pages.firstIndex(where: { $0.startParagraphIndex >= index }) {
+                 // Closest next page
+                 currentPageIndex = pageIdx
+             } else {
+                 currentPageIndex = pages.count - 1
+             }
+        } else {
+            scrollTarget = index
         }
     }
     
@@ -144,13 +263,44 @@ struct ReaderView: View {
                 .tint(theme.textColor)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let content = bookContent {
-            scrollViewMode(content: content, size: size)
-                .contentShape(Rectangle()) // Ensure tap area covers screen
-                .onTapGesture {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                        showControls.toggle()
+            Group {
+                if isPagedMode {
+                    if isPaginationCalculating {
+                         ProgressView("Верстка страниц...")
+                            .tint(theme.textColor)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else if pages.isEmpty {
+                         Text("Ошибка верстки")
+                    } else {
+                        // Page View Mode
+                        PageViewController(
+                            pages: pages,
+                            currentPageIndex: $currentPageIndex,
+                            theme: theme,
+                            fontSize: fontSize,
+                            fontDesign: fontDesign,
+                            lineSpacing: lineSpacing,
+                            paragraphSpacing: paragraphSpacing,
+                            width: size.width - 40 // Padding logic from service
+                        )
+                        .id("page_vc") // Force recreate on big changes?
+                        .onTapGesture {
+                             withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                                 showControls.toggle()
+                             }
+                        }
                     }
+                } else {
+                    // Scroll Mode
+                    scrollViewMode(content: content, size: size)
+                        .contentShape(Rectangle()) // Ensure tap area covers screen
+                        .onTapGesture {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                                showControls.toggle()
+                            }
+                        }
                 }
+            }
         }
     }
     
@@ -239,7 +389,13 @@ struct ReaderView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "book.fill")
                             .font(.caption)
-                        Text("\(Int((Double(currentVisibleIndex) / Double(max(1, book.totalParagraphs))) * 100))%")
+                        
+                        // Progress Text
+                        let progress = isPagedMode 
+                            ? (pages.isEmpty ? 0 : Double(currentPageIndex + 1) / Double(pages.count))
+                            : (book.totalParagraphs > 0 ? Double(currentVisibleIndex) / Double(book.totalParagraphs) : 0)
+                        
+                        Text("\(Int(progress * 100))%")
                             .font(.caption.monospacedDigit())
                             .fontWeight(.semibold)
                     }
@@ -288,7 +444,8 @@ struct ReaderView: View {
                         showTranslationMode.toggle()
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                         if showTranslationMode {
-                             let currentPos = bookManager.getProgress(for: book.id)
+                             // Re-check translation for current spot
+                             let currentPos = isPagedMode ? (pages.isEmpty ? 0 : pages[currentPageIndex].startParagraphIndex) : currentVisibleIndex
                              translationManager.ensureTranslation(for: currentPos)
                         }
                     } label: {
@@ -339,7 +496,10 @@ struct ReaderView: View {
     }
     
     private var progressIndicator: some View {
-        let progress = book.totalParagraphs > 0 ? Double(currentVisibleIndex) / Double(book.totalParagraphs) : 0
+        let progress = isPagedMode 
+            ? (pages.isEmpty ? 0 : Double(currentPageIndex) / Double(pages.count))
+            : (book.totalParagraphs > 0 ? Double(currentVisibleIndex) / Double(book.totalParagraphs) : 0)
+
         return GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule()
@@ -389,6 +549,8 @@ struct AppearanceSettingsView: View {
     @Binding var apiKey: String
     @Binding var modelId: String
     
+    @Binding var isPagedMode: Bool
+    
     var onClearTranslations: () -> Void
     
     let themes = ReaderTheme.allCases
@@ -404,6 +566,14 @@ struct AppearanceSettingsView: View {
     var body: some View {
         NavigationView {
              Form {
+                Section(header: Text("Режим чтения")) {
+                    Picker("Режим", selection: $isPagedMode) {
+                        Text("Страницы").tag(true)
+                        Text("Свиток").tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                }
+                 
                 Section(header: Text("Оформление текста")) {
                     VStack(alignment: .leading, spacing: 16) {
                         HStack {
