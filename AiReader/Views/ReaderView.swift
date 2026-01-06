@@ -113,7 +113,10 @@ struct ReaderView: View {
                 paragraphSpacing: $paragraphSpacing,
                 parallelMode: $parallelMode,
                 apiKey: $openRouterApiKey,
-                modelId: $translationModel
+                modelId: $translationModel,
+                onClearTranslations: {
+                    translationManager.clearTranslations()
+                }
             )
             .presentationDetents([.fraction(0.65), .large])
             .presentationDragIndicator(.visible)
@@ -386,13 +389,16 @@ struct AppearanceSettingsView: View {
     @Binding var apiKey: String
     @Binding var modelId: String
     
+    var onClearTranslations: () -> Void
+    
     let themes = ReaderTheme.allCases
     
     let models = [
+        ("nex-agi/deepseek-v3.1-nex-n1:free", "DeepSeek V3.1 Nex (Бесплатно)"),
         ("xiaomi/mimo-v2-flash:free", "Xiaomi Mimo (Бесплатно)"),
-        ("google/gemini-flash-1.5", "Gemini Flash 1.5"),
-        ("openai/gpt-4o-mini", "GPT-4o Mini"),
-        ("anthropic/claude-3-haiku", "Claude 3 Haiku")
+        ("z-ai/glm-4.5-air:free", "GLM 4.5 Air (Бесплатно)"),
+        ("tngtech/deepseek-r1t2-chimera:free", "DeepSeek R1 Chimera (Бесплатно)"),
+        ("deepseek/deepseek-r1-0528:free", "DeepSeek R1 (Бесплатно)")
     ]
     
     var body: some View {
@@ -479,6 +485,13 @@ struct AppearanceSettingsView: View {
                          Text("Бесплатный лимит может быть ограничен.")
                             .font(.caption2)
                             .foregroundStyle(.orange)
+                    }
+                    
+                    Button(role: .destructive) {
+                        onClearTranslations()
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    } label: {
+                        Label("Сбросить переводы", systemImage: "trash")
                     }
                 }
             }

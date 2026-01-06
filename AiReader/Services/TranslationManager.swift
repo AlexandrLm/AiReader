@@ -130,6 +130,8 @@ class TranslationManager: ObservableObject {
                     // ВАЛИДАЦИЯ: Отключили строгую проверку количества.
                     // LLM может объединять или разделять параграфы, или галлюцинировать.
                     // Мы доверяем ID. Если ID совпадает - берем.
+                    print("Received \(translatedSegments.count) segments for batch of \(segments.count). Sent IDs: \(segments.prefix(3).map { $0.id.uuidString })...")
+                    
                     if translatedSegments.count != segments.count {
                         print("Warning: Requested \(segments.count) segments, got \(translatedSegments.count). Processing matches.")
                     }
@@ -145,6 +147,8 @@ class TranslationManager: ObservableObject {
                     for segment in translatedSegments {
                         if let uuid = UUID(uuidString: segment.id) {
                             self.translations[uuid] = segment.text
+                        } else {
+                            print("Failed to parse UUID from ID: \(segment.id)")
                         }
                     }
                     
@@ -260,5 +264,15 @@ class TranslationManager: ObservableObject {
         bookContent = nil
         bookId = nil
         apiKey = ""
+    }
+    
+    // Очистка только переводов (для смены модели)
+    func clearTranslations() {
+        translations.removeAll()
+        isTranslating = false
+        errorMessage = nil
+        if let url = cacheURL {
+            try? FileManager.default.removeItem(at: url)
+        }
     }
 }

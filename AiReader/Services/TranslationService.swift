@@ -8,23 +8,7 @@
 import Foundation
 
 // Перенес структуры в глобальный контекст, чтобы избежать ошибок изоляции актора
-struct OpenRouterRequest: Codable, Sendable {
-    let model: String
-    let messages: [OpenRouterMessage]
-}
-
-struct OpenRouterMessage: Codable, Sendable {
-    let role: String
-    let content: String
-}
-
-struct OpenRouterResponse: Codable, Sendable {
-    let choices: [OpenRouterChoice]
-}
-
-struct OpenRouterChoice: Codable, Sendable {
-    let message: OpenRouterMessage
-}
+// Структуры перенесены в TranslationModels.swift
 
 enum TranslationError: Error, LocalizedError {
     case invalidURL
@@ -41,10 +25,7 @@ enum TranslationError: Error, LocalizedError {
 }
 
 // Структуры для пакетного перевода
-struct TranslationSegment: Codable, Sendable {
-    let id: String
-    let text: String
-}
+
 
 actor TranslationService {
     private let baseURL = "https://openrouter.ai/api/v1/chat/completions"
