@@ -50,14 +50,11 @@ actor PaginationService {
         }
         
         // Settings
-        // Use slight padding for calculation safety
         let availableWidth = size.width - 40 
         
-        // SAFETY FACTOR: We multiply height by 0.85 to leave room for translation expansion 
-        // (Russian is typically ~15-20% longer than English).
-        // Base padding: 120 (Top + Bottom + Page Number)
-        // Effective used height = (Height - 120) * 0.85
-        let availableHeight = (size.height - 120) * 0.85
+        // Vertical padding: 30 (Top) + 20 (Bottom Area) = 50
+        // We use minimal margins to fill the screen better.
+        let availableHeight = size.height - 50
         
         var pages: [Page] = []
         var currentPageItems: [PageItem] = []
@@ -79,9 +76,6 @@ actor PaginationService {
             pageIndex += 1
             currentPageItems = []
             currentY = 0
-            
-            // Next page starts from next item, update this later
-            // logic is slightly complex because we might split a paragraph
         }
         
         // Loop through paragraphs
@@ -119,17 +113,13 @@ actor PaginationService {
             
             // 3. Check if fits
             if currentY + itemHeight <= availableHeight {
-                // Determine if this is a header and if it fits nicely
-                // If it's a header and we are at the bottom of page (e.g. < 20% left), maybe push to next page?
                 let isHeader = paragraph.type == .header
                 let remainingSpace = availableHeight - currentY
                 
                 if isHeader && remainingSpace < availableHeight * 0.25 {
-                    // Push header to next page
                     finishPage(endParaIndex: index - 1)
                     startParaIndex = index
                     
-                    // Add to new page
                     currentPageItems.append(PageItem(
                          id: UUID(),
                          paragraphId: paragraph.id,
@@ -138,7 +128,6 @@ actor PaginationService {
                     ))
                     currentY += itemHeight
                 } else {
-                    // Regular add
                     currentPageItems.append(PageItem(
                          id: UUID(),
                          paragraphId: paragraph.id,
@@ -149,9 +138,7 @@ actor PaginationService {
                 }
                 
             } else {
-                // Does NOT fit. Need to split?
-                
-                // If header, just push to next page entirely (don't split headers)
+                // If header, just push to next page entirely
                 if paragraph.type == .header || paragraph.type == .subtitle {
                     finishPage(endParaIndex: index - 1)
                     startParaIndex = index
@@ -167,14 +154,11 @@ actor PaginationService {
                 }
                 
                 // For text, we split
-                // Remaining height on this page
                 let remainingHeight = availableHeight - currentY
                 
-                // Careful: if remaining height is tiny, just skip to next page
                 if remainingHeight < 20 { 
                     finishPage(endParaIndex: index - 1)
                     startParaIndex = index
-                    // Retry adding whole
                     currentPageItems.append(PageItem(
                          id: UUID(),
                          paragraphId: paragraph.id,
@@ -185,18 +169,15 @@ actor PaginationService {
                     continue
                 }
                 
-                // Calculate how much text fits in remainingHeight
                 let path = CGPath(rect: CGRect(x: 0, y: 0, width: availableWidth, height: remainingHeight), transform: nil)
                 let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: 0, length: 0), path, nil)
                 let visibleRange = CTFrameGetVisibleStringRange(frame)
                 
                 let splitIndex = visibleRange.length
                 
-                // If splitIndex == 0, unexpected but move to next page
                 if splitIndex == 0 {
                     finishPage(endParaIndex: index - 1)
                     startParaIndex = index
-                    // ... same retry logic ...
                      currentPageItems.append(PageItem(
                          id: UUID(),
                          paragraphId: paragraph.id,
@@ -207,34 +188,27 @@ actor PaginationService {
                     continue
                 }
                 
-                // Take first part
                 let nsString = paragraph.content as NSString
-                // Safe check
                 let safeLength = min(splitIndex, nsString.length)
                 let part1 = nsString.substring(to: safeLength)
                 
-                // Add part 1 to current page
                 currentPageItems.append(PageItem(
                      id: UUID(),
                      paragraphId: paragraph.id,
                      type: paragraph.type,
                      content: part1
                 ))
-                finishPage(endParaIndex: index) // Partially index
+                finishPage(endParaIndex: index) 
                 
-                // Process Remainder loop
                 startParaIndex = index
                 
                 var remainderStart = safeLength
                 while remainderStart < nsString.length {
                     let remainingString = nsString.substring(from: remainderStart)
+                    let remAttrString = NSAttributedString(string: remainingString, attributes: attributes)
+                    let remFramesetter = CTFramesetterCreateWithAttributedString(remAttrString)
                     
-                    // Measure remainder
-                     let remAttrString = NSAttributedString(string: remainingString, attributes: attributes)
-                     let remFramesetter = CTFramesetterCreateWithAttributedString(remAttrString)
-                     
-                     // Check if it fits in a WHOLE new page
-                     let remSize = CTFramesetterSuggestFrameSizeWithConstraints(
+                    let remSize = CTFramesetterSuggestFrameSizeWithConstraints(
                         remFramesetter,
                         CFRange(location: 0, length: 0),
                         nil,
@@ -243,7 +217,6 @@ actor PaginationService {
                     )
                     
                     if remSize.height <= availableHeight {
-                        // Fits completely
                         currentPageItems.append(PageItem(
                              id: UUID(),
                              paragraphId: paragraph.id,
@@ -253,13 +226,12 @@ actor PaginationService {
                         currentY = remSize.height + paragraphSpacing
                         break
                     } else {
-                        // Still too big, cut another page chunk
                         let fullPagePath = CGPath(rect: CGRect(x: 0, y: 0, width: availableWidth, height: availableHeight), transform: nil)
                         let fullPageFrame = CTFramesetterCreateFrame(remFramesetter, CFRange(location: 0, length: 0), fullPagePath, nil)
                         let fullPageRange = CTFrameGetVisibleStringRange(fullPageFrame)
                         
                          let chunkLen = fullPageRange.length
-                         if chunkLen == 0 { break } // Safety
+                         if chunkLen == 0 { break } 
                          
                          let chunkStr = (remainingString as NSString).substring(to: chunkLen)
                          
@@ -278,7 +250,6 @@ actor PaginationService {
             }
         }
         
-        // Finalize last page if not empty
         if !currentPageItems.isEmpty {
             finishPage(endParaIndex: content.paragraphs.count - 1)
         }

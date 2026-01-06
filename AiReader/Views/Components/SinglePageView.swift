@@ -7,6 +7,13 @@
 
 import SwiftUI
 
+struct ContentHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
 struct SinglePageView: View {
     let page: Page
     let theme: ReaderTheme
@@ -22,72 +29,94 @@ struct SinglePageView: View {
     let showTranslationMode: Bool
     let parallelMode: Bool
     
+    @State private var contentHeight: CGFloat = 0
+    
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(page.items) { item in
-                let isHeader = item.type == .header
-                let isSubtitle = item.type == .subtitle
-                let textColor = isHeader ? theme.textColor : theme.textColor.opacity(0.9)
-                
-                // Translation Logic
-                let translation = showTranslationMode ? translationManager.translations[item.paragraphId] : nil
-                let textToShow = (translation != nil && !translation!.isEmpty && !parallelMode) ? translation! : item.content
-                
-                Group {
-                    if isHeader || isSubtitle {
-                        Text(textToShow)
-                            .font(getFont(for: item.type))
-                            .foregroundColor(textColor)
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: .infinity)
-                            .padding(.bottom, 20)
-                    } else {
-                        if showTranslationMode && parallelMode && (translation != nil && !translation!.isEmpty) {
-                            // Parallel Mode (Simple Stack)
-                            // Note: This might overflow the page layout, but better than nothing
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(item.content)
-                                    .font(getFont(for: .text).weight(.light))
-                                    .foregroundColor(theme.textColor.opacity(0.6))
-                                    .lineLimit(nil)
-                                
-                                Text(translation!)
-                                    .font(getFont(for: .text))
-                                    .foregroundColor(theme.textColor)
-                                    .lineLimit(nil)
-                            }
-                            
+        GeometryReader { geo in
+            let availableHeight = geo.size.height
+            // Calculate scale if content overflows
+            let scale = (contentHeight > availableHeight && contentHeight > 0)
+                ? max(availableHeight / contentHeight, 0.7) 
+                : 1.0
+            
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(page.items) { item in
+                    let isHeader = item.type == .header
+                    let isSubtitle = item.type == .subtitle
+                    let textColor = isHeader ? theme.textColor : theme.textColor.opacity(0.9)
+                    
+                    // Translation Logic
+                    let translation = showTranslationMode ? translationManager.translations[item.paragraphId] : nil
+                    let textToShow = (translation != nil && !translation!.isEmpty && !parallelMode) ? translation! : item.content
+                    
+                    Group {
+                        if isHeader || isSubtitle {
+                            Text(textToShow)
+                                .font(getFont(for: item.type))
+                                .foregroundColor(textColor)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity)
+                                .padding(.bottom, 20)
                         } else {
-                             // Regular Text (Original or Translated)
-                            JustifiedText(
-                                text: textToShow,
-                                fontSize: fontSize,
-                                fontDesign: fontDesign,
-                                lineSpacing: lineSpacing,
-                                textColor: theme.textColor,
-                                width: width
-                            )
+                            if showTranslationMode && parallelMode && (translation != nil && !translation!.isEmpty) {
+                                // Parallel Mode (Simple Stack)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(item.content)
+                                        .font(getFont(for: .text).weight(.light))
+                                        .foregroundColor(theme.textColor.opacity(0.6))
+                                        .lineLimit(nil)
+                                    
+                                    Text(translation!)
+                                        .font(getFont(for: .text))
+                                        .foregroundColor(theme.textColor)
+                                        .lineLimit(nil)
+                                }
+                                
+                            } else {
+                                 // Regular Text (Original or Translated)
+                                JustifiedText(
+                                    text: textToShow,
+                                    fontSize: fontSize,
+                                    fontDesign: fontDesign,
+                                    lineSpacing: lineSpacing,
+                                    textColor: theme.textColor,
+                                    width: width
+                                )
+                            }
                         }
                     }
+                    .padding(.bottom, isHeader ? 0 : paragraphSpacing)
                 }
-                .padding(.bottom, isHeader ? 0 : paragraphSpacing)
+                
+                Spacer(minLength: 0)
+                
+                // Page Number
+                HStack {
+                    Spacer()
+                    Text("\(page.index + 1) из \(totalPages)")
+                        .font(.caption2)
+                        .foregroundStyle(theme.textColor.opacity(0.5))
+                    Spacer()
+                }
+                .padding(.top, 5) // Tightened
+                .padding(.bottom, 10) // Tightened
             }
-            Spacer() // Push content to top
-            
-            // Page Number
-            HStack {
-                Spacer()
-                Text("\(page.index + 1) из \(totalPages)")
-                    .font(.caption2)
-                    .foregroundStyle(theme.textColor.opacity(0.5))
-                Spacer()
-            }
-            .padding(.top, 8)
+            .padding(.horizontal, 20)
+            .padding(.top, 30) // Minimal top padding (Reduced from 40)
+            .background(
+                 GeometryReader { proxy in
+                    Color.clear
+                        .preference(key: ContentHeightKey.self, value: proxy.size.height)
+                 }
+            )
+            .frame(width: geo.size.width)
+            .scaleEffect(scale, anchor: .top)
+            .animation(.easeInOut(duration: 0.2), value: scale)
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 50) // Increased top margin to clear status bar/notch
-        .padding(.bottom, 30) // Increased bottom margin
-        .background(theme.backgroundColor) // Ensure background fills page
+        .onPreferenceChange(ContentHeightKey.self) { height in
+            self.contentHeight = height
+        }
+        .background(theme.backgroundColor)
     }
     
     private func getFont(for type: ParagraphType) -> Font {
