@@ -260,14 +260,15 @@ class BookManager: ObservableObject {
         return books.first(where: { $0.id == bookId })?.lastReadPosition ?? 0
     }
     
-    @MainActor
-    func loadContent(for book: Book) -> BookContent? {
+    nonisolated func loadContent(for book: Book) async -> BookContent? {
         // Run parser on background thread to avoid blocking UI
-        let parser = FB2Parser()
-        guard let (_, content) = parser.parseFile(at: book.url, loadImages: false) else {
-            return nil
-        }
-        return content
+        await Task.detached {
+            let parser = FB2Parser()
+            guard let (_, content) = parser.parseFile(at: book.url, loadImages: false) else {
+                return nil
+            }
+            return content
+        }.value
     }
     
     @MainActor
