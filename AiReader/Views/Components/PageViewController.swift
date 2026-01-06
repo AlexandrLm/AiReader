@@ -20,6 +20,12 @@ struct PageViewController: UIViewControllerRepresentable {
     let paragraphSpacing: Double
     let width: CGFloat
     
+    // New Params
+    let totalPages: Int
+    @ObservedObject var translationManager: TranslationManager
+    let showTranslationMode: Bool
+    let parallelMode: Bool
+    
     func makeUIViewController(context: Context) -> UIPageViewController {
         let pageViewController = UIPageViewController(
             transitionStyle: .pageCurl,
@@ -84,7 +90,11 @@ struct PageViewController: UIViewControllerRepresentable {
                 fontDesign: parent.fontDesign,
                 lineSpacing: parent.lineSpacing,
                 paragraphSpacing: parent.paragraphSpacing,
-                width: parent.width
+                width: parent.width,
+                totalPages: parent.totalPages,
+                translationManager: parent.translationManager,
+                showTranslationMode: parent.showTranslationMode,
+                parallelMode: parent.parallelMode
             )
             
             let host = UIHostingController(rootView: view)

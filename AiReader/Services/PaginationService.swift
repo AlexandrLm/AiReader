@@ -52,7 +52,12 @@ actor PaginationService {
         // Settings
         // Use slight padding for calculation safety
         let availableWidth = size.width - 40 
-        let availableHeight = size.height - 60 // Vertical padding
+        
+        // SAFETY FACTOR: We multiply height by 0.85 to leave room for translation expansion 
+        // (Russian is typically ~15-20% longer than English).
+        // Base padding: 120 (Top + Bottom + Page Number)
+        // Effective used height = (Height - 120) * 0.85
+        let availableHeight = (size.height - 120) * 0.85
         
         var pages: [Page] = []
         var currentPageItems: [PageItem] = []
@@ -170,7 +175,7 @@ actor PaginationService {
                     finishPage(endParaIndex: index - 1)
                     startParaIndex = index
                     // Retry adding whole
-                     currentPageItems.append(PageItem(
+                    currentPageItems.append(PageItem(
                          id: UUID(),
                          paragraphId: paragraph.id,
                          type: paragraph.type,

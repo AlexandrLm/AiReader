@@ -281,7 +281,11 @@ struct ReaderView: View {
                             fontDesign: fontDesign,
                             lineSpacing: lineSpacing,
                             paragraphSpacing: paragraphSpacing,
-                            width: size.width - 40 // Padding logic from service
+                            width: size.width - 40, // Padding logic from service
+                            totalPages: pages.count,
+                            translationManager: translationManager,
+                            showTranslationMode: showTranslationMode,
+                            parallelMode: parallelMode
                         )
                         .id("page_vc") // Force recreate on big changes?
                         .onTapGesture {
