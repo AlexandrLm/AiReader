@@ -47,12 +47,12 @@ struct TranslationSegment: Codable {
 
 actor TranslationService {
     private let baseURL = "https://openrouter.ai/api/v1/chat/completions"
-    private let model = "xiaomi/mimo-v2-flash:free"
     
     func translateBatch(
         segments: [TranslationSegment],
         context: String,
-        apiKey: String
+        apiKey: String,
+        modelId: String = "xiaomi/mimo-v2-flash:free"
     ) async throws -> [TranslationSegment] {
         
         guard let url = URL(string: baseURL) else { throw TranslationError.invalidURL }
@@ -61,18 +61,27 @@ actor TranslationService {
         let inputText = segments.map { "<t id=\"\($0.id)\">\($0.text)</t>" }.joined(separator: "\n")
         
         let prompt = """
-        Переведи текст на русский.
-        ПРАВИЛО: Оберни каждый перевод в тег <t id="ID_АБЗАЦА">Текст перевода</t>.
-        Никаких вступлений, только теги.
-        
-        ВХОДНЫЕ ДАННЫЕ:
+        Ты профессиональный литературный переводчик. Твоя задача — перевести фрагмент книги на русский язык, сохраняя авторский стиль, игру слов и атмосферу.
+
+        КОНТЕКСТ (Предыдущий текст для понимания сюжета, НЕ ПЕРЕВОДИ ЕГО):
+        \(context)
+
+        ИНСТРУКЦИИ:
+        1. Переводи только текст внутри тегов <t>.
+        2. Оберни перевод в тег с тем же ID: <t id="ID">Перевод</t>.
+        3. Не добавляй никаких вступлений или markdown-разметки.
+        4. Следи за родом и полом персонажей, опираясь на контекст.
+        5. Сохраняй правильное оформление диалогов (используй тире для русской типографики, если это уместно).
+        6. Будь последователен в транслитерации имен собственных.
+
+        ТЕКСТ ДЛЯ ПЕРЕВОДА:
         \(inputText)
         """
         
         let body = OpenRouterRequest(
-            model: model,
+            model: modelId,
             messages: [
-                Message(role: "system", content: "Ты переводчик. Ответ должен быть XML-тегами <t id='ID'>Текст</t>."),
+                Message(role: "system", content: "Ты — высококлассный редактор художественной литературы. Ты адаптируешь текст так, чтобы он звучал естественно на русском языке, избегая кальки с английского. Ответ должен быть XML-тегами <t id='ID'>Текст</t>."),
                 Message(role: "user", content: prompt)
             ]
         )
@@ -102,9 +111,10 @@ actor TranslationService {
     private func parseXMLResponse(_ content: String) -> [TranslationSegment] {
         var result: [TranslationSegment] = []
         
-        // Регулярное выражение для <t id="UUID">Текст</t>
-        // Ищет <t id="..."> внутри которого текст, закрывающий </t>
-        let pattern = #"<t\s+id="([^"]+)">([^<]*)</t>"#
+        // ИСПРАВЛЕНИЕ: Используем ((?:(?!</t>).)*), чтобы захватить всё до закрывающего тега,
+        // включая переносы строк и символы < внутри текста.
+        // (?s) включает режим dotMatchesLineSeparators
+        let pattern = #"(?s)<t\s+id="([^"]+)">((?:(?!</t>).)*)</t>"#
         
         guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else {
             return []

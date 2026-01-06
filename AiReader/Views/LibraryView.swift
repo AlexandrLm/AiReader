@@ -70,7 +70,10 @@ struct LibraryView: View {
                                         .multilineTextAlignment(.leading)
                                     
                                     HStack {
-                                        Text("Стр. \(lastBook.lastReadPosition)")
+                                        // Вычисляем процент для текста
+                                        let percent = Int(calculateProgress(lastBook) * 100)
+                                        
+                                        Text("\(percent)% прочитано")
                                             .font(.subheadline)
                                             .foregroundColor(.secondary)
                                         
@@ -201,9 +204,13 @@ struct LibraryView: View {
     
     // MARK: - Helpers
     private func calculateProgress(_ book: Book) -> Double {
-        // Прогресс чтения (эмуляция, так как мы не знаем общее количество страниц без загрузки контента)
-        // В реальном приложении можно сохранять общее количество абзацев в Book
-        return min(1.0, Double(book.lastReadPosition) / 100.0)
+        // Если общее количество известно и больше 0
+        if book.totalParagraphs > 0 {
+            return Double(book.lastReadPosition) / Double(book.totalParagraphs)
+        }
+        
+        // Fallback для старых книг или если еще не открывали
+        return 0.0
     }
 }
 

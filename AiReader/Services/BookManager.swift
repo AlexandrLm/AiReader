@@ -38,6 +38,9 @@ class BookManager: ObservableObject {
     // Cover cache - nonisolated to avoid MainActor isolation issues in Swift 6
     private nonisolated(unsafe) let coverCache = NSCache<NSString, UIImage>()
     
+    // Debounce timer for saving progress
+    private var saveTask: Task<Void, Never>?
+    
     init() {
         let paths = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)
         documentsDirectory = paths[0]
@@ -106,11 +109,12 @@ class BookManager: ObservableObject {
     private func parseImportedBook(at url: URL, fileName: String) async -> Result<Book, Error> {
         let parser = FB2Parser()
         let result: Result<Book, Error> = await MainActor.run {
-            guard let (book, _) = parser.parseFile(at: url, loadImages: false) else {
+            guard let (book, content) = parser.parseFile(at: url, loadImages: false) else {
                 return .failure(BookManagerError.parseFailed)
             }
             var newBook = book
             newBook.fileName = fileName
+            newBook.totalParagraphs = content.paragraphs.count // Сохраняем кол-во абзацев
 
             if let coverData = parser.parseCover(at: url) {
                 let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -168,12 +172,13 @@ class BookManager: ObservableObject {
                 if !updatedBooks.contains(where: { $0.fileName == fileName }) {
                     let parseResult = await MainActor.run {
                         let parser = FB2Parser()
-                        // Используем metadataOnly для ускорения сканирования
-                        return parser.parseFile(at: fileURL, loadImages: false, metadataOnly: true)
+                        // Парсим полностью для получения totalParagraphs
+                        return parser.parseFile(at: fileURL, loadImages: false, metadataOnly: false)
                     }
-                    if let (book, _) = parseResult {
+                    if let (book, content) = parseResult {
                         var newBook = book
                         newBook.fileName = fileName
+                        newBook.totalParagraphs = content.paragraphs.count
                         updatedBooks.append(newBook)
                         // Handle cover
                         let coverName = (fileName as NSString).deletingPathExtension + ".jpg"
@@ -213,12 +218,36 @@ class BookManager: ObservableObject {
     
     // MARK: - Progress & Content
     
-    func saveProgress(for bookId: UUID, position: Int) {
+    func saveProgress(for bookId: UUID, position: Int, total: Int? = nil) {
+        // 1. Обновляем модель в памяти мгновенно
         if let index = books.firstIndex(where: { $0.id == bookId }) {
             books[index].lastReadPosition = position
             books[index].lastReadDate = Date()
-            saveBooks()
+            
+            // Если пришло общее кол-во (например, при открытии книги), обновляем его
+            if let total = total, total > 0 {
+                books[index].totalParagraphs = total
+            }
         }
+        
+        // 2. Отменяем предыдущую задачу записи
+        saveTask?.cancel()
+        
+        // 3. Создаем новую задачу с задержкой (Debounce)
+        saveTask = Task {
+            try? await Task.sleep(nanoseconds: 2 * 1_000_000_000) // Ждем 2 секунды
+            if !Task.isCancelled {
+                await MainActor.run {
+                    self.saveBooks() // Пишем на диск только если пользователь остановился
+                }
+            }
+        }
+    }
+    
+    // Принудительное сохранение (без задержки)
+    func forceSave() {
+        saveTask?.cancel()
+        saveBooks()
     }
     
     func getProgress(for bookId: UUID) -> Int {

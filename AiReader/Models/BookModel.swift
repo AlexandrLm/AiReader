@@ -16,6 +16,7 @@ struct Book: Identifiable, Codable, Hashable {
     var fileName: String // Название файла вместо полного пути
     var lastReadPosition: Int = 0 // Индекс последнего прочитанного абзаца
     var lastReadDate: Date? // Дата последнего чтения
+    var totalParagraphs: Int = 0 // Общее количество абзацев для расчета прогресса
     
     // Вычисляемое свойство для полного пути к файлу
     var url: URL {
@@ -53,9 +54,75 @@ enum ParagraphType: String, Codable {
 
 // MARK: - Paragraph Model
 struct Paragraph: Identifiable, Codable {
-    var id = UUID()
+    var id: UUID
     var type: ParagraphType
     var content: String
+    
+    // Инициализатор, который можно использовать при парсинге (создает временный ID)
+    // Важно: этот ID будет заменен на стабильный в FB2Parser
+    init(type: ParagraphType, content: String) {
+        self.id = UUID()
+        self.type = type
+        self.content = content
+    }
+    
+    // Фабричный метод для создания стабильного ID на основе содержимого и индекса
+    static func createId(index: Int, content: String) -> UUID {
+        // 1. Используем стабильный алгоритм хеширования (DJB2)
+        // hashValue использовать нельзя, он рандомизируется при каждом запуске App
+        var hash: UInt64 = 5381
+        
+        // Хешируем контент
+        for byte in content.utf8 {
+            hash = ((hash << 5) &+ hash) &+ UInt64(byte)
+        }
+        
+        // Хешируем индекс для уникальности одинаковых фраз
+        hash = ((hash << 5) &+ hash) &+ UInt64(index)
+        
+        // 2. Конвертируем UInt64 хеш в UUID
+        // Заполняем первые 8 байт хешем, остальные - нулями или производными
+        let byte1 = UInt8((hash >> 56) & 0xFF)
+        let byte2 = UInt8((hash >> 48) & 0xFF)
+        let byte3 = UInt8((hash >> 40) & 0xFF)
+        let byte4 = UInt8((hash >> 32) & 0xFF)
+        let byte5 = UInt8((hash >> 24) & 0xFF)
+        let byte6 = UInt8((hash >> 16) & 0xFF)
+        let byte7 = UInt8((hash >> 8) & 0xFF)
+        let byte8 = UInt8(hash & 0xFF)
+        
+        // Для оставшихся байтов используем инверсию, чтобы заполнить UUID
+        let invHash = ~hash
+        let byte9 = UInt8((invHash >> 56) & 0xFF)
+        let byte10 = UInt8((invHash >> 48) & 0xFF)
+        let byte11 = UInt8((invHash >> 40) & 0xFF)
+        let byte12 = UInt8((invHash >> 32) & 0xFF)
+        let byte13 = UInt8((invHash >> 24) & 0xFF)
+        let byte14 = UInt8((invHash >> 16) & 0xFF)
+        let byte15 = UInt8((invHash >> 8) & 0xFF)
+        let byte16 = UInt8(invHash & 0xFF)
+        
+        return UUID(uuid: (
+            byte1, byte2, byte3, byte4, byte5, byte6, byte7, byte8,
+            byte9, byte10, byte11, byte12, byte13, byte14, byte15, byte16
+        ))
+    }
+    
+    // Метод для обновления ID на стабильный
+    func withStableId(index: Int) -> Paragraph {
+        return Paragraph(
+            id: Paragraph.createId(index: index, content: self.content),
+            type: self.type,
+            content: self.content
+        )
+    }
+    
+    // Частный инициализатор для создания с конкретным ID
+    private init(id: UUID, type: ParagraphType, content: String) {
+        self.id = id
+        self.type = type
+        self.content = content
+    }
 }
 
 // MARK: - Book Content Model

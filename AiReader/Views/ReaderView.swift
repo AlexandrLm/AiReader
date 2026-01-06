@@ -12,6 +12,8 @@ import UIKit
 @MainActor
 struct ReaderView: View {
     let book: Book
+    
+    // MARK: - Environment & State
     @EnvironmentObject var bookManager: BookManager
     @Environment(\.dismiss) private var dismiss
     
@@ -21,17 +23,21 @@ struct ReaderView: View {
     // UI State
     @State private var showSettings = false
     @State private var isLoading = true
-    @State private var showControls = true // Новое состояние для HUD
+    @State private var showControls = true
     
-    // Translation State (New)
+    // Progress State
+    @State private var currentVisibleIndex: Int = 0
+    
+    // Translation State
     @StateObject private var translationManager = TranslationManager()
-    @State private var showTranslationMode = false // Переключатель Оригинал/Перевод
+    @State private var showTranslationMode = false
     
-    // Settings Storage (Используем ReaderFont и ReaderTheme из BookModel)
+    // Settings Storage
     @AppStorage("readerFontSize") private var fontSize: Double = 18
     @AppStorage("readerFontDesign") private var fontDesign: ReaderFont = .serif
     @AppStorage("readerThemeName") private var themeName: String = "paper"
     @AppStorage("openRouterApiKey") private var openRouterApiKey: String = ""
+    @AppStorage("translationModel") private var translationModel: String = "xiaomi/mimo-v2-flash:free"
     
     private var theme: ReaderTheme {
         ReaderTheme(rawValue: themeName) ?? .paper
@@ -40,13 +46,13 @@ struct ReaderView: View {
     var body: some View {
         GeometryReader { outerGeo in
             ZStack {
-                // 1. Background (на весь экран)
+                // 1. Background
                 theme.backgroundColor.ignoresSafeArea()
                 
-                // 2. Контент
+                // 2. Content
                 contentView(size: outerGeo.size)
                 
-                // 3. Интерфейс (HUD)
+                // 3. Interface (HUD)
                 if showControls {
                     interfaceLayer
                 }
@@ -55,36 +61,51 @@ struct ReaderView: View {
             .task {
                 await loadBook()
                 if let content = bookContent {
-                    translationManager.configure(bookId: book.id, content: content, apiKey: openRouterApiKey)
+                    currentVisibleIndex = book.lastReadPosition
+                    if book.totalParagraphs == 0 {
+                        bookManager.saveProgress(for: book.id, position: book.lastReadPosition, total: content.paragraphs.count)
+                    }
+                    translationManager.configure(bookId: book.id, content: content, apiKey: openRouterApiKey, modelId: translationModel)
                 }
             }
             .onChange(of: openRouterApiKey) { _, newKey in
                 if let content = bookContent {
-                    translationManager.configure(bookId: book.id, content: content, apiKey: newKey)
+                    translationManager.configure(bookId: book.id, content: content, apiKey: newKey, modelId: translationModel)
+                }
+            }
+            .onChange(of: translationModel) { _, newModel in
+                if let content = bookContent {
+                    translationManager.configure(bookId: book.id, content: content, apiKey: openRouterApiKey, modelId: newModel)
                 }
             }
             .onChange(of: showTranslationMode) { _, isTranslation in
                 if isTranslation {
+                    // FIXED: Calling function correctly
                     let currentPos = bookManager.getProgress(for: book.id)
                     translationManager.ensureTranslation(for: currentPos)
                 }
             }
+            .onDisappear {
+                // FIXED: Calling function correctly
+                bookManager.forceSave()
+            }
         }
         .navigationBarHidden(true)
-        .statusBar(hidden: !showControls) // Скрываем статус бар при скрытом UI
+        .statusBar(hidden: !showControls)
         .sheet(isPresented: $showSettings) {
             AppearanceSettingsView(
                 themeName: $themeName,
                 fontSize: $fontSize,
                 fontDesign: $fontDesign,
-                apiKey: $openRouterApiKey
+                apiKey: $openRouterApiKey,
+                modelId: $translationModel
             )
             .presentationDetents([.medium])
             .presentationDragIndicator(.hidden)
         }
     }
     
-    // MARK: - Extracted Views (To fix compiler type-check error)
+    // MARK: - Extracted Views
     
     @ViewBuilder
     private func contentView(size: CGSize) -> some View {
@@ -93,7 +114,6 @@ struct ReaderView: View {
                 .tint(theme.textColor)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let content = bookContent {
-            // Режим скролла - единственный доступный режим
             scrollViewMode(content: content)
                 .contentShape(Rectangle())
                 .onTapGesture {
@@ -103,7 +123,6 @@ struct ReaderView: View {
                 }
         }
     }
-
     
     // MARK: - Subviews Implementation
     
@@ -112,20 +131,24 @@ struct ReaderView: View {
             ScrollView(showsIndicators: true) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(content.paragraphs.enumerated()), id: \.offset) { index, paragraph in
-                        // Передаем текущий перевод и режим
                         let translation = showTranslationMode ? translationManager.translations[paragraph.id] : nil
                         
                         ScrollParagraphView(
                             paragraph: paragraph,
                             theme: theme,
                             fontSize: fontSize,
-                            fontDesign: fontDesign, // Передаем дизайн шрифта
+                            fontDesign: fontDesign,
                             translatedText: translation,
-                            isLoadingTranslation: showTranslationMode && translation == nil
+                            // ИСПРАВЛЕНИЕ: Спиннер показываем только если менеджер действительно работает
+                            isLoadingTranslation: showTranslationMode && translation == nil && translationManager.isTranslating,
+                            // FIX: Pass missing state variables
+                            showTranslationMode: showTranslationMode,
+                            translationManager: translationManager
                         )
                         .id(index)
                         .onAppear {
-                            // Запускаем перевод, когда параграф виден (особенно важные для контекста)
+                            updateCurrentPosition(index)
+                            
                             if showTranslationMode {
                                 translationManager.ensureTranslation(for: index)
                             }
@@ -147,7 +170,6 @@ struct ReaderView: View {
     
     private var interfaceLayer: some View {
         VStack(spacing: 0) {
-            // Верхняя панель (Top Bar)
             HStack {
                 Button { dismiss() } label: {
                     Image(systemName: "chevron.left")
@@ -155,8 +177,6 @@ struct ReaderView: View {
                         .foregroundColor(theme.textColor)
                 }
                 Spacer()
-                
-                // Индикатор закладки (визуальный)
                 Image(systemName: book.lastReadPosition > 0 ? "bookmark.fill" : "bookmark")
                     .foregroundColor(theme.tintColor)
                     .opacity(0.8)
@@ -167,22 +187,18 @@ struct ReaderView: View {
             
             Spacer()
             
-            // Нижняя панель (Bottom Bar)
             VStack(spacing: 0) {
                 Divider()
-                
-                // Кнопки управления
                 HStack(spacing: 40) {
-                    // Кнопка настройки шрифта (Aa)
                     Button { showSettings.toggle() } label: {
                         Image(systemName: "textformat.size")
                             .font(.title2)
                     }
                     
-                    // Кнопка Перевода (AI) - капсула
                     Button {
                         showTranslationMode.toggle()
                         if showTranslationMode {
+                            // FIXED: Calling function correctly
                             let currentPos = bookManager.getProgress(for: book.id)
                             translationManager.ensureTranslation(for: currentPos)
                         }
@@ -212,7 +228,7 @@ struct ReaderView: View {
                 }
                 .foregroundColor(theme.textColor)
                 .padding(.vertical, 20)
-                .padding(.bottom, 10) // Для Safe Area
+                .padding(.bottom, 10)
             }
             .background(.ultraThinMaterial)
             .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -230,6 +246,18 @@ struct ReaderView: View {
             }
         }
     }
+    
+    // Новая функция для обновления позиции с защитой от частых записей
+    private func updateCurrentPosition(_ index: Int) {
+        currentVisibleIndex = index
+        
+        // Сохраняем в BookManager (он в памяти),
+        // запись на диск произойдет с задержкой (Debounce) или при выходе
+        if let content = bookContent {
+            // FIXED: Calling function correctly
+            bookManager.saveProgress(for: book.id, position: index, total: content.paragraphs.count)
+        }
+    }
 }
 
 // MARK: - Helper Views & Classes
@@ -239,12 +267,19 @@ struct AppearanceSettingsView: View {
     @Binding var fontSize: Double
     @Binding var fontDesign: ReaderFont
     @Binding var apiKey: String
+    @Binding var modelId: String
     
     let themes = ReaderTheme.allCases
     
+    let models = [
+        ("xiaomi/mimo-v2-flash:free", "Xiaomi Mimo (Бесплатно)"),
+        ("google/gemini-flash-1.5", "Gemini Flash 1.5"),
+        ("openai/gpt-4o-mini", "GPT-4o Mini"),
+        ("anthropic/claude-3-haiku", "Claude 3 Haiku")
+    ]
+    
     var body: some View {
         VStack(spacing: 24) {
-            // Маркер шторки
             Capsule()
                 .fill(Color.gray.opacity(0.3))
                 .frame(width: 40, height: 5)
@@ -253,7 +288,6 @@ struct AppearanceSettingsView: View {
             Text("Оформление")
                 .font(.headline)
             
-            // 1. Размер шрифта
             HStack(spacing: 20) {
                 Text("A").font(.system(size: 14))
                 Slider(value: $fontSize, in: 14...32, step: 1)
@@ -262,7 +296,6 @@ struct AppearanceSettingsView: View {
             }
             .padding(.horizontal)
             
-            // 2. Шрифт (Сегментированный контрол)
             Picker("Шрифт", selection: $fontDesign) {
                 ForEach(ReaderFont.allCases) { font in
                     Text(font.rawValue).tag(font)
@@ -271,7 +304,6 @@ struct AppearanceSettingsView: View {
             .pickerStyle(.segmented)
             .padding(.horizontal)
             
-            // 3. Темы (Кружочки)
             HStack(spacing: 25) {
                 ForEach(themes) { theme in
                     Circle()
@@ -293,19 +325,38 @@ struct AppearanceSettingsView: View {
             }
             .padding(.bottom, 10)
             
-            // Разделитель
             Divider()
             
-            // 4. API Key (Секция)
             VStack(alignment: .leading, spacing: 8) {
-                Text("AI Перевод (OpenRouter)")
+                Text("Модель перевода")
                     .font(.headline)
-                SecureField("API Key (sk-or...)", text: $apiKey)
+                
+                Picker("Модель", selection: $modelId) {
+                    ForEach(models, id: \.0) { id, name in
+                        Text(name).tag(id)
+                    }
+                }
+                .pickerStyle(.menu)
+            }
+            .padding(.horizontal)
+            
+            VStack(alignment: .leading, spacing: 8) {
+                Text("API Key (OpenRouter)")
+                    .font(.headline)
+                SecureField("sk-or...", text: $apiKey)
                     .textContentType(.password)
                     .textFieldStyle(.roundedBorder)
-                Link("Получить ключ", destination: URL(string: "https://openrouter.ai/keys")!)
-                    .font(.caption)
-                    .foregroundColor(.blue)
+                HStack {
+                    Link("Получить ключ", destination: URL(string: "https://openrouter.ai/keys")!)
+                    Spacer()
+                    if modelId.contains("free") {
+                        Text("Бесплатная модель")
+                            .font(.caption)
+                            .foregroundColor(.green)
+                    }
+                }
+                .font(.caption)
+                .foregroundColor(.blue)
             }
             .padding(.horizontal)
             .padding(.bottom, 20)
@@ -364,6 +415,10 @@ struct ScrollParagraphView: View {
     let translatedText: String?
     let isLoadingTranslation: Bool
     
+    // FIX: Added missing state variables as parameters
+    let showTranslationMode: Bool
+    let translationManager: TranslationManager
+    
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             
@@ -372,25 +427,34 @@ struct ScrollParagraphView: View {
             let isSubtitle = paragraph.type == .subtitle
             let textColor = isHeader ? theme.textColor : theme.textColor.opacity(0.9)
             
-            // Если это заголовок или подзаголовок - используем обычный Text (SwiftUI)
             if isHeader || isSubtitle {
                 Text(textToShow)
                     .font(getFont())
                     .foregroundColor(textColor)
-                    .multilineTextAlignment(.center) // Заголовки по центру
+                    .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                // Если это обычный текст - используем наш JustifiedText (UIKit)
                 if isLoadingTranslation && translatedText == nil {
-                    // Пока переводится, показываем оригинал полупрозрачным
                     JustifiedText(
                         text: paragraph.content,
                         fontSize: fontSize,
                         fontDesign: fontDesign,
                         textColor: theme.textColor.opacity(0.5)
                     )
+                } else if showTranslationMode && translatedText == nil && !translationManager.isTranslating {
+                    // ИСПРАВЛЕНИЕ: Если режим перевода включен, но перевода нет и загрузка не идет (ошибка),
+                    // показываем оригинал с предупреждающей подсветкой
+                    JustifiedText(
+                        text: paragraph.content,
+                        fontSize: fontSize,
+                        fontDesign: fontDesign,
+                        textColor: theme.textColor.opacity(0.7)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4)
+                            .stroke(Color.orange.opacity(0.3), lineWidth: 1)
+                    )
                 } else {
-                    // Показываем текст (оригинал или перевод) с выравниванием по ширине
                     JustifiedText(
                         text: textToShow,
                         fontSize: fontSize,
@@ -400,7 +464,6 @@ struct ScrollParagraphView: View {
                 }
             }
             
-            // Индикатор загрузки для этого абзаца
             if isLoadingTranslation {
                 HStack {
                     ProgressView()
@@ -412,11 +475,10 @@ struct ScrollParagraphView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: paragraph.type == .header ? .center : .leading)
-        .padding(.horizontal, 24) // Поля слева и справа
+        .padding(.horizontal, 24)
         .padding(.bottom, paragraph.type == .header ? 16 : 8)
     }
     
-    // Вспомогательная функция для шрифтов заголовков (SwiftUI Font)
     private func getFont() -> Font {
         switch paragraph.type {
         case .header: return .system(size: fontSize * 1.5, weight: .bold, design: fontDesign.design)

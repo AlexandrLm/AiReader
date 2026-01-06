@@ -101,7 +101,12 @@ class FB2Parser: NSObject, XMLParserDelegate {
                     fileName: "" // Будет установлено при сохранении
                 )
                 
-                let content = BookContent(paragraphs: paragraphs)
+                // Присваиваем стабильные ID параграфам на основе индекса и содержимого
+                let paragraphsWithStableIds = paragraphs.enumerated().map { index, paragraph in
+                    paragraph.withStableId(index: index)
+                }
+                
+                let content = BookContent(paragraphs: paragraphsWithStableIds)
                 
                 // Сброс состояния для следующего парсинга
                 resetState()

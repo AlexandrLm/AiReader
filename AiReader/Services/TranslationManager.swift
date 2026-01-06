@@ -20,17 +20,23 @@ class TranslationManager: ObservableObject {
     private var bookId: UUID?
     private var bookContent: BookContent?
     private var apiKey: String = ""
+    private var modelId: String = "xiaomi/mimo-v2-flash:free"
     
-    // Размер пачки абзацев для перевода
-    private let batchSize = 20
+    // ОПТИМИЗАЦИЯ: Троттлинг запросов
+    private var lastRequestTime: Date = .distantPast
+    
+    // Размер пачки в символах для перевода (оптимально для LLM)
+    // ~2500 символов дает хороший баланс между контекстом и скоростью
+    private let maxBatchChars = 2500
     
     init() {}
     
     // Инициализация с данными книги
-    func configure(bookId: UUID, content: BookContent, apiKey: String) {
+    func configure(bookId: UUID, content: BookContent, apiKey: String, modelId: String = "xiaomi/mimo-v2-flash:free") {
         self.bookId = bookId
         self.bookContent = content
         self.apiKey = apiKey
+        self.modelId = modelId
         loadCache()
     }
     
@@ -39,27 +45,73 @@ class TranslationManager: ObservableObject {
         guard !apiKey.isEmpty, let content = bookContent, let bookId = bookId else { return }
         guard !isTranslating else { return }
         
-        self.lastActiveParagraphIndex = currentIndex
-        
-        // 1. Проверяем, переведен ли текущий кусок и есть ли запас
-        if isBatchTranslated(from: currentIndex, count: 10) {
+        // ОПТИМИЗАЦИЯ: Не проверяем чаще, чем раз в 0.3 секунды, если уже идет перевод
+        // или если мы просто скроллим (защита от микро-фризов)
+        let now = Date()
+        if now.timeIntervalSince(lastRequestTime) < 0.3 {
             return
         }
+        lastRequestTime = now
         
-        // 2. Определяем границы пачки
+        self.lastActiveParagraphIndex = currentIndex
+        
+        // 1. Проверяем, есть ли "запас" переведенных параграфов впереди
+        // Согласно плану: если currentIndex > totalTranslatedIndex - 40, нужно подгружать
+        let lastTranslatedIndex = getLastTranslatedIndex()
+        let bufferThreshold = 40 // Порог буфера
+        
+        // Если текущий индекс опережает последний переведенный меньше чем на 40 параграфов
+        // ИЛИ если текущий параграф уже переведен и запас достаточен
+        if lastTranslatedIndex > currentIndex + bufferThreshold {
+            return // Запас достаточен, ничего не делаем
+        }
+        
+        // 2. Проверяем, не переведен ли текущий кусок локально
+        if isBatchTranslated(from: currentIndex, count: 10) {
+            // Но если запас в конце стека мал, всё равно запускаем фоново
+            if lastTranslatedIndex < content.paragraphs.count - bufferThreshold {
+                // Продолжаем переводе в фоне
+            } else {
+                return
+            }
+        }
+        
+        // 3. Определяем границы пачки
         // Начинаем поиск с начала "дыры" в переводе
         let startIdx = findFirstUntranslatedIndex(startingFrom: max(0, currentIndex - 3))
         
         guard startIdx != -1 else { return }
         
-        // 3. Собираем сегменты для перевода
-        let endIdx = min(startIdx + batchSize, content.paragraphs.count)
-        let segments = content.paragraphs[startIdx..<endIdx]
-            .filter { $0.content.trimmingCharacters(in: .whitespaces).isEmpty == false }
+        // 4. Собираем сегменты для перевода (накапливаем по символам)
+        var segments: [Paragraph] = []
+        var totalChars = 0
+        
+        for i in startIdx..<content.paragraphs.count {
+            let para = content.paragraphs[i]
+            let paraLength = para.content.count
+            
+            // Пропускаем пустые параграфы
+            guard !para.content.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
+            
+            // Проверяем, не превысим ли лимит символов (с небольшим запасом)
+            if totalChars + paraLength > maxBatchChars && !segments.isEmpty {
+                break
+            }
+            
+            segments.append(para)
+            totalChars += paraLength
+            
+            // Ограничиваем также максимальным количеством абзацев (защита от зависания)
+            if segments.count >= 50 {
+                break
+            }
+        }
         
         guard !segments.isEmpty else { return }
         
-        // 4. Собираем контекст (предыдущие 3 абзаца)
+        let endIdx = startIdx + segments.count
+        
+        // 5. Собираем контекст (предыдущие 3 абзаца)
         let context = getContext(before: startIdx, content: content)
         
         isTranslating = true
@@ -70,10 +122,19 @@ class TranslationManager: ObservableObject {
                 let translatedSegments = try await service.translateBatch(
                     segments: segments.map { TranslationSegment(id: $0.id.uuidString, text: $0.content) },
                     context: context,
-                    apiKey: apiKey
+                    apiKey: apiKey,
+                    modelId: modelId
                 )
                 
                 await MainActor.run {
+                    // ВАЛИДАЦИЯ: Проверяем, что количество полученных переводов совпадает с ожидаемым
+                    if translatedSegments.count != segments.count {
+                        self.errorMessage = "Ошибка: Получено \(translatedSegments.count) переводов, ожидалось \(segments.count). Попробуйте снова."
+                        self.isTranslating = false
+                        print("Validation Error: Expected \(segments.count) segments, got \(translatedSegments.count)")
+                        return
+                    }
+                    
                     // Обновляем словарь
                     for segment in translatedSegments {
                         if let uuid = UUID(uuidString: segment.id) {
@@ -115,6 +176,21 @@ class TranslationManager: ObservableObject {
             }
         }
         return true
+    }
+    
+    // Получить индекс последнего успешно переведенного параграфа (от начала книги)
+    private func getLastTranslatedIndex() -> Int {
+        guard let content = bookContent else { return -1 }
+        
+        var lastIdx = -1
+        for (idx, para) in content.paragraphs.enumerated() {
+            if translations[para.id] != nil {
+                lastIdx = idx
+            } else {
+                break // Прерываем при первом непереведенном (предполагаем последовательность)
+            }
+        }
+        return lastIdx
     }
     
     // Поиск первого непереведенного абзаца
