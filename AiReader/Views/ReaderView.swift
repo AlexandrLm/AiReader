@@ -22,11 +22,13 @@ struct ReaderView: View {
     
     // UI State
     @State private var showSettings = false
+    @State private var showTOC = false
     @State private var isLoading = true
     @State private var showControls = true
     
     // Progress State
     @State private var currentVisibleIndex: Int = 0
+    @State private var scrollTarget: Int? // For programmatic scrolling
     
     // Translation State
     @StateObject private var translationManager = TranslationManager()
@@ -115,6 +117,18 @@ struct ReaderView: View {
             )
             .presentationDetents([.fraction(0.65), .large])
             .presentationDragIndicator(.visible)
+            .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showTOC) {
+            if let content = bookContent {
+                ChaptersView(chapters: content.chapters, currentParagraphIndex: currentVisibleIndex) { index in
+                     showTOC = false
+                     // Delay to allow sheet dismiss animation to start
+                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                         scrollTarget = index
+                     }
+                }
+            }
         }
     }
     
@@ -181,6 +195,14 @@ struct ReaderView: View {
                     }
                 }
             }
+            .onChange(of: scrollTarget) { _, target in
+                if let target = target {
+                    withAnimation {
+                         proxy.scrollTo(target, anchor: .top)
+                    }
+                    scrollTarget = nil // Reset
+                }
+            }
         }
     }
     
@@ -232,6 +254,19 @@ struct ReaderView: View {
                 
                 // Bottom Control Island
                 HStack(spacing: 20) {
+                    // TOC Button
+                    Button { showTOC.toggle() } label: {
+                        Image(systemName: "list.bullet")
+                            .font(.system(size: 20))
+                            .frame(width: 44, height: 44)
+                            .foregroundColor(theme.textColor)
+                    }
+                    
+                    // Divider
+                    Rectangle()
+                        .fill(theme.textColor.opacity(0.2))
+                        .frame(width: 1, height: 24)
+                    
                     // Settings Button
                     Button { showSettings.toggle() } label: {
                         Image(systemName: "textformat.size")
@@ -537,8 +572,13 @@ struct ScrollParagraphView: View {
                     .foregroundColor(textColor)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 10)
+                    // Visual "New Page": Add significant top padding
+                    // Only if it's NOT the very first paragraph (index 0) - but we don't have index here easily
+                    // We can just add it generally, the first one will slide up initially anyway.
+                    .padding(.top, isHeader ? 60 : 30) // More padding for headers
+                    .padding(.bottom, 20)
             } else {
                 if isLoadingTranslation && translatedText == nil {
                     // Shimmer Effect instead of simple spinner
@@ -616,6 +656,54 @@ struct ScrollParagraphView: View {
         case .header: return .system(size: fontSize * 1.5, weight: .bold, design: fontDesign.design)
         case .subtitle: return .system(size: fontSize * 1.2, weight: .semibold, design: fontDesign.design)
         default: return .system(size: fontSize, weight: .regular, design: fontDesign.design)
+        }
+    }
+}
+
+// MARK: - Chapters View (TOC)
+struct ChaptersView: View {
+    let chapters: [Chapter]
+    let currentParagraphIndex: Int
+    let onSelect: (Int) -> Void
+    
+    @Environment(\.dismiss) private var dismiss
+    
+    var body: some View {
+        NavigationView {
+             List {
+                 if chapters.isEmpty {
+                     Text("Содержание отсутствует")
+                         .foregroundColor(.secondary)
+                         .listRowBackground(Color.clear)
+                 } else {
+                     ForEach(chapters) { chapter in
+                         Button {
+                             onSelect(chapter.startIndex)
+                         } label: {
+                             HStack {
+                                 Text(chapter.title)
+                                     .font(.headline)
+                                     .foregroundColor(.primary)
+                                     .multilineTextAlignment(.leading)
+                                 
+                                 Spacer()
+                                 
+                                 // Show "current" indicator if this chapter is active
+                                 // Simple logic: if paragraph index is >= start and < next start
+                                 // But here we just check closest start
+                             }
+                             .padding(.vertical, 4)
+                         }
+                     }
+                 }
+            }
+            .navigationTitle("Содержание")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Готово") { dismiss() }
+                }
+            }
         }
     }
 }

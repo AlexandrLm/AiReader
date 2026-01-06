@@ -10,20 +10,20 @@ import Foundation
 // Перенес структуры в глобальный контекст, чтобы избежать ошибок изоляции актора
 struct OpenRouterRequest: Codable, Sendable {
     let model: String
-    let messages: [Message]
+    let messages: [OpenRouterMessage]
 }
 
-struct Message: Codable, Sendable {
+struct OpenRouterMessage: Codable, Sendable {
     let role: String
     let content: String
 }
 
 struct OpenRouterResponse: Codable, Sendable {
-    let choices: [Choice]
+    let choices: [OpenRouterChoice]
 }
 
-struct Choice: Codable, Sendable {
-    let message: Message
+struct OpenRouterChoice: Codable, Sendable {
+    let message: OpenRouterMessage
 }
 
 enum TranslationError: Error, LocalizedError {
@@ -82,8 +82,8 @@ actor TranslationService {
         let body = OpenRouterRequest(
             model: modelId,
             messages: [
-                Message(role: "system", content: "Ты — высококлассный редактор художественной литературы. Ты адаптируешь текст так, чтобы он звучал естественно на русском языке, избегая кальки с английского. Ответ должен быть XML-тегами <t id='ID'>Текст</t>."),
-                Message(role: "user", content: prompt)
+                OpenRouterMessage(role: "system", content: "Ты — высококлассный редактор художественной литературы. Ты адаптируешь текст так, чтобы он звучал естественно на русском языке, избегая кальки с иностранного. Ответ должен быть XML-тегами <t id='ID'>Текст</t>."),
+                OpenRouterMessage(role: "user", content: prompt)
             ]
         )
         

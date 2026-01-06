@@ -125,10 +125,18 @@ struct Paragraph: Identifiable, Codable {
     }
 }
 
+// MARK: - Chapter Model
+struct Chapter: Identifiable, Codable, Hashable {
+    var id: UUID = UUID()
+    var title: String
+    var startIndex: Int // Index of the header paragraph in the paragraphs array
+}
+
 // MARK: - Book Content Model
 struct BookContent: Identifiable, Codable {
     var id = UUID()
     var paragraphs: [Paragraph]
+    var chapters: [Chapter] = []
     
     // Возвращаем полный текст для отображения
     var fullText: String {

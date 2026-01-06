@@ -102,7 +102,7 @@ class TranslationManager: ObservableObject {
             totalChars += paraLength
             
             // Ограничиваем также максимальным количеством абзацев (защита от зависания)
-            if segments.count >= 50 {
+            if segments.count >= 20 {
                 break
             }
         }
@@ -127,12 +127,18 @@ class TranslationManager: ObservableObject {
                 )
                 
                 await MainActor.run {
-                    // ВАЛИДАЦИЯ: Проверяем, что количество полученных переводов совпадает с ожидаемым
+                    // ВАЛИДАЦИЯ: Отключили строгую проверку количества.
+                    // LLM может объединять или разделять параграфы, или галлюцинировать.
+                    // Мы доверяем ID. Если ID совпадает - берем.
                     if translatedSegments.count != segments.count {
-                        self.errorMessage = "Ошибка: Получено \(translatedSegments.count) переводов, ожидалось \(segments.count). Попробуйте снова."
-                        self.isTranslating = false
-                        print("Validation Error: Expected \(segments.count) segments, got \(translatedSegments.count)")
-                        return
+                        print("Warning: Requested \(segments.count) segments, got \(translatedSegments.count). Processing matches.")
+                    }
+                    
+                    // Если вообще ничего не вернулось (или 0 валидных), это проблема
+                    if translatedSegments.isEmpty {
+                         self.errorMessage = "Не удалось получить перевод. Попробуйте снова."
+                         self.isTranslating = false
+                         return
                     }
                     
                     // Обновляем словарь

@@ -14,6 +14,7 @@ class FB2Parser: NSObject, XMLParserDelegate {
     private var authorFirstName: String = ""
     private var authorLastName: String = ""
     private var paragraphs: [Paragraph] = []
+    private var chapters: [Chapter] = []
     private var currentParagraph: String = ""
     private var currentType: ParagraphType = .text
     private var inBody: Bool = false
@@ -106,7 +107,10 @@ class FB2Parser: NSObject, XMLParserDelegate {
                     paragraph.withStableId(index: index)
                 }
                 
-                let content = BookContent(paragraphs: paragraphsWithStableIds)
+
+                
+                var content = BookContent(paragraphs: paragraphsWithStableIds)
+                content.chapters = chapters
                 
                 // Сброс состояния для следующего парсинга
                 resetState()
@@ -150,6 +154,7 @@ class FB2Parser: NSObject, XMLParserDelegate {
         authorFirstName = ""
         authorLastName = ""
         paragraphs = []
+        chapters = []
         currentParagraph = ""
         currentType = .text
         inBody = false
@@ -189,7 +194,9 @@ class FB2Parser: NSObject, XMLParserDelegate {
                 currentType = .header
             }
         case "p":
-            if inBody {
+            if inTitle {
+                 // Ignore <p> inside title, just treat as text container
+            } else if inBody {
                 inParagraph = true
                 currentParagraph = ""
                 currentType = .text
@@ -250,7 +257,10 @@ class FB2Parser: NSObject, XMLParserDelegate {
             if inTitle {
                 let cleanedTitle = currentParagraph.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !cleanedTitle.isEmpty {
+                    // Capture chapter before appending paragraph (index is current count)
+                    let chapterIndex = paragraphs.count
                     paragraphs.append(Paragraph(type: .header, content: cleanedTitle))
+                    chapters.append(Chapter(title: cleanedTitle, startIndex: chapterIndex))
                 }
                 currentParagraph = ""
                 inTitle = false
