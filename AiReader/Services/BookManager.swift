@@ -36,7 +36,11 @@ class BookManager: ObservableObject {
     
     private let documentsDirectory: URL
     // Cover cache - nonisolated to avoid MainActor isolation issues in Swift 6
-    private nonisolated(unsafe) let coverCache = NSCache<NSString, UIImage>()
+    private nonisolated(unsafe) let coverCache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 50 // Limit to 50 covers in memory
+        return cache
+    }()
     
     // Debounce timer for saving progress
     private var saveTask: Task<Void, Never>?
@@ -235,12 +239,12 @@ class BookManager: ObservableObject {
         saveTask?.cancel()
         
         // 3. Создаем новую задачу с задержкой (Debounce)
-        saveTask = Task {
+        saveTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 2 * 1_000_000_000) // Ждем 2 секунды
             if !Task.isCancelled {
                 // MainActor.run is required here
-                await MainActor.run {
-                    self.saveBooks() // Пишем на диск только если пользователь остановился
+                await MainActor.run { [weak self] in
+                    self?.saveBooks() // Пишем на диск только если пользователь остановился
                 }
             }
         }

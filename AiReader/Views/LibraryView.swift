@@ -36,6 +36,8 @@ struct LibraryView: View {
     @State private var selectedFilter: LibraryFilter = .all
     @State private var sortOption: LibrarySortOption = .recent
     
+    @State private var showAbout = false
+    
     // Animation namespace for filter chips
     @Namespace private var animation
     
@@ -227,6 +229,9 @@ struct LibraryView: View {
                 Text(bookManager.errorMessage ?? "")
             })
         }
+        .sheet(isPresented: $showAbout) {
+            AboutView()
+        }
     }
     
     // MARK: - UI Components
@@ -252,11 +257,15 @@ struct LibraryView: View {
             }
             Spacer()
             
-            // Avatar Placeholder
-            Circle()
-                .fill(Color.gray.opacity(0.15))
-                .frame(width: 44, height: 44)
-                .overlay(Image(systemName: "person.fill").foregroundStyle(.gray))
+            // Settings/About Button
+            Button(action: { showAbout.toggle() }) {
+                Image(systemName: "info.circle")
+                    .font(.title2)
+                    .foregroundStyle(.primary)
+                    .frame(width: 44, height: 44)
+                    .background(Color.gray.opacity(0.1))
+                    .clipShape(Circle())
+            }
         }
         .padding(.horizontal)
     }
@@ -267,7 +276,7 @@ struct LibraryView: View {
                 .foregroundColor(.gray)
             
             TextField("Поиск книги или автора...", text: $searchText)
-                .foregroundColor(.black)
+                .foregroundStyle(.primary)
                 .tint(.blue)
             
             if !searchText.isEmpty {
@@ -279,7 +288,7 @@ struct LibraryView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .background(Color.white)
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
         .cornerRadius(16)
         .shadow(color: .black.opacity(0.05), radius: 5, x: 0, y: 2)
         .padding(.horizontal)
@@ -297,7 +306,7 @@ struct LibraryView: View {
                         Text(filter.rawValue)
                             .font(.system(.subheadline, design: .rounded))
                             .fontWeight(selectedFilter == filter ? .semibold : .medium)
-                            .foregroundColor(selectedFilter == filter ? .white : .black)
+                            .foregroundColor(selectedFilter == filter ? .white : .primary)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 10)
                             .background {
@@ -307,7 +316,7 @@ struct LibraryView: View {
                                         .matchedGeometryEffect(id: "activeTab", in: animation)
                                 } else {
                                     Capsule()
-                                        .fill(Color.white)
+                                        .fill(Color(uiColor: .secondarySystemGroupedBackground))
                                         .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
                                 }
                             }

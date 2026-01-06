@@ -126,7 +126,9 @@ class TranslationManager: ObservableObject {
                     modelId: modelId
                 )
                 
-                await MainActor.run {
+                await MainActor.run { [weak self] in
+                    guard let self = self else { return }
+                    
                     // ВАЛИДАЦИЯ: Отключили строгую проверку количества.
                     // LLM может объединять или разделять параграфы, или галлюцинировать.
                     // Мы доверяем ID. Если ID совпадает - берем.
@@ -159,16 +161,16 @@ class TranslationManager: ObservableObject {
                     // Если мы только что перевели пачку и пользователь может нуждаться в следующей
                     if endIdx < content.paragraphs.count {
                         // Небольшая пауза, чтобы не спамить
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                            self.ensureTranslation(for: endIdx - 5)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                            self?.ensureTranslation(for: endIdx - 5)
                         }
                     }
                 }
                 
             } catch {
-                await MainActor.run {
-                    self.errorMessage = error.localizedDescription
-                    self.isTranslating = false
+                await MainActor.run { [weak self] in
+                    self?.errorMessage = error.localizedDescription
+                    self?.isTranslating = false
                     print("TranslationManager Error: \(error)")
                 }
             }
