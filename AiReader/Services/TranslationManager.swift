@@ -42,7 +42,7 @@ class TranslationManager: ObservableObject {
     
     // Основная функция: Проверка и запуск перевода для позиции
     func ensureTranslation(for currentIndex: Int) {
-        guard !apiKey.isEmpty, let content = bookContent, let bookId = bookId else { return }
+        guard !apiKey.isEmpty, let content = bookContent else { return }
         guard !isTranslating else { return }
         
         // ОПТИМИЗАЦИЯ: Не проверяем чаще, чем раз в 0.3 секунды, если уже идет перевод

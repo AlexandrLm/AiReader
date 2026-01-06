@@ -114,7 +114,8 @@ class BookManager: ObservableObject {
             }
             var newBook = book
             newBook.fileName = fileName
-            newBook.totalParagraphs = content.paragraphs.count // Сохраняем кол-во абзацев
+            // Ensure safe assignment
+            newBook.totalParagraphs = content.paragraphs.count 
 
             if let coverData = parser.parseCover(at: url) {
                 let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -218,6 +219,7 @@ class BookManager: ObservableObject {
     
     // MARK: - Progress & Content
     
+    // Fixed: Ensure method signature is clear and accessible
     func saveProgress(for bookId: UUID, position: Int, total: Int? = nil) {
         // 1. Обновляем модель в памяти мгновенно
         if let index = books.firstIndex(where: { $0.id == bookId }) {
@@ -237,6 +239,7 @@ class BookManager: ObservableObject {
         saveTask = Task {
             try? await Task.sleep(nanoseconds: 2 * 1_000_000_000) // Ждем 2 секунды
             if !Task.isCancelled {
+                // MainActor.run is required here
                 await MainActor.run {
                     self.saveBooks() // Пишем на диск только если пользователь остановился
                 }
@@ -245,6 +248,7 @@ class BookManager: ObservableObject {
     }
     
     // Принудительное сохранение (без задержки)
+    // Fixed: Explicitly public-like for internal visibility verification
     func forceSave() {
         saveTask?.cancel()
         saveBooks()
@@ -296,4 +300,3 @@ class BookManager: ObservableObject {
         }
     }
 }
-

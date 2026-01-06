@@ -38,6 +38,9 @@ struct ReaderView: View {
     @AppStorage("readerThemeName") private var themeName: String = "paper"
     @AppStorage("openRouterApiKey") private var openRouterApiKey: String = ""
     @AppStorage("translationModel") private var translationModel: String = "xiaomi/mimo-v2-flash:free"
+    @AppStorage("readerLineSpacing") private var lineSpacing: Double = 6
+    @AppStorage("readerParagraphSpacing") private var paragraphSpacing: Double = 16
+    @AppStorage("readerParallelMode") private var parallelMode: Bool = false
     
     private var theme: ReaderTheme {
         ReaderTheme(rawValue: themeName) ?? .paper
@@ -52,18 +55,27 @@ struct ReaderView: View {
                 // 2. Content
                 contentView(size: outerGeo.size)
                 
-                // 3. Interface (HUD)
+                // 3. Floating Interface (HUD)
                 if showControls {
-                    interfaceLayer
+                    floatingInterface
+                }
+                
+                // 4. Progress Bar (always visible but subtle)
+                VStack {
+                    Spacer()
+                    progressIndicator
                 }
             }
+            .navigationBarHidden(true)
+            .statusBar(hidden: !showControls)
             // Tasks & Changes
             .task {
                 await loadBook()
                 if let content = bookContent {
                     currentVisibleIndex = book.lastReadPosition
                     if book.totalParagraphs == 0 {
-                        bookManager.saveProgress(for: book.id, position: book.lastReadPosition, total: content.paragraphs.count)
+                        let totalCount = content.paragraphs.count
+                        self.bookManager.saveProgress(for: self.book.id, position: self.book.lastReadPosition, total: totalCount)
                     }
                     translationManager.configure(bookId: book.id, content: content, apiKey: openRouterApiKey, modelId: translationModel)
                 }
@@ -80,28 +92,29 @@ struct ReaderView: View {
             }
             .onChange(of: showTranslationMode) { _, isTranslation in
                 if isTranslation {
-                    // FIXED: Calling function correctly
+                    // Start translation when mode is activated
                     let currentPos = bookManager.getProgress(for: book.id)
                     translationManager.ensureTranslation(for: currentPos)
                 }
             }
             .onDisappear {
-                // FIXED: Calling function correctly
-                bookManager.forceSave()
+                let manager = self.bookManager
+                manager.forceSave()
             }
         }
-        .navigationBarHidden(true)
-        .statusBar(hidden: !showControls)
         .sheet(isPresented: $showSettings) {
-            AppearanceSettingsView(
+             AppearanceSettingsView(
                 themeName: $themeName,
                 fontSize: $fontSize,
                 fontDesign: $fontDesign,
+                lineSpacing: $lineSpacing,
+                paragraphSpacing: $paragraphSpacing,
+                parallelMode: $parallelMode,
                 apiKey: $openRouterApiKey,
                 modelId: $translationModel
             )
-            .presentationDetents([.medium])
-            .presentationDragIndicator(.hidden)
+            .presentationDetents([.fraction(0.65), .large])
+            .presentationDragIndicator(.visible)
         }
     }
     
@@ -114,10 +127,10 @@ struct ReaderView: View {
                 .tint(theme.textColor)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let content = bookContent {
-            scrollViewMode(content: content)
-                .contentShape(Rectangle())
+            scrollViewMode(content: content, size: size)
+                .contentShape(Rectangle()) // Ensure tap area covers screen
                 .onTapGesture {
-                    withAnimation(.easeInOut(duration: 0.2)) {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
                         showControls.toggle()
                     }
                 }
@@ -126,7 +139,7 @@ struct ReaderView: View {
     
     // MARK: - Subviews Implementation
     
-    private func scrollViewMode(content: BookContent) -> some View {
+    private func scrollViewMode(content: BookContent, size: CGSize) -> some View {
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: true) {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -138,11 +151,14 @@ struct ReaderView: View {
                             theme: theme,
                             fontSize: fontSize,
                             fontDesign: fontDesign,
+                            lineSpacing: lineSpacing,
+                            paragraphSpacing: paragraphSpacing,
                             translatedText: translation,
-                            // ИСПРАВЛЕНИЕ: Спиннер показываем только если менеджер действительно работает
+                            // Show spinner only if actively translating and no text yet
                             isLoadingTranslation: showTranslationMode && translation == nil && translationManager.isTranslating,
-                            // FIX: Pass missing state variables
                             showTranslationMode: showTranslationMode,
+                            parallelMode: parallelMode,
+                            width: size.width - 40, // More padding
                             translationManager: translationManager
                         )
                         .id(index)
@@ -155,7 +171,7 @@ struct ReaderView: View {
                         }
                     }
                 }
-                .padding(.vertical, 60)
+                .padding(.vertical, 80) // Add padding for floating controls
             }
             .onAppear {
                 let savedPos = bookManager.getProgress(for: book.id)
@@ -168,72 +184,138 @@ struct ReaderView: View {
         }
     }
     
-    private var interfaceLayer: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 20, weight: .medium))
+    // MARK: - Floating Interface
+    
+    private var floatingInterface: some View {
+        ZStack {
+            // Top Bar - Split Capsules
+            VStack {
+                HStack {
+                    // Back Button Capsule
+                    Button { dismiss() } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 16, weight: .bold))
+                            Text("С полки")
+                                .font(.caption)
+                                .fontWeight(.medium)
+                        }
                         .foregroundColor(theme.textColor)
-                }
-                Spacer()
-                Image(systemName: book.lastReadPosition > 0 ? "bookmark.fill" : "bookmark")
-                    .foregroundColor(theme.tintColor)
-                    .opacity(0.8)
-            }
-            .padding()
-            .background(.ultraThinMaterial)
-            .transition(.move(edge: .top).combined(with: .opacity))
-            
-            Spacer()
-            
-            VStack(spacing: 0) {
-                Divider()
-                HStack(spacing: 40) {
-                    Button { showSettings.toggle() } label: {
-                        Image(systemName: "textformat.size")
-                            .font(.title2)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(.ultraThinMaterial)
+                        .cornerRadius(20)
+                        .shadow(color: .black.opacity(0.1), radius: 5, y: 2)
                     }
                     
+                    Spacer()
+                    
+                    // Bookmark / Info Capsule
+                    HStack(spacing: 8) {
+                        Image(systemName: "book.fill")
+                            .font(.caption)
+                        Text("\(Int((Double(currentVisibleIndex) / Double(max(1, book.totalParagraphs))) * 100))%")
+                            .font(.caption.monospacedDigit())
+                            .fontWeight(.semibold)
+                    }
+                    .foregroundColor(theme.textColor.opacity(0.8))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.ultraThinMaterial)
+                    .cornerRadius(20)
+                    .shadow(color: .black.opacity(0.1), radius: 5, y: 2)
+                }
+                .padding(.horizontal)
+                .padding(.top, 50) // Adjust for safe area
+                
+                Spacer()
+                
+                // Bottom Control Island
+                HStack(spacing: 20) {
+                    // Settings Button
+                    Button { showSettings.toggle() } label: {
+                        Image(systemName: "textformat.size")
+                            .font(.system(size: 20))
+                            .frame(width: 44, height: 44)
+                            .foregroundColor(theme.textColor)
+                    }
+                    
+                    // Divider
+                    Rectangle()
+                        .fill(theme.textColor.opacity(0.2))
+                        .frame(width: 1, height: 24)
+                    
+                    // Translation Toggle
                     Button {
                         showTranslationMode.toggle()
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                         if showTranslationMode {
-                            // FIXED: Calling function correctly
-                            let currentPos = bookManager.getProgress(for: book.id)
-                            translationManager.ensureTranslation(for: currentPos)
+                             let currentPos = bookManager.getProgress(for: book.id)
+                             translationManager.ensureTranslation(for: currentPos)
                         }
                     } label: {
-                        Capsule()
-                            .fill(showTranslationMode ? theme.tintColor : Color.gray.opacity(0.2))
-                            .frame(width: 60, height: 32)
-                            .overlay(
-                                HStack(spacing: 2) {
-                                    if translationManager.isTranslating {
-                                        ProgressView()
-                                            .scaleEffect(0.5)
-                                            .tint(.white)
-                                    } else {
-                                        Text(showTranslationMode ? "RU" : "EN")
-                                            .font(.caption.bold())
-                                            .foregroundColor(showTranslationMode ? .white : theme.textColor)
-                                    }
-                                }
-                            )
-                    }
-                    .alert("Ошибка перевода", isPresented: Binding(get: { translationManager.errorMessage != nil }, set: { _ in translationManager.errorMessage = nil })) {
-                        Button("OK") { translationManager.errorMessage = nil }
-                    } message: {
-                        Text(translationManager.errorMessage ?? "")
+                        HStack(spacing: 8) {
+                            if translationManager.isTranslating && showTranslationMode {
+                                ProgressView()
+                                    .scaleEffect(0.7)
+                                    .tint(themeName == "nord" ? .white : .blue)
+                            } else {
+                                Image(systemName: showTranslationMode ? "translate" : "globe")
+                                    .font(.system(size: 18))
+                            }
+                            
+                            Text(showTranslationMode ? "RU" : "EN")
+                                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(
+                            Capsule()
+                                .fill(showTranslationMode ? Color.blue.opacity(0.2) : Color.clear)
+                        )
+                        .foregroundColor(showTranslationMode ? .blue : theme.textColor)
                     }
                 }
-                .foregroundColor(theme.textColor)
-                .padding(.vertical, 20)
-                .padding(.bottom, 10)
+                .padding(8)
+                .background(.ultraThinMaterial)
+                .cornerRadius(32)
+                .shadow(color: .black.opacity(0.15), radius: 10, y: 5)
+                .padding(.bottom, 20)
+                
+                // Error Toast (if any)
+                if let error = translationManager.errorMessage {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundColor(.white)
+                        .padding(12)
+                        .background(Color.red.opacity(0.8))
+                        .cornerRadius(12)
+                        .padding(.horizontal)
+                        .onTapGesture {
+                            translationManager.errorMessage = nil
+                        }
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
-            .background(.ultraThinMaterial)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
-        .edgesIgnoringSafeArea(.bottom)
+    }
+    
+    private var progressIndicator: some View {
+        let progress = book.totalParagraphs > 0 ? Double(currentVisibleIndex) / Double(book.totalParagraphs) : 0
+        return GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(theme.textColor.opacity(0.1))
+                Capsule()
+                    .fill(Color.blue)
+                    .frame(width: geo.size.width * CGFloat(progress))
+            }
+        }
+        .frame(height: 4)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 8)
+        .opacity(showControls ? 0.0 : 0.6) // Show when controls are HIDDEN
+        .animation(.easeInOut, value: showControls)
     }
     
     // MARK: - Logic
@@ -247,25 +329,25 @@ struct ReaderView: View {
         }
     }
     
-    // Новая функция для обновления позиции с защитой от частых записей
     private func updateCurrentPosition(_ index: Int) {
         currentVisibleIndex = index
         
-        // Сохраняем в BookManager (он в памяти),
-        // запись на диск произойдет с задержкой (Debounce) или при выходе
-        if let content = bookContent {
-            // FIXED: Calling function correctly
-            bookManager.saveProgress(for: book.id, position: index, total: content.paragraphs.count)
+        if let content = self.bookContent {
+            let totalCount = content.paragraphs.count
+            self.bookManager.saveProgress(for: self.book.id, position: index, total: totalCount)
         }
     }
 }
 
-// MARK: - Helper Views & Classes
+// MARK: - Appearance & Settings
 
 struct AppearanceSettingsView: View {
     @Binding var themeName: String
     @Binding var fontSize: Double
     @Binding var fontDesign: ReaderFont
+    @Binding var lineSpacing: Double
+    @Binding var paragraphSpacing: Double
+    @Binding var parallelMode: Bool
     @Binding var apiKey: String
     @Binding var modelId: String
     
@@ -279,89 +361,95 @@ struct AppearanceSettingsView: View {
     ]
     
     var body: some View {
-        VStack(spacing: 24) {
-            Capsule()
-                .fill(Color.gray.opacity(0.3))
-                .frame(width: 40, height: 5)
-                .padding(.top, 10)
-            
-            Text("Оформление")
-                .font(.headline)
-            
-            HStack(spacing: 20) {
-                Text("A").font(.system(size: 14))
-                Slider(value: $fontSize, in: 14...32, step: 1)
-                    .tint(.blue)
-                Text("A").font(.system(size: 24))
-            }
-            .padding(.horizontal)
-            
-            Picker("Шрифт", selection: $fontDesign) {
-                ForEach(ReaderFont.allCases) { font in
-                    Text(font.rawValue).tag(font)
-                }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal)
-            
-            HStack(spacing: 25) {
-                ForEach(themes) { theme in
-                    Circle()
-                        .fill(theme.backgroundColor)
-                        .frame(width: 45, height: 45)
-                        .overlay(
-                            Circle()
-                                .stroke(Color.gray.opacity(0.3), lineWidth: 1)
-                        )
-                        .overlay(
-                            Image(systemName: "checkmark")
-                                .foregroundColor(theme.textColor)
-                                .opacity(themeName == theme.rawValue ? 1 : 0)
-                        )
-                        .onTapGesture {
-                            withAnimation { themeName = theme.rawValue }
+        NavigationView {
+             Form {
+                Section(header: Text("Оформление текста")) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        HStack {
+                            Image(systemName: "textformat.size")
+                                .foregroundStyle(.blue)
+                            Slider(value: $fontSize, in: 14...36, step: 1)
+                            Text("\(Int(fontSize))")
+                                .font(.caption.monospacedDigit())
                         }
+                        
+                        Picker("Шрифт", selection: $fontDesign) {
+                            ForEach(ReaderFont.allCases) { font in
+                                Text(font.rawValue).tag(font)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                    .padding(.vertical, 8)
                 }
-            }
-            .padding(.bottom, 10)
-            
-            Divider()
-            
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Модель перевода")
-                    .font(.headline)
+                 
+                Section(header: Text("Отступы")) {
+                    HStack {
+                        Image(systemName: "arrow.up.and.down.text.horizontal")
+                        Slider(value: $lineSpacing, in: 0...16, step: 1)
+                    }
+                    HStack {
+                        Image(systemName: "paragraphsign")
+                        Slider(value: $paragraphSpacing, in: 4...40, step: 2)
+                    }
+                }
                 
-                Picker("Модель", selection: $modelId) {
-                    ForEach(models, id: \.0) { id, name in
-                        Text(name).tag(id)
+                Section(header: Text("Тема")) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 16) {
+                            ForEach(themes) { theme in
+                                Circle()
+                                    .fill(theme.backgroundColor)
+                                    .frame(width: 44, height: 44)
+                                    .overlay(
+                                        Circle()
+                                            .stroke(Color.gray.opacity(0.3), lineWidth: 1)
+                                    )
+                                    .overlay(
+                                        Image(systemName: "checkmark")
+                                            .font(.headline)
+                                            .foregroundColor(theme.textColor)
+                                            .opacity(themeName == theme.rawValue ? 1 : 0)
+                                    )
+                                    .onTapGesture {
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        withAnimation { themeName = theme.rawValue }
+                                    }
+                            }
+                        }
+                        .padding(.vertical, 8)
                     }
                 }
-                .pickerStyle(.menu)
-            }
-            .padding(.horizontal)
-            
-            VStack(alignment: .leading, spacing: 8) {
-                Text("API Key (OpenRouter)")
-                    .font(.headline)
-                SecureField("sk-or...", text: $apiKey)
-                    .textContentType(.password)
-                    .textFieldStyle(.roundedBorder)
-                HStack {
-                    Link("Получить ключ", destination: URL(string: "https://openrouter.ai/keys")!)
-                    Spacer()
-                    if modelId.contains("free") {
-                        Text("Бесплатная модель")
+                
+                Section(header: Text("AI Переводчик")) {
+                    Toggle(isOn: $parallelMode) {
+                        Label("Параллельный режим", systemImage: "doc.on.doc")
+                    }
+                    
+                    Picker("Модель", selection: $modelId) {
+                        ForEach(models, id: \.0) { id, name in
+                            Text(name).tag(id)
+                        }
+                    }
+                    
+                    VStack(alignment: .leading) {
+                        Text("OpenRouter API Key")
                             .font(.caption)
-                            .foregroundColor(.green)
+                            .foregroundStyle(.secondary)
+                        SecureField("sk-or-...", text: $apiKey)
+                            .textContentType(.password)
+                    }
+                    
+                    if modelId.contains("free") {
+                         Text("Бесплатный лимит может быть ограничен.")
+                            .font(.caption2)
+                            .foregroundStyle(.orange)
                     }
                 }
-                .font(.caption)
-                .foregroundColor(.blue)
             }
-            .padding(.horizontal)
-            .padding(.bottom, 20)
+            .navigationTitle("Настройки")
+            .navigationBarTitleDisplayMode(.inline)
         }
-        .background(Color(uiColor: .systemBackground))
     }
 }
 
@@ -370,7 +458,9 @@ struct JustifiedText: UIViewRepresentable {
     var text: String
     var fontSize: Double
     var fontDesign: ReaderFont
+    var lineSpacing: Double
     var textColor: Color
+    var width: CGFloat
     
     func makeUIView(context: Context) -> UILabel {
         let label = UILabel()
@@ -382,10 +472,20 @@ struct JustifiedText: UIViewRepresentable {
     }
     
     func updateUIView(_ uiView: UILabel, context: Context) {
-        uiView.text = text
-        uiView.textColor = UIColor(textColor)
-        uiView.font = getUIFont()
-        uiView.preferredMaxLayoutWidth = UIScreen.main.bounds.width - 48
+        let paragraphStyle = NSMutableParagraphStyle()
+        paragraphStyle.lineSpacing = CGFloat(lineSpacing)
+        paragraphStyle.alignment = .justified
+        // Hyphenation factor for better block text
+        paragraphStyle.hyphenationFactor = 1.0
+        
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: getUIFont(),
+            .foregroundColor: UIColor(textColor),
+            .paragraphStyle: paragraphStyle
+        ]
+        
+        uiView.attributedText = NSAttributedString(string: text, attributes: attributes)
+        uiView.preferredMaxLayoutWidth = width
     }
     
     private func getUIFont() -> UIFont {
@@ -412,15 +512,18 @@ struct ScrollParagraphView: View {
     let theme: ReaderTheme
     let fontSize: Double
     let fontDesign: ReaderFont
+    let lineSpacing: Double
+    let paragraphSpacing: Double
     let translatedText: String?
     let isLoadingTranslation: Bool
     
-    // FIX: Added missing state variables as parameters
     let showTranslationMode: Bool
+    let parallelMode: Bool
+    let width: CGFloat
     let translationManager: TranslationManager
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
             
             let textToShow = (translatedText != nil && !translatedText!.isEmpty) ? translatedText! : paragraph.content
             let isHeader = paragraph.type == .header
@@ -428,55 +531,84 @@ struct ScrollParagraphView: View {
             let textColor = isHeader ? theme.textColor : theme.textColor.opacity(0.9)
             
             if isHeader || isSubtitle {
+                // Headers are usually center aligned or strictly left
                 Text(textToShow)
                     .font(getFont())
                     .foregroundColor(textColor)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 10)
             } else {
                 if isLoadingTranslation && translatedText == nil {
-                    JustifiedText(
-                        text: paragraph.content,
-                        fontSize: fontSize,
-                        fontDesign: fontDesign,
-                        textColor: theme.textColor.opacity(0.5)
-                    )
+                    // Shimmer Effect instead of simple spinner
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(theme.textColor.opacity(0.1))
+                        .frame(height: 20)
+                        .padding(.vertical, 2)
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(theme.textColor.opacity(0.1))
+                        .frame(height: 20)
+                        .padding(.vertical, 2)
+                        .padding(.trailing, 40)
+                        
                 } else if showTranslationMode && translatedText == nil && !translationManager.isTranslating {
-                    // ИСПРАВЛЕНИЕ: Если режим перевода включен, но перевода нет и загрузка не идет (ошибка),
-                    // показываем оригинал с предупреждающей подсветкой
+                    // Translation Failed or Missing -> Show Original with warning style
                     JustifiedText(
                         text: paragraph.content,
                         fontSize: fontSize,
                         fontDesign: fontDesign,
-                        textColor: theme.textColor.opacity(0.7)
+                        lineSpacing: lineSpacing,
+                        textColor: theme.textColor.opacity(0.7),
+                        width: width
                     )
+                    .padding(8)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 4)
+                        RoundedRectangle(cornerRadius: 8)
                             .stroke(Color.orange.opacity(0.3), lineWidth: 1)
                     )
+                } else if showTranslationMode && parallelMode && (translatedText != nil && !translatedText!.isEmpty) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        JustifiedText(
+                            text: paragraph.content,
+                            fontSize: fontSize * 0.9,
+                            fontDesign: fontDesign,
+                            lineSpacing: lineSpacing,
+                            textColor: theme.textColor.opacity(0.6),
+                            width: width
+                        )
+                        
+                        Divider().opacity(0.2)
+                        
+                        JustifiedText(
+                            text: translatedText!,
+                            fontSize: fontSize,
+                            fontDesign: fontDesign,
+                            lineSpacing: lineSpacing,
+                            textColor: theme.textColor,
+                            width: width
+                        )
+                    }
+                    .padding(12)
+                    .background(theme.textColor.opacity(0.03))
+                    .cornerRadius(8)
+                    
                 } else {
+                    // Normal Text
                     JustifiedText(
                         text: textToShow,
                         fontSize: fontSize,
                         fontDesign: fontDesign,
-                        textColor: theme.textColor
+                        lineSpacing: lineSpacing,
+                        textColor: theme.textColor,
+                        width: width
                     )
                 }
             }
-            
-            if isLoadingTranslation {
-                HStack {
-                    ProgressView()
-                        .scaleEffect(0.5)
-                        .frame(height: 4)
-                    Spacer()
-                }
-                .padding(.leading, 4)
-            }
         }
         .frame(maxWidth: .infinity, alignment: paragraph.type == .header ? .center : .leading)
-        .padding(.horizontal, 24)
-        .padding(.bottom, paragraph.type == .header ? 16 : 8)
+        .padding(.horizontal, 20)
+        .padding(.bottom, paragraph.type == .header ? 20 : paragraphSpacing)
     }
     
     private func getFont() -> Font {

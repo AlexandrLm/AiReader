@@ -7,21 +7,22 @@
 
 import Foundation
 
-struct OpenRouterRequest: Codable {
+// Перенес структуры в глобальный контекст, чтобы избежать ошибок изоляции актора
+struct OpenRouterRequest: Codable, Sendable {
     let model: String
     let messages: [Message]
 }
 
-struct Message: Codable {
+struct Message: Codable, Sendable {
     let role: String
     let content: String
 }
 
-struct OpenRouterResponse: Codable {
+struct OpenRouterResponse: Codable, Sendable {
     let choices: [Choice]
 }
 
-struct Choice: Codable {
+struct Choice: Codable, Sendable {
     let message: Message
 }
 
@@ -40,7 +41,7 @@ enum TranslationError: Error, LocalizedError {
 }
 
 // Структуры для пакетного перевода
-struct TranslationSegment: Codable {
+struct TranslationSegment: Codable, Sendable {
     let id: String
     let text: String
 }
@@ -111,9 +112,7 @@ actor TranslationService {
     private func parseXMLResponse(_ content: String) -> [TranslationSegment] {
         var result: [TranslationSegment] = []
         
-        // ИСПРАВЛЕНИЕ: Используем ((?:(?!</t>).)*), чтобы захватить всё до закрывающего тега,
-        // включая переносы строк и символы < внутри текста.
-        // (?s) включает режим dotMatchesLineSeparators
+        // Используем ((?:(?!</t>).)*), чтобы захватить всё до закрывающего тега
         let pattern = #"(?s)<t\s+id="([^"]+)">((?:(?!</t>).)*)</t>"#
         
         guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else {
