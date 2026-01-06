@@ -35,6 +35,15 @@ struct Book: Identifiable, Codable, Hashable {
             .appendingPathComponent(fileNameWithoutExtension + ".jpg")
     }
     
+    var progress: Double {
+        guard totalParagraphs > 0 else { return 0 }
+        return Double(lastReadPosition) / Double(totalParagraphs)
+    }
+    
+    var isFinished: Bool {
+        return progress > 0.95 // Считаем прочитанной, если больше 95%
+    }
+    
     // Hashable conformance
     static func == (lhs: Book, rhs: Book) -> Bool {
         lhs.id == rhs.id

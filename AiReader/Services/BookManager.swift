@@ -116,7 +116,7 @@ class BookManager: ObservableObject {
             newBook.fileName = fileName
             // Ensure safe assignment
             newBook.totalParagraphs = content.paragraphs.count 
-
+            
             if let coverData = parser.parseCover(at: url) {
                 let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
                 let coverName = (fileName as NSString).deletingPathExtension + ".jpg"
@@ -219,7 +219,6 @@ class BookManager: ObservableObject {
     
     // MARK: - Progress & Content
     
-    // Fixed: Ensure method signature is clear and accessible
     func saveProgress(for bookId: UUID, position: Int, total: Int? = nil) {
         // 1. Обновляем модель в памяти мгновенно
         if let index = books.firstIndex(where: { $0.id == bookId }) {
@@ -247,8 +246,7 @@ class BookManager: ObservableObject {
         }
     }
     
-    // Принудительное сохранение (без задержки)
-    // Fixed: Explicitly public-like for internal visibility verification
+    // Explicitly expose forceSave for external use (e.g., ReaderView onDisappear)
     func forceSave() {
         saveTask?.cancel()
         saveBooks()

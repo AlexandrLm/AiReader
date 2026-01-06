@@ -27,6 +27,7 @@ class FB2Parser: NSObject, XMLParserDelegate {
     private var coverImageId: String? = nil
     private var parseImages: Bool = false // Флаг для парсинга изображений
     private var metadataOnly: Bool = false // Флаг для парсинга только метаданных
+    private var inTitleInfo: Bool = false // Флаг для метаданных книги
     
     // MARK: - Public Methods
     
@@ -166,6 +167,7 @@ class FB2Parser: NSObject, XMLParserDelegate {
         binaries = [:]
         coverImageId = nil
         parseImages = false
+        inTitleInfo = false
     }
     
     private func formatAuthor() -> String {
@@ -183,10 +185,11 @@ class FB2Parser: NSObject, XMLParserDelegate {
         switch elementName {
         case "body":
             inBody = true
-        case "section":
             if inBody {
                 inSection = true
             }
+        case "title-info":
+            inTitleInfo = true
         case "title":
             if inBody || inSection {
                 inTitle = true
@@ -231,9 +234,9 @@ class FB2Parser: NSObject, XMLParserDelegate {
         }
         else if currentElement == "book-title" {
             bookTitle.append(string.trimmingCharacters(in: .whitespacesAndNewlines))
-        } else if currentElement == "first-name" {
+        } else if currentElement == "first-name" && inTitleInfo {
             authorFirstName.append(string.trimmingCharacters(in: .whitespacesAndNewlines))
-        } else if currentElement == "last-name" {
+        } else if currentElement == "last-name" && inTitleInfo {
             authorLastName.append(string.trimmingCharacters(in: .whitespacesAndNewlines))
         } else if inParagraph {
             currentParagraph.append(string)
@@ -251,6 +254,8 @@ class FB2Parser: NSObject, XMLParserDelegate {
             }
         case "body":
             inBody = false
+        case "title-info":
+            inTitleInfo = false
         case "section":
             inSection = false
         case "title":

@@ -8,34 +8,95 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+// MARK: - Enums for Filtering and Sorting
+enum LibraryFilter: String, CaseIterable, Identifiable {
+    case all = "Все"
+    case reading = "Читаю"
+    case finished = "Прочитанные"
+    
+    var id: String { rawValue }
+}
+
+enum LibrarySortOption: String, CaseIterable, Identifiable {
+    case recent = "Недавно открытые"
+    case title = "По названию"
+    case author = "По автору"
+    case dateAdded = "Недавно добавленные"
+    
+    var id: String { rawValue }
+}
+
 @MainActor
 struct LibraryView: View {
     @EnvironmentObject var bookManager: BookManager
+    
+    // UI State
     @State private var showFileImporter = false
-    @State private var selectedBook: Book?
     @State private var searchText = ""
+    @State private var selectedFilter: LibraryFilter = .all
+    @State private var sortOption: LibrarySortOption = .recent
+    
+    // Animation namespace for filter chips
+    @Namespace private var animation
     
     // Адаптивная сетка
     let columns = [
         GridItem(.adaptive(minimum: 150, maximum: 180), spacing: 24, alignment: .top)
     ]
     
-    // Книги для продолжения чтения
-    var recentlyReadBooks: [Book] {
-        bookManager.books
-            .filter { $0.lastReadDate != nil }
-            .sorted { $0.lastReadDate! > $1.lastReadDate! }
-            .prefix(3)
-            .map { $0 }
+    // MARK: - Computing Properties
+    
+    var filteredAndSortedBooks: [Book] {
+        var books = bookManager.books
+        
+        // 1. Filter by Status
+        switch selectedFilter {
+        case .all:
+            break
+        case .reading:
+            books = books.filter { $0.lastReadDate != nil && !$0.isFinished }
+        case .finished:
+            books = books.filter { $0.isFinished }
+        }
+        
+        // 2. Filter by Search Text
+        if !searchText.isEmpty {
+            books = books.filter {
+                $0.title.localizedCaseInsensitiveContains(searchText) ||
+                $0.author.localizedCaseInsensitiveContains(searchText)
+            }
+        }
+        
+        // 3. Sort
+        switch sortOption {
+        case .recent:
+            books.sort { ($0.lastReadDate ?? Date.distantPast) > ($1.lastReadDate ?? Date.distantPast) }
+        case .title:
+            books.sort { $0.title < $1.title }
+        case .author:
+            books.sort { $0.author < $1.author }
+        case .dateAdded:
+            // Assuming default order is order of addition or verify if we have dateAdded.
+            // Since we don't have dateAdded in Book model, falling back to reverse index (newest last -> reverse) or implementation detail.
+            // For now let's sort by ID creation or just keep order if we assume append.
+            // Or better, let's treat "Recent" as `lastReadDate` and "DateAdded" as... actually we lack `dateAdded`.
+            // Let's stick to what we have. If `lastReadDate` is nil, it's essentially "new/unread".
+            // Let's refine: "Recent" = `lastReadDate`. If we want "Added", we might need to add field or rely on array order.
+            // Reverse array for "Newest Added" if array is append-only.
+            books.reverse()
+        }
+        
+        return books
     }
     
-    var filteredBooks: [Book] {
-        if searchText.isEmpty {
-            return bookManager.books
-        } else {
-            return bookManager.books.filter { $0.title.localizedCaseInsensitiveContains(searchText) || $0.author.localizedCaseInsensitiveContains(searchText) }
-        }
+    var recentlyReadBook: Book? {
+        bookManager.books
+            .filter { $0.lastReadDate != nil && !$0.isFinished }
+            .sorted { $0.lastReadDate! > $1.lastReadDate! }
+            .first
     }
+    
+    // MARK: - Body
     
     var body: some View {
         NavigationStack {
@@ -45,37 +106,62 @@ struct LibraryView: View {
                     .ignoresSafeArea()
                 
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 32) {
+                    VStack(alignment: .leading, spacing: 24) {
                         
-                        // Custom Header
+                        // Header
                         headerView
                         
-                        // Hero Card Section
-                        if let lastBook = recentlyReadBooks.first {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text("Продолжить чтение")
-                                    .font(.title3)
-                                    .fontWeight(.bold)
-                                    .padding(.horizontal)
-                                    .opacity(0.8)
-                                
-                                NavigationLink(destination: ReaderView(book: lastBook)) {
-                                    HeroBookCard(book: lastBook)
+                        // Search Bar
+                        searchBar
+                        
+                        // Filter Chips
+                        filterChips
+                        
+                        // Hero Section (Only show if "All" or "Reading" and no search active)
+                        if searchText.isEmpty && (selectedFilter == .all || selectedFilter == .reading) {
+                            if let lastBook = recentlyReadBook {
+                                VStack(alignment: .leading, spacing: 12) {
+                                    Text("Продолжить чтение")
+                                        .font(.title3)
+                                        .fontWeight(.bold)
+                                        .padding(.horizontal)
+                                        .opacity(0.8)
+                                    
+                                    NavigationLink(destination: ReaderView(book: lastBook)) {
+                                        HeroBookCard(book: lastBook)
+                                    }
+                                    .buttonStyle(ScaleButtonStyle())
                                 }
-                                .buttonStyle(ScaleButtonStyle())
                             }
                         }
                         
-                        // Library Grid Section
+                        // Library Grid
                         VStack(alignment: .leading, spacing: 16) {
-                            Text("Моя библиотека")
-                                .font(.title2)
-                                .fontWeight(.bold)
-                                .padding(.horizontal)
+                            HStack {
+                                Text(sectionTitle)
+                                    .font(.title2)
+                                    .fontWeight(.bold)
+                                
+                                Spacer()
+                                
+                                // Sort Menu
+                                Menu {
+                                    Picker("Сортировка", selection: $sortOption) {
+                                        ForEach(LibrarySortOption.allCases) { option in
+                                            Text(option.rawValue).tag(option)
+                                        }
+                                    }
+                                } label: {
+                                    Image(systemName: "arrow.up.arrow.down.circle")
+                                        .font(.title2)
+                                        .foregroundColor(.blue)
+                                }
+                            }
+                            .padding(.horizontal)
                             
-                            if !filteredBooks.isEmpty {
+                            if !filteredAndSortedBooks.isEmpty {
                                 LazyVGrid(columns: columns, spacing: 30) {
-                                    ForEach(Array(filteredBooks.enumerated()), id: \.element.id) { index, book in
+                                    ForEach(filteredAndSortedBooks) { book in
                                         NavigationLink(destination: ReaderView(book: book)) {
                                             BookGridItem(book: book)
                                         }
@@ -97,13 +183,14 @@ struct LibraryView: View {
                                 }
                                 .padding(.horizontal, 20)
                                 .padding(.bottom, 100)
-                            } else if recentlyReadBooks.isEmpty {
-                                emptyLibraryView
+                            } else {
+                                emptyStateView
                             }
                         }
                     }
                     .padding(.top, 10)
                 }
+                .scrollIndicators(.hidden)
                 
                 // Floating Action Button
                 VStack {
@@ -126,10 +213,10 @@ struct LibraryView: View {
                     }
                 }
             }
-            .navigationBarHidden(true) // We use custom header
+            .navigationBarHidden(true)
             .fileImporter(
                 isPresented: $showFileImporter,
-                allowedContentTypes: [UTType.item], // In real app use UTType for fb2 if available
+                allowedContentTypes: [UTType.item],
                 allowsMultipleSelection: false
             ) { result in
                 handleFileImport(result)
@@ -142,7 +229,15 @@ struct LibraryView: View {
         }
     }
     
-    // MARK: - Subviews
+    // MARK: - UI Components
+    
+    private var sectionTitle: String {
+        switch selectedFilter {
+        case .all: return "Моя библиотека"
+        case .reading: return "Сейчас читаю"
+        case .finished: return "Прочитанные"
+        }
+    }
     
     private var headerView: some View {
         HStack {
@@ -157,57 +252,132 @@ struct LibraryView: View {
             }
             Spacer()
             
-            // Avatar / Profile placeholder
+            // Avatar Placeholder
             Circle()
-                .fill(Color.gray.opacity(0.2))
-                .frame(width: 40, height: 40)
+                .fill(Color.gray.opacity(0.15))
+                .frame(width: 44, height: 44)
                 .overlay(Image(systemName: "person.fill").foregroundStyle(.gray))
         }
         .padding(.horizontal)
-        .padding(.top, 10)
     }
     
-    private var emptyLibraryView: some View {
-        VStack(spacing: 24) {
-            ZStack {
-                Circle()
-                    .fill(Color.blue.opacity(0.1))
-                    .frame(width: 120, height: 120)
-                Image(systemName: "books.vertical.fill")
-                    .font(.system(size: 50))
-                    .foregroundStyle(.blue)
+    private var searchBar: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "magnifyingglass")
+                .foregroundColor(.gray)
+            
+            TextField("Поиск книги или автора...", text: $searchText)
+                .foregroundColor(.black)
+                .tint(.blue)
+            
+            if !searchText.isEmpty {
+                Button(action: { searchText = "" }) {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundColor(.gray)
+                }
             }
-            .padding(.top, 40)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Color.white)
+        .cornerRadius(16)
+        .shadow(color: .black.opacity(0.05), radius: 5, x: 0, y: 2)
+        .padding(.horizontal)
+    }
+    
+    private var filterChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 15) {
+                ForEach(LibraryFilter.allCases) { filter in
+                    Button(action: {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                            selectedFilter = filter
+                        }
+                    }) {
+                        Text(filter.rawValue)
+                            .font(.system(.subheadline, design: .rounded))
+                            .fontWeight(selectedFilter == filter ? .semibold : .medium)
+                            .foregroundColor(selectedFilter == filter ? .white : .black)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background {
+                                if selectedFilter == filter {
+                                    Capsule()
+                                        .fill(Color.blue)
+                                        .matchedGeometryEffect(id: "activeTab", in: animation)
+                                } else {
+                                    Capsule()
+                                        .fill(Color.white)
+                                        .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
+                                }
+                            }
+                    }
+                }
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 5)
+        }
+    }
+    
+    private var emptyStateView: some View {
+        VStack(spacing: 20) {
+            Spacer()
+            
+            Image(systemName: "books.vertical")
+                .font(.system(size: 60))
+                .foregroundStyle(.secondary.opacity(0.5))
             
             VStack(spacing: 8) {
-                Text("Полка пуста")
-                    .font(.title3)
-                    .fontWeight(.bold)
-                
-                Text("Добавьте вашу первую книгу в формате .fb2")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal)
+                if !searchText.isEmpty {
+                    Text("Ничего не найдено")
+                        .font(.headline)
+                    Text("Попробуйте изменить поисковый запрос")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    switch selectedFilter {
+                    case .reading:
+                        Text("Вы пока ничего не читаете")
+                            .font(.headline)
+                    case .finished:
+                        Text("Нет прочитанных книг")
+                            .font(.headline)
+                        Text("Прочитайте книгу более чем на 95%, чтобы она появилась здесь")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal)
+                    default:
+                        Text("Библиотека пуста")
+                            .font(.headline)
+                        Text("Добавьте вашу первую книгу (.fb2)")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
             
-            Button(action: { showFileImporter = true }) {
-                Text("Добавить книгу")
-                    .fontWeight(.semibold)
-                    .padding(.horizontal, 28)
-                    .padding(.vertical, 14)
-                    .background(Color.blue)
-                    .foregroundColor(.white)
-                    .cornerRadius(24)
-                    .shadow(color: .blue.opacity(0.3), radius: 8, y: 4)
+            if searchText.isEmpty && selectedFilter == .all {
+                Button(action: { showFileImporter = true }) {
+                    Text("Добавить книгу")
+                        .fontWeight(.semibold)
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 12)
+                        .background(Color.blue.opacity(0.1))
+                        .foregroundColor(.blue)
+                        .cornerRadius(20)
+                }
+                .padding(.top, 10)
             }
-            .padding(.top, 10)
+            
+            Spacer()
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 40)
     }
     
     // MARK: - Handlers
+    
     private func handleFileImport(_ result: Result<[URL], Error>) {
         switch result {
         case .success(let urls):
@@ -229,7 +399,7 @@ struct LibraryView: View {
     }
 }
 
-// MARK: - Premium UI Components
+// MARK: - Subviews
 
 struct HeroBookCard: View {
     let book: Book
@@ -293,7 +463,6 @@ struct HeroBookCard: View {
                             Spacer()
                         }
                         
-                        // Fixed: ZStack instead of unsafe GeometryReader for width
                         ZStack(alignment: .leading) {
                             Capsule()
                                 .fill(Color.white.opacity(0.3))
@@ -302,7 +471,7 @@ struct HeroBookCard: View {
                             GeometryReader { progressGeo in
                                 Capsule()
                                     .fill(Color.white)
-                                    .frame(width: progressGeo.size.width * CGFloat(calculateProgress(book)), height: 5)
+                                    .frame(width: progressGeo.size.width * CGFloat(book.progress), height: 5)
                             }
                         }
                         .frame(height: 5)
@@ -317,13 +486,8 @@ struct HeroBookCard: View {
         .shadow(color: .blue.opacity(0.2), radius: 15, x: 0, y: 10)
     }
     
-    private func calculateProgress(_ book: Book) -> Double {
-        guard book.totalParagraphs > 0 else { return 0 }
-        return Double(book.lastReadPosition) / Double(book.totalParagraphs)
-    }
-    
     private func calculatePercent(_ book: Book) -> Int {
-        return Int(calculateProgress(book) * 100)
+        return Int(book.progress * 100)
     }
 }
 
@@ -333,10 +497,20 @@ struct BookGridItem: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            BookCoverView(book: book, size: CGSize(width: 160, height: 240))
-                .aspectRatio(2/3, contentMode: .fill)
-                .cornerRadius(16)
-                .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
+            ZStack(alignment: .topTrailing) {
+                BookCoverView(book: book, size: CGSize(width: 160, height: 240))
+                    .aspectRatio(2/3, contentMode: .fill)
+                    .cornerRadius(16)
+                    .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
+                
+                if book.isFinished {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.title2)
+                        .foregroundColor(.green)
+                        .background(Circle().fill(Color.white).padding(2))
+                        .padding(8)
+                }
+            }
             
             VStack(alignment: .leading, spacing: 4) {
                 Text(book.title)
@@ -351,6 +525,15 @@ struct BookGridItem: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .lineLimit(1)
+                
+                if book.progress > 0 && !book.isFinished {
+                     ProgressView(value: book.progress)
+                        .progressViewStyle(LinearProgressViewStyle())
+                        .tint(.blue)
+                        .scaleEffect(x: 1, y: 2, anchor: .center) // Make it slightly thicker
+                        .frame(height: 4)
+                        .padding(.top, 4)
+                }
             }
             .padding(.horizontal, 4)
         }
@@ -385,9 +568,13 @@ struct BookCoverView: View {
                         Text(book.title.prefix(1))
                             .font(.system(size: size.width * 0.4, weight: .bold, design: .serif))
                             .foregroundColor(.white.opacity(0.4))
-                            .padding(.bottom, 20)
-                    }
-                )
+                            Spacer()
+                            Text(book.title.prefix(1))
+                                .font(.system(size: size.width * 0.4, weight: .bold, design: .serif))
+                                .foregroundColor(.white.opacity(0.4))
+                                .padding(.bottom, 20)
+                        }
+                    )
             }
             
             // Premium Texture / Glare

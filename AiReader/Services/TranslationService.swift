@@ -7,8 +7,30 @@
 
 import Foundation
 
-// Перенес структуры в глобальный контекст, чтобы избежать ошибок изоляции актора
-// Структуры перенесены в TranslationModels.swift
+// MARK: - Models
+// Defined globally to avoid actor isolation inheritance
+struct OpenRouterRequest: Codable, Sendable {
+    let model: String
+    let messages: [OpenRouterMessage]
+}
+
+struct OpenRouterMessage: Codable, Sendable {
+    let role: String
+    let content: String
+}
+
+struct OpenRouterResponse: Codable, Sendable {
+    let choices: [OpenRouterChoice]
+}
+
+struct OpenRouterChoice: Codable, Sendable {
+    let message: OpenRouterMessage
+}
+
+struct TranslationSegment: Codable, Sendable {
+    let id: String
+    let text: String
+}
 
 enum TranslationError: Error, LocalizedError {
     case invalidURL
@@ -24,9 +46,7 @@ enum TranslationError: Error, LocalizedError {
     }
 }
 
-// Структуры для пакетного перевода
-
-
+// MARK: - Service
 actor TranslationService {
     private let baseURL = "https://openrouter.ai/api/v1/chat/completions"
     
@@ -53,7 +73,7 @@ actor TranslationService {
         2. Оберни перевод в тег с тем же ID: <t id="ID">Перевод</t>.
         3. Не добавляй никаких вступлений или markdown-разметки.
         4. Следи за родом и полом персонажей, опираясь на контекст.
-        5. Сохраняй правильное оформление диалогов (используй тире для русской типографики, если это уместно).
+        5. Сохраняй правильное оформление диалогов (используй тире, если это уместно).
         6. Будь последователен в транслитерации имен собственных.
 
         ТЕКСТ ДЛЯ ПЕРЕВОДА:
@@ -63,7 +83,7 @@ actor TranslationService {
         let body = OpenRouterRequest(
             model: modelId,
             messages: [
-                OpenRouterMessage(role: "system", content: "Ты — высококлассный редактор художественной литературы. Ты адаптируешь текст так, чтобы он звучал естественно на русском языке, избегая кальки с иностранного. Ответ должен быть XML-тегами <t id='ID'>Текст</t>."),
+                OpenRouterMessage(role: "system", content: "Ты — высококлассный редактор художественной литературы. Ты адаптируешь текст так, чтобы он звучал естественно на русском языке. Ответ должен содержать только XML-теги <t id='ID'>Текст</t>."),
                 OpenRouterMessage(role: "user", content: prompt)
             ]
         )
@@ -72,6 +92,8 @@ actor TranslationService {
         request.httpMethod = "POST"
         request.addValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        
+        // Explicitly ensuring encoding runs in non-isolated context if needed, but simple structs should be fine.
         request.httpBody = try JSONEncoder().encode(body)
         
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -81,6 +103,7 @@ actor TranslationService {
             throw TranslationError.apiError("Status: \( (response as? HTTPURLResponse)?.statusCode ?? 0 ) | \(errorText)")
         }
         
+        // Decoding
         let decoded = try JSONDecoder().decode(OpenRouterResponse.self, from: data)
         guard let content = decoded.choices.first?.message.content else {
             throw TranslationError.noData
