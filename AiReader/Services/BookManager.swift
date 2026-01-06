@@ -139,70 +139,85 @@ class BookManager: ObservableObject {
     }
     
     private func validateAndSyncBooks() async {
-        let currentBooks = self.books
         let docsDir = self.documentsDirectory
+        // Capture known filenames to identify what's new vs deleted
+        let knownFileNames = Set(self.books.map { $0.fileName })
         
-        let resultBooks = await performBackgroundSync(documentsDirectory: docsDir, currentBooks: currentBooks)
+        let (foundFileNames, newBooks) = await performBackgroundSync(documentsDirectory: docsDir, knownFileNames: knownFileNames)
         
-        self.books = resultBooks
-        self.saveBooks()
+        // 1. Remove deleted books (those in our list but not found on disk)
+        // We modify the live 'books' array in place to preserve any concurrent progress updates on existing books
+        self.books.removeAll { !foundFileNames.contains($0.fileName) }
         
-        // Cleanup
-        let newFileNames = Set(self.books.map { $0.fileName })
-        for book in currentBooks where !newFileNames.contains(book.fileName) {
-            self.coverCache.removeObject(forKey: book.fileName as NSString)
-            try? FileManager.default.removeItem(at: book.coverUrl)
+        // 2. Add new books
+        if !newBooks.isEmpty {
+            self.books.append(contentsOf: newBooks)
+            self.books.sort { $0.title < $1.title }
         }
+        
+        // 3. Cleanup covers for deleted books
+        let deletedFileNames = knownFileNames.subtracting(foundFileNames)
+        for fileName in deletedFileNames {
+            self.coverCache.removeObject(forKey: fileName as NSString)
+            let coverName = (fileName as NSString).deletingPathExtension + ".jpg"
+            let coverUrl = docsDir.appendingPathComponent("Covers").appendingPathComponent(coverName)
+            try? FileManager.default.removeItem(at: coverUrl)
+        }
+        
+        // 4. Save the final state
+        self.saveBooks()
     }
     
-    private func performBackgroundSync(documentsDirectory: URL, currentBooks: [Book]) async -> [Book] {
-        // Wrap heavy work in detached task - capture parameters explicitly
-        let result = await Task.detached { [documentsDirectory, currentBooks] in
+    private func performBackgroundSync(documentsDirectory: URL, knownFileNames: Set<String>) async -> (Set<String>, [Book]) {
+        // Wrap heavy work in detached task
+        let result: (Set<String>, [Book]) = await Task.detached { [documentsDirectory, knownFileNames] in
             let booksDir = documentsDirectory.appendingPathComponent("Books")
+            // Explicit type annotation to fix inference error
+            var newBooks: [Book] = []
             
             // Use contentsOfDirectory which is thread-safe
             guard let files = try? FileManager.default.contentsOfDirectory(at: booksDir, includingPropertiesForKeys: nil) else {
-                return currentBooks
+                return (Set<String>(), [])
             }
             
             let fb2Files = files.filter { $0.pathExtension.lowercased() == "fb2" }
-            let existingFileNames = Set(fb2Files.map { $0.lastPathComponent })
+            let allFoundFileNames = Set(fb2Files.map { $0.lastPathComponent })
             
-            // 1. Filter current books
-            var updatedBooks = currentBooks.filter { existingFileNames.contains($0.fileName) }
+            // Filter to find only NEW files that we don't know about yet
+            let newFiles = fb2Files.filter { !knownFileNames.contains($0.lastPathComponent) }
             
-            // 2. Add new files
-            for fileURL in fb2Files {
+            for fileURL in newFiles {
                 let fileName = fileURL.lastPathComponent
-                if !updatedBooks.contains(where: { $0.fileName == fileName }) {
-                    let parseResult = await MainActor.run {
-                        let parser = FB2Parser()
-                        // Парсим полностью для получения totalParagraphs
-                        return parser.parseFile(at: fileURL, loadImages: false, metadataOnly: false)
-                    }
-                    if let (book, content) = parseResult {
-                        var newBook = book
-                        newBook.fileName = fileName
-                        newBook.totalParagraphs = content.paragraphs.count
-                        updatedBooks.append(newBook)
-                        // Handle cover
-                        let coverName = (fileName as NSString).deletingPathExtension + ".jpg"
-                        let coverUrl = documentsDirectory.appendingPathComponent("Covers").appendingPathComponent(coverName)
-                        if !FileManager.default.fileExists(atPath: coverUrl.path) {
-                            let coverData = await MainActor.run {
-                                let parser = FB2Parser()
-                                return parser.parseCover(at: fileURL)
-                            }
-                            if let coverData {
-                                try? coverData.write(to: coverUrl)
-                            }
+                
+                let parseResult = await MainActor.run {
+                    let parser = FB2Parser()
+                    // Parse fully to get metadata and paragraph count
+                    return parser.parseFile(at: fileURL, loadImages: false, metadataOnly: false)
+                }
+                
+                if let (book, content) = parseResult {
+                    var newBook = book
+                    newBook.fileName = fileName
+                    newBook.totalParagraphs = content.paragraphs.count
+                    newBooks.append(newBook)
+                    
+                    // Handle cover extraction for new books
+                    let coverName = (fileName as NSString).deletingPathExtension + ".jpg"
+                    let coverUrl = documentsDirectory.appendingPathComponent("Covers").appendingPathComponent(coverName)
+                    
+                    if !FileManager.default.fileExists(atPath: coverUrl.path) {
+                        let coverData = await MainActor.run {
+                            let parser = FB2Parser()
+                            return parser.parseCover(at: fileURL)
+                        }
+                        if let coverData {
+                            try? coverData.write(to: coverUrl)
                         }
                     }
                 }
             }
             
-            updatedBooks.sort { $0.title < $1.title }
-            return updatedBooks
+            return (allFoundFileNames, newBooks)
         }.value
         
         return result
@@ -240,7 +255,7 @@ class BookManager: ObservableObject {
         
         // 3. Создаем новую задачу с задержкой (Debounce)
         saveTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 2 * 1_000_000_000) // Ждем 2 секунды
+            try? await Task.sleep(nanoseconds: 1 * 1_000_000_000) // Ждем 1 секунду
             if !Task.isCancelled {
                 // MainActor.run is required here
                 await MainActor.run { [weak self] in
@@ -261,14 +276,15 @@ class BookManager: ObservableObject {
     }
     
     nonisolated func loadContent(for book: Book) async -> BookContent? {
-        // Run parser on background thread to avoid blocking UI
-        await Task.detached {
+        // Run parser on MainActor if it is isolated, but this might block UI. 
+        // ideally FB2Parser should be non-isolated. For now, to fix compilation:
+        await MainActor.run {
             let parser = FB2Parser()
             guard let (_, content) = parser.parseFile(at: book.url, loadImages: false) else {
                 return nil
             }
             return content
-        }.value
+        }
     }
     
     @MainActor

@@ -86,7 +86,8 @@ actor TranslationService {
         request.addValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
         
-        request.httpBody = try JSONEncoder().encode(body)
+        // Encode off-actor
+        request.httpBody = try await encodeRequest(body)
         
         let (data, response) = try await URLSession.shared.data(for: request)
         
@@ -106,14 +107,24 @@ actor TranslationService {
             throw TranslationError.apiError("Status: \(httpResponse.statusCode) | \(errorText)")
         }
         
-        // Decoding
-        let decoded = try JSONDecoder().decode(OpenRouterResponse.self, from: data)
+        // Decode off-actor
+        let decoded = try await decodeResponse(data)
+        
         guard let content = decoded.choices.first?.message.content else {
             throw TranslationError.noData
         }
         
         // Парсинг через Regex
         return parseXMLResponse(content)
+    }
+    
+    // MARK: - Helpers (Non-isolated to avoid Actor Context issues with Codable)
+    private nonisolated func encodeRequest(_ request: OpenRouterRequest) async throws -> Data {
+        return try JSONEncoder().encode(request)
+    }
+    
+    private nonisolated func decodeResponse(_ data: Data) async throws -> OpenRouterResponse {
+        return try JSONDecoder().decode(OpenRouterResponse.self, from: data)
     }
     
     // Generic retry mechanism

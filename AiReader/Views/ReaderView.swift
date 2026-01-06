@@ -7,6 +7,7 @@
 
 import SwiftUI
 import UIKit
+import SwiftData
 
 // MARK: - Reader View
 @MainActor
@@ -16,6 +17,8 @@ struct ReaderView: View {
     // MARK: - Environment & State
     @EnvironmentObject var bookManager: BookManager
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
     
     // View Model
     @StateObject private var viewModel: ReaderViewModel
@@ -77,7 +80,7 @@ struct ReaderView: View {
                 
                 // Configure translation
                 if let content = viewModel.bookContent {
-                     translationManager.configure(bookId: book.id, content: content, apiKey: openRouterApiKey, modelId: translationModel)
+                     translationManager.configure(bookId: book.id, content: content, apiKey: openRouterApiKey, modelId: translationModel, modelContext: modelContext)
                 }
                 
                 // Initial Pagination
@@ -88,12 +91,12 @@ struct ReaderView: View {
             }
             .onChange(of: openRouterApiKey) { _, newKey in
                 if let content = viewModel.bookContent {
-                    translationManager.configure(bookId: book.id, content: content, apiKey: newKey, modelId: translationModel)
+                    translationManager.configure(bookId: book.id, content: content, apiKey: newKey, modelId: translationModel, modelContext: modelContext)
                 }
             }
             .onChange(of: translationModel) { _, newModel in
                 if let content = viewModel.bookContent {
-                    translationManager.configure(bookId: book.id, content: content, apiKey: openRouterApiKey, modelId: newModel)
+                    translationManager.configure(bookId: book.id, content: content, apiKey: openRouterApiKey, modelId: newModel, modelContext: modelContext)
                 }
             }
             .onChange(of: viewModel.showTranslationMode) { _, isTranslation in
@@ -129,6 +132,11 @@ struct ReaderView: View {
             }
             .onDisappear {
                 viewModel.onDisappear()
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                if newPhase == .background || newPhase == .inactive {
+                    viewModel.onDisappear()
+                }
             }
         }
         .sheet(isPresented: $viewModel.showSettings) {
@@ -246,7 +254,7 @@ struct ReaderView: View {
                         )
                         .id(index)
                         .onAppear {
-                            viewModel.currentVisibleIndex = index
+                            viewModel.onScrollPositionChanged(newIndex: index)
                             // Don't save on every scroll frame, ViewModel has debounce logic if needed, 
                             // but currently onPageChanged/Update calls save. 
                             // We can call viewModel.navigateToParagraph(index, isPagedMode: false) but that triggers recursion if it sets scrollTarget

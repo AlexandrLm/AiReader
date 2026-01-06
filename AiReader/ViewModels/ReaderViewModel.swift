@@ -148,6 +148,11 @@ class ReaderViewModel: ObservableObject {
         }
     }
     
+    func onScrollPositionChanged(newIndex: Int) {
+        currentVisibleIndex = newIndex
+        saveProgress(newIndex)
+    }
+    
     private func saveProgress(_ index: Int) {
         let total = bookContent?.paragraphs.count ?? 0
         bookManager?.saveProgress(for: book.id, position: index, total: total)
