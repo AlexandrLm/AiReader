@@ -288,7 +288,7 @@ actor PaginationService {
 }
 
 extension UIFont {
-    func withWeight(_ weight: UIFont.Weight) -> UIFont {
+    nonisolated func withWeight(_ weight: UIFont.Weight) -> UIFont {
         var attributes = fontDescriptor.fontAttributes
         var traits = (attributes[.traits] as? [UIFontDescriptor.TraitKey: Any]) ?? [:]
         

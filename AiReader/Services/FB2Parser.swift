@@ -8,6 +8,11 @@
 import Foundation
 
 // MARK: - FB2 Parser
+// Now that data models are in DomainModels.swift (Foundation only), 
+// this class should not be inferred as MainActor.
+// We explicitly mark it as NOT MainActor by not adding any attribute.
+// Since it inherits NSObject, we verify usage.
+
 class FB2Parser: NSObject, XMLParserDelegate {
     private var currentElement: String = ""
     private var bookTitle: String = ""
@@ -22,12 +27,17 @@ class FB2Parser: NSObject, XMLParserDelegate {
     private var inSection: Bool = false
     private var inTitle: Bool = false
     private var binaryId: String? = nil
-    private var currentBinaryString: String = "" // Накапливаем строку Base64
+    private var currentBinaryString: String = "" 
     private var binaries: [String: Data] = [:]
     private var coverImageId: String? = nil
-    private var parseImages: Bool = false // Флаг для парсинга изображений
-    private var metadataOnly: Bool = false // Флаг для парсинга только метаданных
-    private var inTitleInfo: Bool = false // Флаг для метаданных книги
+    private var parseImages: Bool = false 
+    private var metadataOnly: Bool = false 
+    private var inTitleInfo: Bool = false 
+    
+    // Standard init
+    override init() {
+        super.init()
+    }
     
     // MARK: - Public Methods
     
@@ -108,8 +118,6 @@ class FB2Parser: NSObject, XMLParserDelegate {
                     paragraph.withStableId(index: index)
                 }
                 
-
-                
                 var content = BookContent(paragraphs: paragraphsWithStableIds)
                 content.chapters = chapters
                 
@@ -129,6 +137,9 @@ class FB2Parser: NSObject, XMLParserDelegate {
         }
         
         if let recodedData = string.data(using: .utf8) {
+            // Включаем парсинг изображений для обложки
+            self.parseImages = true
+            
             let parser = XMLParser(data: recodedData)
             parser.delegate = self
             parser.shouldResolveExternalEntities = true
@@ -166,7 +177,6 @@ class FB2Parser: NSObject, XMLParserDelegate {
         currentBinaryString = ""
         binaries = [:]
         coverImageId = nil
-        parseImages = false
         inTitleInfo = false
     }
     
@@ -283,13 +293,13 @@ class FB2Parser: NSObject, XMLParserDelegate {
             }
         case "subtitle":
             if inParagraph {
-                let cleanedSubtitle = currentParagraph.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !cleanedSubtitle.isEmpty {
-                    paragraphs.append(Paragraph(type: .subtitle, content: cleanedSubtitle))
-                }
-                currentParagraph = ""
-                inParagraph = false
-                currentType = .text
+                 let cleanedSubtitle = currentParagraph.trimmingCharacters(in: .whitespacesAndNewlines)
+                 if !cleanedSubtitle.isEmpty {
+                     paragraphs.append(Paragraph(type: .subtitle, content: cleanedSubtitle))
+                 }
+                 currentParagraph = ""
+                 inParagraph = false
+                 currentType = .text
             }
         case "binary":
             if parseImages, let id = binaryId, !currentBinaryString.isEmpty {

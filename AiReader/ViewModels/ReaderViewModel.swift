@@ -86,7 +86,7 @@ class ReaderViewModel: ObservableObject {
             // Restore position
             if !pages.isEmpty {
                 let targetPara = Int(Double(safeTotal) * oldProgress)
-                await navigateToParagraph(targetPara, isPagedMode: true)
+                navigateToParagraph(targetPara, isPagedMode: true)
             }
         }
     }
