@@ -50,11 +50,26 @@ enum TranslationError: Error, LocalizedError {
 actor TranslationService {
     private let baseURL = "https://openrouter.ai/api/v1/chat/completions"
     
+    // Configurable max retries
+    private let maxRetries = 3
+    
     func translateBatch(
         segments: [TranslationSegment],
         context: String,
         apiKey: String,
         modelId: String = "xiaomi/mimo-v2-flash:free"
+    ) async throws -> [TranslationSegment] {
+        
+        return try await withRetry(attempts: maxRetries) {
+            try await self.performTranslation(segments: segments, context: context, apiKey: apiKey, modelId: modelId)
+        }
+    }
+    
+    private func performTranslation(
+        segments: [TranslationSegment],
+        context: String,
+        apiKey: String,
+        modelId: String
     ) async throws -> [TranslationSegment] {
         
         guard let url = URL(string: baseURL) else { throw TranslationError.invalidURL }
@@ -93,14 +108,24 @@ actor TranslationService {
         request.addValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
         
-        // Explicitly ensuring encoding runs in non-isolated context if needed, but simple structs should be fine.
         request.httpBody = try JSONEncoder().encode(body)
         
         let (data, response) = try await URLSession.shared.data(for: request)
         
-        guard let httpResponse = response as? HTTPURLResponse, (200...299).contains(httpResponse.statusCode) else {
+        guard let httpResponse = response as? HTTPURLResponse else {
+             throw TranslationError.apiError("Invalid Response")
+        }
+        
+        if !(200...299).contains(httpResponse.statusCode) {
             let errorText = String(data: data, encoding: .utf8) ?? "Unknown"
-            throw TranslationError.apiError("Status: \( (response as? HTTPURLResponse)?.statusCode ?? 0 ) | \(errorText)")
+            
+            // Special handling for rate limits to trigger specific retry delay if needed,
+            // though withRetry wrapper handles generic errors, we can throw specific ones.
+            if httpResponse.statusCode == 429 {
+                throw TranslationError.apiError("Rate Limit (429): \(errorText)")
+            }
+            
+            throw TranslationError.apiError("Status: \(httpResponse.statusCode) | \(errorText)")
         }
         
         // Decoding
@@ -111,6 +136,32 @@ actor TranslationService {
         
         // Парсинг через Regex
         return parseXMLResponse(content)
+    }
+    
+    // Generic retry mechanism
+    private func withRetry<T>(attempts: Int, operation: @escaping () async throws -> T) async throws -> T {
+        var lastError: Error?
+        
+        for attempt in 1...attempts {
+            do {
+                return try await operation()
+            } catch {
+                lastError = error
+                
+                // If it's a cancellation, don't retry
+                if error is CancellationError { throw error }
+                
+                // Check for 429 or network errors to determine existing retry strategy
+                // For now, simple exponential backoff
+                if attempt < attempts {
+                    let delay = Double(attempt) * 1.0 // 1s, 2s, 3s...
+                    try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                    print("Retrying translation... Attempt \(attempt + 1)")
+                }
+            }
+        }
+        
+        throw lastError ?? TranslationError.apiError("Retries exhausted")
     }
     
     private func parseXMLResponse(_ content: String) -> [TranslationSegment] {

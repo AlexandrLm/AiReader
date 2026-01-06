@@ -283,18 +283,21 @@ struct ReaderView: View {
             ? (viewModel.pages.isEmpty ? 0 : Double(viewModel.currentPageIndex) / Double(viewModel.pages.count))
             : (book.totalParagraphs > 0 ? Double(viewModel.currentVisibleIndex) / Double(book.totalParagraphs) : 0)
 
-        return GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(theme.textColor.opacity(0.1))
-                Capsule()
-                    .fill(Color.blue)
-                    .frame(width: geo.size.width * CGFloat(progress))
+        return VStack {
+            Spacer()
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(theme.textColor.opacity(0.1))
+                    Capsule()
+                        .fill(Color.blue)
+                        .frame(width: geo.size.width * CGFloat(progress))
+                }
             }
+            .frame(height: 4)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 8)
+            .opacity(0.6)
         }
-        .frame(height: 4)
-        .padding(.horizontal, 20)
-        .padding(.bottom, 8)
-        .opacity(0.6)
     }
 }

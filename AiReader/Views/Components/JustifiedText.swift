@@ -29,8 +29,16 @@ struct JustifiedText: UIViewRepresentable {
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.lineSpacing = CGFloat(lineSpacing)
         paragraphStyle.alignment = .justified
-        // Hyphenation factor for better block text
+        
+        // Typography Improvements
+        // 1. Text Indentation (First line of paragraph)
+        paragraphStyle.firstLineHeadIndent = CGFloat(fontSize * 1.5) // ~20-30pt depending on font
+        
+        // 2. Hyphenation to prevent ugly gaps ("rivers")
         paragraphStyle.hyphenationFactor = 1.0
+        
+        // 3. Line Breaking strategy
+        paragraphStyle.lineBreakStrategy = .pushOut
         
         let attributes: [NSAttributedString.Key: Any] = [
             .font: getUIFont(),

@@ -61,15 +61,23 @@ struct SinglePageView: View {
                             if showTranslationMode && parallelMode && (translation != nil && !translation!.isEmpty) {
                                 // Parallel Mode (Simple Stack)
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(item.content)
-                                        .font(getFont(for: .text).weight(.light))
-                                        .foregroundColor(theme.textColor.opacity(0.6))
-                                        .lineLimit(nil)
+                                    JustifiedText(
+                                        text: item.content,
+                                        fontSize: fontSize * 0.9,
+                                        fontDesign: fontDesign,
+                                        lineSpacing: lineSpacing,
+                                        textColor: theme.textColor.opacity(0.6),
+                                        width: width
+                                    )
                                     
-                                    Text(translation!)
-                                        .font(getFont(for: .text))
-                                        .foregroundColor(theme.textColor)
-                                        .lineLimit(nil)
+                                    JustifiedText(
+                                        text: translation!,
+                                        fontSize: fontSize,
+                                        fontDesign: fontDesign,
+                                        lineSpacing: lineSpacing,
+                                        textColor: theme.textColor,
+                                        width: width
+                                    )
                                 }
                                 
                             } else {

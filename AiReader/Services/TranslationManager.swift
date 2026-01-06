@@ -91,7 +91,7 @@ class TranslationManager: ObservableObject {
             let paraLength = para.content.count
             
             // Пропускаем пустые параграфы
-            guard !para.content.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
+            guard !para.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
             
             // Проверяем, не превысим ли лимит символов (с небольшим запасом)
             if totalChars + paraLength > maxBatchChars && !segments.isEmpty {
@@ -140,7 +140,9 @@ class TranslationManager: ObservableObject {
                     
                     // Если вообще ничего не вернулось (или 0 валидных), это проблема
                     if translatedSegments.isEmpty {
-                         self.errorMessage = "Не удалось получить перевод. Попробуйте снова."
+                         // Не очищаем translations, просто говорим об ошибке
+                         // Можно добавить счетчик ошибок, чтобы не спамить
+                         print("TranslationManager: Empty translation response")
                          self.isTranslating = false
                          return
                     }
@@ -196,6 +198,17 @@ class TranslationManager: ObservableObject {
         
         var lastIdx = -1
         for (idx, para) in content.paragraphs.enumerated() {
+            // Если параграф пустой, считаем его "как бы переведенным" (пропускаем)
+            if para.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                // Если мы еще не встречали переведенных, или уже встречали,
+                // пустой параграф не должен прерывать цепочку "переведенности".
+                // Просто двигаем индекс, если предыдущий был переведен (или это начало).
+                if lastIdx == idx - 1 || lastIdx == -1 {
+                    lastIdx = idx
+                }
+                continue
+            }
+            
             if translations[para.id] != nil {
                 lastIdx = idx
             } else {
@@ -211,6 +224,11 @@ class TranslationManager: ObservableObject {
         guard index < content.paragraphs.count else { return -1 }
         
         for i in index..<content.paragraphs.count {
+            // Игнорируем пустые
+            if content.paragraphs[i].content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                continue
+            }
+            
             if translations[content.paragraphs[i].id] == nil {
                 return i
             }
