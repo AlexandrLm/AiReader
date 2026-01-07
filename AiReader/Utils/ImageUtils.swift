@@ -1,10 +1,3 @@
-//
-//  ImageUtils.swift
-//  AiReader
-//
-//  Created by AI Assistant on 2026/01/07.
-//
-
 import UIKit
 import SwiftUI
 

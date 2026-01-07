@@ -30,7 +30,8 @@ struct ReaderView: View {
     @AppStorage("readerFontSize") private var fontSize: Double = 18
     @AppStorage("readerFontDesign") private var fontDesign: ReaderFont = .serif
     @AppStorage("readerThemeName") private var themeName: String = "paper"
-    @AppStorage("openRouterApiKey") private var openRouterApiKey: String = ""
+    // API Key is now stored in Keychain, not UserDefaults
+    @State private var openRouterApiKey: String = ""
     @AppStorage("translationModel") private var translationModel: String = "xiaomi/mimo-v2-flash:free"
     @AppStorage("readerLineSpacing") private var lineSpacing: Double = 6
     @AppStorage("readerParagraphSpacing") private var paragraphSpacing: Double = 16
@@ -75,6 +76,11 @@ struct ReaderView: View {
             .statusBar(hidden: !viewModel.showControls)
             // Lifecycle
             .task {
+                // Load API Key from Keychain
+                if let key = KeychainHelper.standard.readString(service: "ai-reader-settings", account: "openRouterApiKey") {
+                    self.openRouterApiKey = key
+                }
+                
                 viewModel.setup(bookManager: bookManager)
                 await viewModel.loadBook()
                 
@@ -90,6 +96,9 @@ struct ReaderView: View {
                 }
             }
             .onChange(of: openRouterApiKey) { _, newKey in
+                // Save to Keychain on change
+                KeychainHelper.standard.save(newKey, service: "ai-reader-settings", account: "openRouterApiKey")
+                
                 if let content = viewModel.bookContent {
                     translationManager.configure(bookId: book.id, content: content, apiKey: newKey, modelId: translationModel, modelContext: modelContext)
                 }

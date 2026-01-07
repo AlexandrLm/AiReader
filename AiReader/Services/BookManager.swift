@@ -314,11 +314,12 @@ class BookManager: ObservableObject {
     }
     
     nonisolated func loadContent(for book: Book) async -> BookContent? {
-        // Run parser on MainActor if it is isolated, but this might block UI. 
-        // ideally FB2Parser should be non-isolated. For now, to fix compilation:
-        await MainActor.run {
+        // Offload parsing to a background detached task to absolutely ensure the Main Thread is not blocked.
+        // Even if parsers are thread-safe, XML parsing is CPU intensive and should not happen on MainActor.
+        return await Task.detached(priority: .userInitiated) {
             let ext = book.url.pathExtension.lowercased()
             if ext == "fb2" {
+                // FB2Parser is created locally within this detached task, so it is safe.
                 let parser = FB2Parser()
                 guard let (_, content) = parser.parseFile(at: book.url, loadImages: false) else { return nil }
                 return content
@@ -332,7 +333,7 @@ class BookManager: ObservableObject {
                 return content
             }
             return nil
-        }
+        }.value
     }
     
     @MainActor
