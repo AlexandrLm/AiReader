@@ -22,8 +22,10 @@ actor PaginationService {
         let paragraphSpacing: Double
     }
     
-    // Simple in-memory cache
+    // Simple in-memory cache with limit
     private var cache: [CacheKey: [Page]] = [:]
+    private var cacheKeys: [CacheKey] = []
+    private let maxCacheSize = 5
     
     func paginate(
         content: BookContent,
@@ -35,9 +37,12 @@ actor PaginationService {
         paragraphSpacing: Double
     ) -> [Page] {
         
+        // Settings
+        let availableWidth = size.width - 40 
+        
         let key = CacheKey(
             bookId: bookId,
-            width: size.width,
+            width: availableWidth, // Use actual content width for key to be more precise
             height: size.height,
             fontSize: fontSize,
             fontDesign: fontDesign.rawValue,
@@ -46,11 +51,13 @@ actor PaginationService {
         )
         
         if let cached = cache[key] {
+            // Update LRU pos (move to end)
+            if let idx = cacheKeys.firstIndex(of: key) {
+                cacheKeys.remove(at: idx)
+                cacheKeys.append(key)
+            }
             return cached
-        }
-        
-        // Settings
-        let availableWidth = size.width - 40 
+        } 
         
         // Vertical padding: 30 (Top) + 20 (Bottom Area) = 50
         // We use minimal margins to fill the screen better.
@@ -254,7 +261,15 @@ actor PaginationService {
             finishPage(endParaIndex: content.paragraphs.count - 1)
         }
         
+        // Cache Result
+        if cache.count >= maxCacheSize {
+            if let oldKey = cacheKeys.first {
+                cache.removeValue(forKey: oldKey)
+                cacheKeys.removeFirst()
+            }
+        }
         cache[key] = pages
+        cacheKeys.append(key)
         return pages
     }
     

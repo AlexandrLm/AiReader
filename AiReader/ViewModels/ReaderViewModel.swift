@@ -49,9 +49,7 @@ class ReaderViewModel: ObservableObject {
         guard let bookManager = bookManager else { return }
         isLoading = true
         // Offload to background task to prevent UI freeze
-        let content = await Task.detached(priority: .userInitiated) { [bookManager, book] in
-            return await bookManager.loadContent(for: book)
-        }.value
+        let content = await bookManager.loadContent(for: book)
         
         if let content {
             self.bookContent = content
@@ -75,18 +73,20 @@ class ReaderViewModel: ObservableObject {
     func rePaginate(size: CGSize, settings: ReaderSettings) {
         guard settings.isPagedMode else { return }
         
-        Task {
-            // Calculate relative progress
-            let total = bookContent?.paragraphs.count ?? 1
-            let safeTotal = total > 0 ? total : 1
-            let oldProgress = Double(currentVisibleIndex) / Double(safeTotal)
+        Task { [weak self] in
+            guard let self = self else { return }
             
-            await calculatePages(size: size, settings: settings)
+            // Calculate relative progress
+            let total = self.bookContent?.paragraphs.count ?? 1
+            let safeTotal = total > 0 ? total : 1
+            let oldProgress = Double(self.currentVisibleIndex) / Double(safeTotal)
+            
+            await self.calculatePages(size: size, settings: settings)
             
             // Restore position
-            if !pages.isEmpty {
+            if !self.pages.isEmpty {
                 let targetPara = Int(Double(safeTotal) * oldProgress)
-                navigateToParagraph(targetPara, isPagedMode: true)
+                self.navigateToParagraph(targetPara, isPagedMode: true)
             }
         }
     }

@@ -79,6 +79,13 @@ class BookManager: ObservableObject {
         }
         
         let fileName = sourceURL.lastPathComponent
+        
+        // Security check: simple sanitize to avoid ".." or weird paths
+        if fileName.contains("..") || fileName.contains("/") || fileName.contains("\\") {
+             errorMessage = "Некорректное имя файла"
+             return false
+        }
+        
         let destinationURL = documentsDirectory.appendingPathComponent("Books").appendingPathComponent(fileName)
         
         do {

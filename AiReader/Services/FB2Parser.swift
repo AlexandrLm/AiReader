@@ -44,6 +44,7 @@ class FB2Parser: NSObject, XMLParserDelegate {
     func parseFile(at url: URL, loadImages: Bool = false, metadataOnly: Bool = false) -> (Book, BookContent)? {
         self.parseImages = loadImages
         self.metadataOnly = metadataOnly
+        // Use mappedIfSafe to avoid loading entire file into RAM if possible (mmap)
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
             print("Failed to read file data")
             return nil
