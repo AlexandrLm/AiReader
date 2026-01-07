@@ -28,7 +28,7 @@ enum ReaderFont: String, CaseIterable, Identifiable {
 }
 
 // MARK: - Reader Theme (Modern Apple Style)
-enum ReaderTheme: String, CaseIterable, Identifiable {
+enum ReaderTheme: String, CaseIterable, Identifiable, Sendable {
     case white, paper, sepia, solarized, nord, dark, black
     
     var id: String { rawValue }

@@ -9,62 +9,30 @@ import SwiftUI
 import UIKit
 
 struct JustifiedText: UIViewRepresentable {
-    var text: String
-    var fontSize: Double
-    var fontDesign: ReaderFont
-    var lineSpacing: Double
-    var textColor: Color
-    var width: CGFloat
+    var attributedText: NSAttributedString
+    var backgroundColor: UIColor = .clear
     
-    func makeUIView(context: Context) -> UILabel {
-        let label = UILabel()
-        label.numberOfLines = 0
-        label.textAlignment = .justified
-        label.lineBreakMode = .byWordWrapping
-        label.allowsDefaultTighteningForTruncation = true
-        return label
+    func makeUIView(context: Context) -> UITextView {
+        let textView = UITextView()
+        textView.isEditable = false
+        textView.isScrollEnabled = false
+        textView.textContainerInset = .zero
+        textView.textContainer.lineFragmentPadding = 0
+        textView.textContainer.widthTracksTextView = true
+        textView.backgroundColor = backgroundColor
+        
+        return textView
     }
     
-    func updateUIView(_ uiView: UILabel, context: Context) {
-        let paragraphStyle = NSMutableParagraphStyle()
-        paragraphStyle.lineSpacing = CGFloat(lineSpacing)
-        paragraphStyle.alignment = .justified
+    func updateUIView(_ uiView: UITextView, context: Context) {
+        // Force update every time to ensure layout changes (like frame width) trigger re-render
+        uiView.attributedText = attributedText
         
-        // Typography Improvements
-        // 1. Text Indentation (First line of paragraph)
-        paragraphStyle.firstLineHeadIndent = CGFloat(fontSize * 1.5) // ~20-30pt depending on font
-        
-        // 2. Hyphenation to prevent ugly gaps ("rivers")
-        paragraphStyle.hyphenationFactor = 1.0
-        
-        // 3. Line Breaking strategy
-        paragraphStyle.lineBreakStrategy = .pushOut
-        
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: getUIFont(),
-            .foregroundColor: UIColor(textColor),
-            .paragraphStyle: paragraphStyle
-        ]
-        
-        uiView.attributedText = NSAttributedString(string: text, attributes: attributes)
-        uiView.preferredMaxLayoutWidth = width
-    }
-    
-    private func getUIFont() -> UIFont {
-        let size = CGFloat(fontSize)
-        switch fontDesign {
-        case .serif:
-            if let descriptor = UIFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif) {
-                return UIFont(descriptor: descriptor, size: size)
-            }
-            return UIFont.systemFont(ofSize: size)
-        case .rounded:
-            if let descriptor = UIFont.systemFont(ofSize: size).fontDescriptor.withDesign(.rounded) {
-                return UIFont(descriptor: descriptor, size: size)
-            }
-            return UIFont.systemFont(ofSize: size)
-        case .system:
-            return UIFont.systemFont(ofSize: size)
+        // Explicitly enforce alignment from the paragraph style
+        if let paragraphStyle = attributedText.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle {
+            uiView.textAlignment = paragraphStyle.alignment
         }
+        
+        uiView.backgroundColor = backgroundColor
     }
 }

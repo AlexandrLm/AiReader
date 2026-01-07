@@ -41,56 +41,28 @@ struct SinglePageView: View {
             
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(page.items) { item in
+                    // Pre-calculate logic vars
                     let isHeader = item.type == .header
-                    let isSubtitle = item.type == .subtitle
-                    let textColor = isHeader ? theme.textColor : theme.textColor.opacity(0.9)
-                    
-                    // Translation Logic
                     let translation = showTranslationMode ? translationManager.translations[item.paragraphId] : nil
-                    let textToShow = (translation != nil && !translation!.isEmpty && !parallelMode) ? translation! : item.content
+                    let hasTranslation = (translation != nil && !translation!.isEmpty)
                     
                     Group {
-                        if isHeader || isSubtitle {
-                            Text(textToShow)
-                                .font(getFont(for: item.type))
-                                .foregroundColor(textColor)
-                                .multilineTextAlignment(.center)
-                                .frame(maxWidth: .infinity)
-                                .padding(.bottom, 20)
+                         if showTranslationMode && parallelMode && hasTranslation {
+                             // Parallel
+                             VStack(alignment: .leading, spacing: 4) {
+                                 let originalStyled = makeStyledString(content: item.content, type: item.type, fontSize: fontSize * 0.9, color: theme.textColor.opacity(0.6))
+                                 JustifiedText(attributedText: originalStyled)
+                                 
+                                 let transStyled = makeStyledString(content: translation!, type: item.type, fontSize: fontSize, color: theme.textColor)
+                                 JustifiedText(attributedText: transStyled)
+                             }
                         } else {
-                            if showTranslationMode && parallelMode && (translation != nil && !translation!.isEmpty) {
-                                // Parallel Mode (Simple Stack)
-                                VStack(alignment: .leading, spacing: 4) {
-                                    JustifiedText(
-                                        text: item.content,
-                                        fontSize: fontSize * 0.9,
-                                        fontDesign: fontDesign,
-                                        lineSpacing: lineSpacing,
-                                        textColor: theme.textColor.opacity(0.6),
-                                        width: width
-                                    )
-                                    
-                                    JustifiedText(
-                                        text: translation!,
-                                        fontSize: fontSize,
-                                        fontDesign: fontDesign,
-                                        lineSpacing: lineSpacing,
-                                        textColor: theme.textColor,
-                                        width: width
-                                    )
-                                }
-                                
-                            } else {
-                                 // Regular Text (Original or Translated)
-                                JustifiedText(
-                                    text: textToShow,
-                                    fontSize: fontSize,
-                                    fontDesign: fontDesign,
-                                    lineSpacing: lineSpacing,
-                                    textColor: theme.textColor,
-                                    width: width
-                                )
-                            }
+                            // Single (Original or Translation)
+                            let textToShow = (hasTranslation && !parallelMode) ? translation! : item.content
+                            let color = isHeader ? theme.textColor : (item.type == .subtitle ? theme.textColor.opacity(0.9) : theme.textColor)
+                            
+                            let styled = makeStyledString(content: textToShow, type: item.type, fontSize: fontSize, color: color)
+                            JustifiedText(attributedText: styled)
                         }
                     }
                     .padding(.bottom, isHeader ? 0 : paragraphSpacing)
@@ -110,7 +82,7 @@ struct SinglePageView: View {
                 .padding(.bottom, 10) // Tightened
             }
             .padding(.horizontal, 20)
-            .padding(.top, 30) // Minimal top padding (Reduced from 40)
+            .padding(.top, 50) // Increased to safely clear status bar/notch
             .background(
                  GeometryReader { proxy in
                     Color.clear
@@ -127,11 +99,30 @@ struct SinglePageView: View {
         .background(theme.backgroundColor)
     }
     
-    private func getFont(for type: ParagraphType) -> Font {
-        switch type {
-        case .header: return .system(size: fontSize * 1.5, weight: .bold, design: fontDesign.design)
-        case .subtitle: return .system(size: fontSize * 1.2, weight: .semibold, design: fontDesign.design)
-        default: return .system(size: fontSize, weight: .regular, design: fontDesign.design)
+    // Helper to separate styling logic
+    private func makeStyledString(content: String, type: ParagraphType, fontSize: Double, color: Color) -> NSAttributedString {
+        let cleanContent = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        // Smart Alignment Heuristic for Single Page View as well
+        var alignment: NSTextAlignment = .justified
+        if type == .header {
+            alignment = .center
+        } else if type == .subtitle {
+             alignment = .center
+        } else if cleanContent.count < 60 {
+            alignment = .left
         }
+        
+        let attrs = TextAttributes.getAttributes(
+            for: type,
+            fontSize: fontSize,
+            fontDesign: fontDesign,
+            lineSpacing: lineSpacing,
+            paragraphSpacing: paragraphSpacing,
+            alignment: alignment
+        )
+        let styled = NSMutableAttributedString(string: cleanContent, attributes: attrs)
+        styled.addAttribute(.foregroundColor, value: UIColor(color), range: NSRange(location: 0, length: styled.length))
+        return styled
     }
 }

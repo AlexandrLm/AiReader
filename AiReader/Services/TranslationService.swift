@@ -118,13 +118,13 @@ actor TranslationService {
         return parseXMLResponse(content)
     }
     
-    // MARK: - Helpers (Non-isolated to avoid Actor Context issues with Codable)
+    // MARK: - Helpers
     private nonisolated func encodeRequest(_ request: OpenRouterRequest) async throws -> Data {
-        return try JSONEncoder().encode(request)
+        return try encodeOpenRouterRequest(request)
     }
     
     private nonisolated func decodeResponse(_ data: Data) async throws -> OpenRouterResponse {
-        return try JSONDecoder().decode(OpenRouterResponse.self, from: data)
+        return try decodeOpenRouterResponse(data)
     }
     
     // Generic retry mechanism
@@ -186,4 +186,13 @@ actor TranslationService {
     func translate(text: String, apiKey: String) async throws -> String {
         return "Legacy"
     }
+}
+
+// MARK: - Global Helpers (Isolation Safe)
+private func encodeOpenRouterRequest(_ request: OpenRouterRequest) throws -> Data {
+    return try JSONEncoder().encode(request)
+}
+
+private func decodeOpenRouterResponse(_ data: Data) throws -> OpenRouterResponse {
+    return try JSONDecoder().decode(OpenRouterResponse.self, from: data)
 }

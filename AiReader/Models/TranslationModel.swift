@@ -16,6 +16,8 @@ class Translation {
     var text: String
     var createdAt: Date = Date()
     
+    @Relationship(inverse: \SDParagraph.translation) var paragraph: SDParagraph?
+    
     init(id: UUID = UUID(), bookId: UUID, paragraphId: UUID, text: String) {
         self.id = id
         self.bookId = bookId

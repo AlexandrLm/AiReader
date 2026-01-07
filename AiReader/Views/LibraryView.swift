@@ -7,6 +7,7 @@
 
 import SwiftUI
 import UniformTypeIdentifiers
+import SwiftData
 
 // MARK: - Enums for Filtering and Sorting
 enum LibraryFilter: String, CaseIterable, Identifiable {
@@ -650,5 +651,6 @@ struct ScaleButtonStyle: ButtonStyle {
 
 #Preview {
     LibraryView()
-        .environmentObject(BookManager())
+        .environmentObject(BookManager(modelContainer: AiReaderApp.sharedModelContainer))
+        .modelContainer(AiReaderApp.sharedModelContainer)
 }

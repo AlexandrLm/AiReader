@@ -74,7 +74,7 @@ class EPUBParser: NSObject, XMLParserDelegate {
         // 4. Parse Content Files in Spine Order
         let opfDir = opfPath.deletingLastPathComponent()
         
-        var totalParagraphsIndex = 0
+        // totalParagraphsIndex removed as it was unused
         
         for id in spine {
             guard let href = manifest[id] else { continue }

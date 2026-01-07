@@ -49,103 +49,116 @@ struct ReaderView: View {
     
     var body: some View {
         GeometryReader { outerGeo in
-            ZStack {
-                // 1. Background
-                theme.backgroundColor.ignoresSafeArea()
-                
-                // 2. Content
-                contentView(size: outerGeo.size)
-                
-                // 3. Floating Interface (HUD)
-                if viewModel.showControls {
-                    ReaderControls(
-                        viewModel: viewModel,
-                        translationManager: translationManager,
-                        theme: theme,
-                        themeName: themeName,
-                        onDismiss: { dismiss() }
-                    )
-                }
-                
-                // 4. Progress Bar (always visible but subtle)
-                if !viewModel.showControls {
-                    progressIndicator
-                }
+            makeMainStack(
+                size: outerGeo.size,
+                safeArea: UIEdgeInsets(
+                    top: outerGeo.safeAreaInsets.top,
+                    left: outerGeo.safeAreaInsets.leading,
+                    bottom: outerGeo.safeAreaInsets.bottom,
+                    right: outerGeo.safeAreaInsets.trailing
+                )
+            )
+        }
+    }
+    
+    @ViewBuilder
+    private func makeMainStack(size: CGSize, safeArea: UIEdgeInsets) -> some View {
+        ZStack {
+            // 1. Background
+            theme.backgroundColor.ignoresSafeArea()
+            
+            // 2. Content
+            contentView(size: size)
+            
+            // 3. Floating Interface (HUD)
+            if viewModel.showControls {
+                ReaderControls(
+                    viewModel: viewModel,
+                    translationManager: translationManager,
+                    theme: theme,
+                    themeName: themeName,
+                    onDismiss: { dismiss() }
+                )
             }
-            .navigationBarHidden(true)
-            .statusBar(hidden: !viewModel.showControls)
-            // Lifecycle
-            .task {
-                // Load API Key from Keychain
-                if let key = KeychainHelper.standard.readString(service: "ai-reader-settings", account: "openRouterApiKey") {
-                    self.openRouterApiKey = key
-                }
-                
-                viewModel.setup(bookManager: bookManager)
-                await viewModel.loadBook()
-                
-                // Configure translation
-                if let content = viewModel.bookContent {
-                     translationManager.configure(bookId: book.id, content: content, apiKey: openRouterApiKey, modelId: translationModel, modelContext: modelContext)
-                }
-                
-                // Initial Pagination
-                if isPagedMode {
-                    let settings = ReaderSettings(fontSize: fontSize, fontDesign: fontDesign, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing, isPagedMode: isPagedMode)
-                    await viewModel.calculatePages(size: outerGeo.size, settings: settings)
-                }
+            
+            // 4. Progress Bar (always visible but subtle)
+            if !viewModel.showControls {
+                progressIndicator
             }
-            .onChange(of: openRouterApiKey) { _, newKey in
-                // Save to Keychain on change
-                KeychainHelper.standard.save(newKey, service: "ai-reader-settings", account: "openRouterApiKey")
-                
-                if let content = viewModel.bookContent {
-                    translationManager.configure(bookId: book.id, content: content, apiKey: newKey, modelId: translationModel, modelContext: modelContext)
-                }
+        }
+        .navigationBarHidden(true)
+        .statusBar(hidden: !viewModel.showControls)
+        // Lifecycle
+        .task {
+            // Load API Key from Keychain
+            if let key = KeychainHelper.standard.readString(service: "ai-reader-settings", account: "openRouterApiKey") {
+                self.openRouterApiKey = key
             }
-            .onChange(of: translationModel) { _, newModel in
-                if let content = viewModel.bookContent {
-                    translationManager.configure(bookId: book.id, content: content, apiKey: openRouterApiKey, modelId: newModel, modelContext: modelContext)
-                }
+            
+            viewModel.setup(bookManager: bookManager)
+            await viewModel.loadBook()
+            
+            // Configure translation
+            if let content = viewModel.bookContent {
+                 translationManager.configure(bookId: book.id, content: content, apiKey: openRouterApiKey, modelId: translationModel, modelContext: modelContext)
             }
-            .onChange(of: viewModel.showTranslationMode) { _, isTranslation in
-                if isTranslation {
-                    translationManager.ensureTranslation(for: viewModel.currentVisibleIndex)
-                }
+            
+            // Initial Pagination
+            if isPagedMode {
+                let settings = ReaderSettings(fontSize: fontSize, fontDesign: fontDesign, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing, isPagedMode: isPagedMode)
+                await viewModel.calculatePages(size: size, safeArea: safeArea, settings: settings, theme: theme)
             }
-            // Recalculate pages on settings change
-            .onChange(of: fontSize) { _, _ in triggerRepaginate(size: outerGeo.size) }
-            .onChange(of: fontDesign) { _, _ in triggerRepaginate(size: outerGeo.size) }
-            .onChange(of: lineSpacing) { _, _ in triggerRepaginate(size: outerGeo.size) }
-            .onChange(of: paragraphSpacing) { _, _ in triggerRepaginate(size: outerGeo.size) }
-            .onChange(of: isPagedMode) { _, newMode in
-                if newMode {
-                    triggerRepaginate(size: outerGeo.size)
-                } else {
-                    // Switch to scroll: sync position
-                     if !viewModel.pages.isEmpty && viewModel.currentPageIndex < viewModel.pages.count {
-                         let target = viewModel.pages[viewModel.currentPageIndex].startParagraphIndex
-                         viewModel.scrollTarget = target
-                         viewModel.currentVisibleIndex = target
-                     }
-                }
+        }
+        .onChange(of: openRouterApiKey) { _, newKey in
+            // Save to Keychain on change
+            KeychainHelper.standard.save(newKey, service: "ai-reader-settings", account: "openRouterApiKey")
+            
+            if let content = viewModel.bookContent {
+                translationManager.configure(bookId: book.id, content: content, apiKey: newKey, modelId: translationModel, modelContext: modelContext)
             }
-            // Translation sync for pages
-            .onChange(of: viewModel.currentPageIndex) { _, newIndex in
-                 if isPagedMode && viewModel.showTranslationMode {
-                     if !viewModel.pages.isEmpty && newIndex < viewModel.pages.count {
-                         let idx = viewModel.pages[newIndex].startParagraphIndex
-                         translationManager.ensureTranslation(for: idx)
-                     }
+        }
+        .onChange(of: translationModel) { _, newModel in
+            if let content = viewModel.bookContent {
+                translationManager.configure(bookId: book.id, content: content, apiKey: openRouterApiKey, modelId: newModel, modelContext: modelContext)
+            }
+        }
+        .onChange(of: viewModel.showTranslationMode) { _, isTranslation in
+            if isTranslation {
+                translationManager.ensureTranslation(for: viewModel.currentVisibleIndex)
+            }
+        }
+        // Recalculate pages on settings change
+        .onChange(of: fontSize) { _, _ in triggerRepaginate(size: size, safeArea: safeArea) }
+        .onChange(of: fontDesign) { _, _ in triggerRepaginate(size: size, safeArea: safeArea) }
+        .onChange(of: lineSpacing) { _, _ in triggerRepaginate(size: size, safeArea: safeArea) }
+        .onChange(of: paragraphSpacing) { _, _ in triggerRepaginate(size: size, safeArea: safeArea) }
+        .onChange(of: isPagedMode) { _, newMode in
+            if newMode {
+                triggerRepaginate(size: size, safeArea: safeArea)
+            } else {
+                // Switch to scroll: sync position
+                 if !viewModel.pages.isEmpty && viewModel.currentPageIndex < viewModel.pages.count {
+                     let target = viewModel.pages[viewModel.currentPageIndex].startParagraphIndex
+                     viewModel.scrollTarget = target
+                     viewModel.currentVisibleIndex = target
                  }
             }
-            .onDisappear {
+        }
+        // Translation sync for pages
+        .onChange(of: viewModel.currentPageIndex) { _, newIndex in
+             if isPagedMode && viewModel.showTranslationMode {
+                 if !viewModel.pages.isEmpty && newIndex < viewModel.pages.count {
+                     let idx = viewModel.pages[newIndex].startParagraphIndex
+                     translationManager.ensureTranslation(for: idx)
+                 }
+             }
+        }
+        .onDisappear {
+            viewModel.onDisappear()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .background || newPhase == .inactive {
                 viewModel.onDisappear()
-            }
-            .onChange(of: scenePhase) { _, newPhase in
-                if newPhase == .background || newPhase == .inactive {
-                    viewModel.onDisappear()
-                }
             }
         }
         .sheet(isPresented: $viewModel.showSettings) {
@@ -178,9 +191,9 @@ struct ReaderView: View {
         }
     }
     
-    private func triggerRepaginate(size: CGSize) {
+    private func triggerRepaginate(size: CGSize, safeArea: UIEdgeInsets) {
         let settings = ReaderSettings(fontSize: fontSize, fontDesign: fontDesign, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing, isPagedMode: isPagedMode)
-        viewModel.rePaginate(size: size, settings: settings)
+        viewModel.rePaginate(size: size, safeArea: safeArea, settings: settings, theme: theme)
     }
     
     // MARK: - Extracted Views
@@ -206,24 +219,30 @@ struct ReaderView: View {
                             pages: viewModel.pages,
                             currentPageIndex: $viewModel.currentPageIndex,
                             theme: theme,
-                            fontSize: fontSize,
-                            fontDesign: fontDesign,
-                            lineSpacing: lineSpacing,
-                            paragraphSpacing: paragraphSpacing,
-                            width: size.width - 40,
-                            totalPages: viewModel.pages.count,
-                            translationManager: translationManager,
-                            showTranslationMode: viewModel.showTranslationMode,
-                            parallelMode: parallelMode
+                            onTap: { index, paragraphId in
+                                // Toggle Controls on tap by default
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                                    viewModel.showControls.toggle()
+                                }
+                                
+                                // Handle Translation
+                                if let pid = paragraphId, let content = viewModel.bookContent {
+                                    if let pIndex = content.paragraphs.firstIndex(where: { $0.id == pid }) {
+                                        // If we want to show translation mode
+                                        viewModel.currentVisibleIndex = pIndex
+                                        if viewModel.showTranslationMode {
+                                            translationManager.ensureTranslation(for: pIndex)
+                                        } else {
+                                            // Maybe just ensure translation is loaded and show a popup?
+                                            // For now, let's just ensure it syncs access
+                                        }
+                                    }
+                                }
+                            }
                         )
                         // Sync back to ViewModel
                         .onChange(of: viewModel.currentPageIndex) { _, newIndex in
                             viewModel.onPageChanged(newIndex: newIndex)
-                        }
-                        .onTapGesture {
-                             withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                                 viewModel.showControls.toggle()
-                             }
                         }
                     }
                 } else {

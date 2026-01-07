@@ -9,22 +9,14 @@ import SwiftUI
 import UIKit
 
 struct PageViewController: UIViewControllerRepresentable {
-    var pages: [Page]
+    var pages: [RenderPage]
     @Binding var currentPageIndex: Int
     
     // Config needed for the child views
     let theme: ReaderTheme
-    let fontSize: Double
-    let fontDesign: ReaderFont
-    let lineSpacing: Double
-    let paragraphSpacing: Double
-    let width: CGFloat
     
-    // New Params
-    let totalPages: Int
-    @ObservedObject var translationManager: TranslationManager
-    let showTranslationMode: Bool
-    let parallelMode: Bool
+    // Action
+    var onTap: ((Int, UUID?) -> Void)?
     
     func makeUIViewController(context: Context) -> UIPageViewController {
         let pageViewController = UIPageViewController(
@@ -49,19 +41,19 @@ struct PageViewController: UIViewControllerRepresentable {
     
     func updateUIViewController(_ pageViewController: UIPageViewController, context: Context) {
         // Only update if pages changed significantly or external index forced change
-        // This is tricky because SwiftUI updates frequently.
-        
-        // If theme changed, we might need to recreate controllers? 
-        // Or just let SwiftUI handle it via HostController updates?
-        // HostingControllers update their rootView automatically if valid.
+        context.coordinator.parent = self
         
         // Check if index changed externally (e.g. from TOC) and is not the current VC
-        if let currentVC = pageViewController.viewControllers?.first as? UIHostingController<SinglePageView>,
-           let currentPage = currentVC.rootView.page as Page? {
+        if let currentVC = pageViewController.viewControllers?.first as? UIHostingController<CoreTextReaderView>,
+           let currentPage = currentVC.rootView.page as RenderPage? {
             
-            if currentPage.index != currentPageIndex {
+            // Check if page content needs refresh (re-pagination occurred)
+            // We check if the textStorage represents the same object identity
+            let isStale = (currentPage.id == currentPageIndex) && (pages.indices.contains(currentPageIndex)) && (currentPage.textStorage !== pages[currentPageIndex].textStorage)
+            
+            if currentPage.id != currentPageIndex || isStale {
                 // Programmatic navigation
-                 let direction: UIPageViewController.NavigationDirection = currentPageIndex > currentPage.index ? .forward : .reverse
+                 let direction: UIPageViewController.NavigationDirection = currentPageIndex > currentPage.id ? .forward : .reverse
                  let newVC = context.coordinator.viewController(for: currentPageIndex)
                  pageViewController.setViewControllers([newVC], direction: direction, animated: false) // No animation for jump
             }
@@ -83,23 +75,14 @@ struct PageViewController: UIViewControllerRepresentable {
             guard index >= 0 && index < parent.pages.count else { return UIViewController() }
             
             let page = parent.pages[index]
-            let view = SinglePageView(
+            let view = CoreTextReaderView(
                 page: page,
                 theme: parent.theme,
-                fontSize: parent.fontSize,
-                fontDesign: parent.fontDesign,
-                lineSpacing: parent.lineSpacing,
-                paragraphSpacing: parent.paragraphSpacing,
-                width: parent.width,
-                totalPages: parent.totalPages,
-                translationManager: parent.translationManager,
-                showTranslationMode: parent.showTranslationMode,
-                parallelMode: parent.parallelMode
+                onTap: parent.onTap
             )
             
             let host = UIHostingController(rootView: view)
             host.view.backgroundColor = UIColor(parent.theme.backgroundColor)
-            // Store index to recover later? Not strictly needed if we check page.index
             return host
         }
         
@@ -109,8 +92,8 @@ struct PageViewController: UIViewControllerRepresentable {
             _ pageViewController: UIPageViewController,
             viewControllerBefore viewController: UIViewController
         ) -> UIViewController? {
-            guard let host = viewController as? UIHostingController<SinglePageView> else { return nil }
-            let index = host.rootView.page.index
+            guard let host = viewController as? UIHostingController<CoreTextReaderView> else { return nil }
+            let index = host.rootView.page.id
             
             if index == 0 { return nil }
             return self.viewController(for: index - 1)
@@ -120,8 +103,8 @@ struct PageViewController: UIViewControllerRepresentable {
             _ pageViewController: UIPageViewController,
             viewControllerAfter viewController: UIViewController
         ) -> UIViewController? {
-            guard let host = viewController as? UIHostingController<SinglePageView> else { return nil }
-            let index = host.rootView.page.index
+            guard let host = viewController as? UIHostingController<CoreTextReaderView> else { return nil }
+            let index = host.rootView.page.id
             
             if index >= parent.pages.count - 1 { return nil }
             return self.viewController(for: index + 1)
@@ -136,8 +119,8 @@ struct PageViewController: UIViewControllerRepresentable {
             transitionCompleted completed: Bool
         ) {
             if completed,
-               let visibleVC = pageViewController.viewControllers?.first as? UIHostingController<SinglePageView> {
-                let newIndex = visibleVC.rootView.page.index
+               let visibleVC = pageViewController.viewControllers?.first as? UIHostingController<CoreTextReaderView> {
+                let newIndex = visibleVC.rootView.page.id
                 // Update SwiftUI state asynchronously
                 DispatchQueue.main.async {
                     self.parent.currentPageIndex = newIndex

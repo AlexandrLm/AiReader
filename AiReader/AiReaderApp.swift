@@ -10,7 +10,24 @@ import SwiftData
 
 @main
 struct AiReaderApp: App {
-    @StateObject private var bookManager = BookManager()
+    // Static shared container to avoid self-capture issues in WindowGroup
+    static let sharedModelContainer: ModelContainer = {
+        let schema = Schema([
+            Translation.self,
+            SDBook.self,
+            SDChapter.self,
+            SDParagraph.self
+        ])
+        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+
+        do {
+            return try ModelContainer(for: schema, configurations: modelConfiguration)
+        } catch {
+            fatalError("Could not create ModelContainer: \(error)")
+        }
+    }()
+    
+    @StateObject private var bookManager = BookManager(modelContainer: sharedModelContainer)
     
     init() {
         // Fix for CoreData "Application Support" missing error
@@ -26,7 +43,7 @@ struct AiReaderApp: App {
         WindowGroup {
             LibraryView()
                 .environmentObject(bookManager)
-                .modelContainer(for: Translation.self)
+                .modelContainer(Self.sharedModelContainer)
         }
     }
 }

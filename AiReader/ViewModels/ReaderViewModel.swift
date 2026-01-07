@@ -13,18 +13,21 @@ class ReaderViewModel: ObservableObject {
     // MARK: - Dependencies
     let book: Book
     private var bookManager: BookManager?
-    private let paginationService = PaginationService()
+    private let textLayoutEngine = TextLayoutEngine()
     
     // MARK: - Published State
     
     // Content
     @Published var bookContent: BookContent?
     @Published var isLoading = true
-    @Published var pages: [Page] = []
+    @Published var pages: [RenderPage] = [] // Updated to RenderPage
     @Published var isPaginationCalculating = false
     
+    // Internal generic storage to keep reference
+    private var textStorage: NSTextStorage?
+    
     // Reading Progress
-    @Published var currentVisibleIndex: Int = 0
+    @Published var currentVisibleIndex: Int = 0 // Paragraph Index
     @Published var currentPageIndex: Int = 0
     @Published var scrollTarget: Int?
     
@@ -70,7 +73,7 @@ class ReaderViewModel: ObservableObject {
     
     // MARK: - Pagination
     
-    func rePaginate(size: CGSize, settings: ReaderSettings) {
+    func rePaginate(size: CGSize, safeArea: UIEdgeInsets, settings: ReaderSettings, theme: ReaderTheme) {
         guard settings.isPagedMode else { return }
         
         Task { [weak self] in
@@ -81,7 +84,7 @@ class ReaderViewModel: ObservableObject {
             let safeTotal = total > 0 ? total : 1
             let oldProgress = Double(self.currentVisibleIndex) / Double(safeTotal)
             
-            await self.calculatePages(size: size, settings: settings)
+            await self.calculatePages(size: size, safeArea: safeArea, settings: settings, theme: theme)
             
             // Restore position
             if !self.pages.isEmpty {
@@ -91,22 +94,21 @@ class ReaderViewModel: ObservableObject {
         }
     }
     
-    func calculatePages(size: CGSize, settings: ReaderSettings) async {
+    func calculatePages(size: CGSize, safeArea: UIEdgeInsets, settings: ReaderSettings, theme: ReaderTheme) async {
         guard let content = bookContent else { return }
         
         isPaginationCalculating = true
         
-        let newPages = await paginationService.paginate(
+        let result = await textLayoutEngine.layoutBook(
             content: content,
-            bookId: book.id,
-            size: size,
-            fontSize: settings.fontSize,
-            fontDesign: settings.fontDesign,
-            lineSpacing: settings.lineSpacing,
-            paragraphSpacing: settings.paragraphSpacing
+            settings: settings,
+            theme: theme,
+            pageSize: size,
+            safeAreaInsets: safeArea
         )
         
-        self.pages = newPages
+        self.textStorage = result.textStorage
+        self.pages = result.pages
         self.isPaginationCalculating = false
         
         // Sync page index
@@ -117,7 +119,12 @@ class ReaderViewModel: ObservableObject {
         if let idx = pages.firstIndex(where: { $0.startParagraphIndex <= currentVisibleIndex && $0.endParagraphIndex >= currentVisibleIndex }) {
             currentPageIndex = idx
         } else {
-            currentPageIndex = 0
+            // Fallback: try to find start index >=
+            if let idx = pages.firstIndex(where: { $0.startParagraphIndex >= currentVisibleIndex }) {
+                currentPageIndex = idx
+            } else {
+                currentPageIndex = max(0, pages.count - 1)
+            }
         }
     }
     

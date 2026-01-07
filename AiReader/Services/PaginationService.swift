@@ -92,18 +92,18 @@ actor PaginationService {
             }
             
             // 1. Prepare Attributes
-            let font = getUIFont(size: fontSize, design: fontDesign, type: paragraph.type)
-            let paraStyle = NSMutableParagraphStyle()
-            paraStyle.lineSpacing = lineSpacing
-            paraStyle.alignment = paragraph.type == .header ? .center : .justified
-            paraStyle.lineBreakMode = .byWordWrapping
+            // TRIMMING: Critical to prevent single-line justification stretching if trailing newlines exist
+            let cleanContent = paragraph.content.trimmingCharacters(in: .whitespacesAndNewlines)
             
-            let attributes: [NSAttributedString.Key: Any] = [
-                .font: font,
-                .paragraphStyle: paraStyle
-            ]
+            let attributes = TextAttributes.getAttributes(
+                for: paragraph.type,
+                fontSize: fontSize,
+                fontDesign: fontDesign,
+                lineSpacing: lineSpacing,
+                paragraphSpacing: paragraphSpacing
+            )
             
-            let attributedString = NSAttributedString(string: paragraph.content, attributes: attributes)
+            let attributedString = NSAttributedString(string: cleanContent, attributes: attributes)
             
             // 2. Measure Height required
             let framesetter = CTFramesetterCreateWithAttributedString(attributedString)
@@ -273,44 +273,4 @@ actor PaginationService {
         return pages
     }
     
-    private func getUIFont(size: Double, design: ReaderFont, type: ParagraphType) -> UIFont {
-        var baseSize = CGFloat(size)
-        var weight: UIFont.Weight = .regular
-        
-        if type == .header {
-            baseSize *= 1.5
-            weight = .bold
-        } else if type == .subtitle {
-            baseSize *= 1.2
-            weight = .semibold
-        }
-        
-        switch design {
-        case .serif:
-            if let descriptor = UIFont.systemFont(ofSize: baseSize).fontDescriptor.withDesign(.serif) {
-                return UIFont(descriptor: descriptor, size: baseSize).withWeight(weight)
-            }
-        case .rounded:
-            if let descriptor = UIFont.systemFont(ofSize: baseSize).fontDescriptor.withDesign(.rounded) {
-                 return UIFont(descriptor: descriptor, size: baseSize).withWeight(weight)
-            }
-        case .system:
-             return UIFont.systemFont(ofSize: baseSize, weight: weight)
-        }
-        
-        return UIFont.systemFont(ofSize: baseSize, weight: weight)
-    }
-}
-
-extension UIFont {
-    nonisolated func withWeight(_ weight: UIFont.Weight) -> UIFont {
-        var attributes = fontDescriptor.fontAttributes
-        var traits = (attributes[.traits] as? [UIFontDescriptor.TraitKey: Any]) ?? [:]
-        
-        traits[.weight] = weight
-        attributes[.traits] = traits
-        
-        let descriptor = UIFontDescriptor(fontAttributes: attributes)
-        return UIFont(descriptor: descriptor, size: pointSize)
-    }
 }

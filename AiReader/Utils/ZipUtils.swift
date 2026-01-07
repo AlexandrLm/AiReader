@@ -81,7 +81,7 @@ class ZipUtils {
         var value: UInt16 = 0
         let end = offset + 2
         if end <= data.count {
-            withUnsafeMutableBytes(of: &value) {
+            _ = withUnsafeMutableBytes(of: &value) {
                 data.copyBytes(to: $0, from: offset..<end)
             }
         }
@@ -92,7 +92,7 @@ class ZipUtils {
         var value: UInt32 = 0
         let end = offset + 4
         if end <= data.count {
-            withUnsafeMutableBytes(of: &value) {
+            _ = withUnsafeMutableBytes(of: &value) {
                 data.copyBytes(to: $0, from: offset..<end)
             }
         }
@@ -117,7 +117,7 @@ extension Data {
         status = inflateInit2_(&stream, -15, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size))
         guard status == Z_OK else { return nil }
         
-        var data = self
+        let data = self
         var output = Data(capacity: self.count * 2)
         
         data.withUnsafeBytes { (inputBuffer: UnsafeRawBufferPointer) in
@@ -126,7 +126,11 @@ extension Data {
             // Since `self` is immutable here, we copy? `var data = self` is already done.
             // But `withUnsafeBytes` gives UnsafeRawBufferPointer. We need UnsafeBytePointer.
             
-            stream.next_in = UnsafeMutablePointer(mutating: inputBuffer.bindMemory(to: Bytef.self).baseAddress)
+            if let baseAddress = inputBuffer.baseAddress {
+                stream.next_in = UnsafeMutablePointer(mutating: baseAddress.assumingMemoryBound(to: Bytef.self))
+            } else {
+                stream.next_in = nil
+            }
             stream.avail_in = uInt(inputBuffer.count)
             
             var outputBuffer = [UInt8](repeating: 0, count: 65536)
