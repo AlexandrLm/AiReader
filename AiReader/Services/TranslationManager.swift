@@ -47,6 +47,7 @@ class TranslationManager: ObservableObject {
     
     // Основная функция: Проверка и запуск перевода для позиции
     func ensureTranslation(for currentIndex: Int) {
+        guard currentIndex >= 0 else { return }
         guard !apiKey.isEmpty, let content = bookContent else { return }
         guard !isTranslating else { return }
         

@@ -413,6 +413,8 @@ struct LibraryView: View {
 struct HeroBookCard: View {
     let book: Book
     @EnvironmentObject var bookManager: BookManager
+    @State private var gradientStart: Color = Color.blue.opacity(0.6)
+    @State private var gradientEnd: Color = Color.purple.opacity(0.6)
     
     var body: some View {
         ZStack {
@@ -420,19 +422,20 @@ struct HeroBookCard: View {
             GeometryReader { geo in
                 ZStack {
                     LinearGradient(
-                        colors: [Color.blue.opacity(0.6), Color.purple.opacity(0.6)],
+                        colors: [gradientStart, gradientEnd],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
+                    .animation(.easeInOut(duration: 0.5), value: gradientStart)
                     
                     Circle()
-                        .fill(Color.cyan.opacity(0.4))
+                        .fill(gradientStart.opacity(0.4))
                         .frame(width: 200, height: 200)
                         .blur(radius: 60)
                         .offset(x: -50, y: -50)
                     
                     Circle()
-                        .fill(Color.indigo.opacity(0.4))
+                        .fill(gradientEnd.opacity(0.4))
                         .frame(width: 180, height: 180)
                         .blur(radius: 60)
                         .offset(x: 100, y: 80)
@@ -492,7 +495,29 @@ struct HeroBookCard: View {
         }
         .frame(height: 180)
         .padding(.horizontal)
-        .shadow(color: .blue.opacity(0.2), radius: 15, x: 0, y: 10)
+        .shadow(color: gradientStart.opacity(0.3), radius: 15, x: 0, y: 10)
+        .task(id: book.id) {
+            await updateGradient()
+        }
+    }
+    
+    private func updateGradient() async {
+        if let image = bookManager.loadCover(for: book),
+           let avgColor = image.averageColor() {
+            withAnimation(.easeInOut(duration: 0.5)) {
+                // Создаем градиент на основе среднего цвета
+                // Начало - посветлее/насыщеннее, конец - потемнее
+                self.gradientStart = avgColor.opacity(0.8)
+                self.gradientEnd = avgColor.opacity(0.4)
+            }
+        } else {
+            // Fallback to default generated gradient
+            let gradient = CoverGradient.generate(for: book)
+            withAnimation {
+                self.gradientStart = gradient.start
+                self.gradientEnd = gradient.end
+            }
+        }
     }
     
     private func calculatePercent(_ book: Book) -> Int {
@@ -606,13 +631,11 @@ struct BookCoverView: View {
         }
         .frame(width: size.width, height: size.height)
         .cornerRadius(8) // Inner corner radius
-        .onAppear {
-            if coverImage == nil {
-                Task {
-                    let image = bookManager.loadCover(for: book)
-                    await MainActor.run { self.coverImage = image }
-                }
-            }
+        .task(id: book.id) {
+            // Reset image if book changes, then load new one
+            coverImage = nil
+            let image = bookManager.loadCover(for: book)
+            await MainActor.run { self.coverImage = image }
         }
     }
 }

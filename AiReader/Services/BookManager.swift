@@ -72,8 +72,9 @@ class BookManager: ObservableObject {
         }
         defer { sourceURL.stopAccessingSecurityScopedResource() }
         
-        guard sourceURL.pathExtension.lowercased() == "fb2" else {
-            errorMessage = "Файл должен иметь расширение .fb2"
+        let ext = sourceURL.pathExtension.lowercased()
+        guard ["fb2", "epub", "txt"].contains(ext) else {
+            errorMessage = "Поддерживаются файлы .fb2, .epub, .txt"
             return false
         }
         
@@ -111,25 +112,45 @@ class BookManager: ObservableObject {
     }
     
     private func parseImportedBook(at url: URL, fileName: String) async -> Result<Book, Error> {
-        let parser = FB2Parser()
+        let ext = url.pathExtension.lowercased()
+        
         let result: Result<Book, Error> = await MainActor.run {
-            guard let (book, content) = parser.parseFile(at: url, loadImages: false) else {
+            var parseResult: (Book, BookContent)?
+            
+            if ext == "fb2" {
+                let parser = FB2Parser()
+                parseResult = parser.parseFile(at: url, loadImages: false)
+                
+                if let coverData = parser.parseCover(at: url) {
+                    self.saveCover(data: coverData, fileName: fileName)
+                }
+            } else if ext == "epub" {
+                let parser = EPUBParser()
+                parseResult = parser.parseFile(at: url)
+                // EPUB cover handling to be added specific to parser if needed, 
+                // for now we skip or implementation needs to return cover data
+            } else if ext == "txt" {
+                let parser = TXTParser()
+                parseResult = parser.parseFile(at: url)
+            }
+            
+            guard let (book, content) = parseResult else {
                 return .failure(BookManagerError.parseFailed)
             }
             var newBook = book
             newBook.fileName = fileName
-            // Ensure safe assignment
-            newBook.totalParagraphs = content.paragraphs.count 
+            newBook.totalParagraphs = content.paragraphs.count
             
-            if let coverData = parser.parseCover(at: url) {
-                let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-                let coverName = (fileName as NSString).deletingPathExtension + ".jpg"
-                let coverUrl = docs.appendingPathComponent("Covers").appendingPathComponent(coverName)
-                try? coverData.write(to: coverUrl)
-            }
             return .success(newBook)
         }
         return result
+    }
+
+    private func saveCover(data: Data, fileName: String) {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let coverName = (fileName as NSString).deletingPathExtension + ".jpg"
+        let coverUrl = docs.appendingPathComponent("Covers").appendingPathComponent(coverName)
+        try? data.write(to: coverUrl)
     }
     
     // MARK: - Library Management
@@ -180,19 +201,43 @@ class BookManager: ObservableObject {
                 return (Set<String>(), [])
             }
             
-            let fb2Files = files.filter { $0.pathExtension.lowercased() == "fb2" }
-            let allFoundFileNames = Set(fb2Files.map { $0.lastPathComponent })
+            let allowedExtensions = ["fb2", "epub", "txt"]
+            let foundFiles = files.filter { allowedExtensions.contains($0.pathExtension.lowercased()) }
+            let allFoundFileNames = Set(foundFiles.map { $0.lastPathComponent })
             
             // Filter to find only NEW files that we don't know about yet
-            let newFiles = fb2Files.filter { !knownFileNames.contains($0.lastPathComponent) }
+            let newFiles = foundFiles.filter { !knownFileNames.contains($0.lastPathComponent) }
             
             for fileURL in newFiles {
                 let fileName = fileURL.lastPathComponent
                 
                 let parseResult = await MainActor.run {
-                    let parser = FB2Parser()
-                    // Parse fully to get metadata and paragraph count
-                    return parser.parseFile(at: fileURL, loadImages: false, metadataOnly: false)
+                    var result: (Book, BookContent)?
+                    let ext = fileURL.pathExtension.lowercased()
+                    
+                    if ext == "fb2" {
+                        let parser = FB2Parser()
+                        result = parser.parseFile(at: fileURL, loadImages: false, metadataOnly: false)
+                        
+                        // Extract cover for NEW fb2 files
+                         if let (book, _) = result {
+                             // Check if cover exists
+                             let coverName = (fileName as NSString).deletingPathExtension + ".jpg"
+                             let coverUrl = documentsDirectory.appendingPathComponent("Covers").appendingPathComponent(coverName)
+                             if !FileManager.default.fileExists(atPath: coverUrl.path) {
+                                 if let coverData = parser.parseCover(at: fileURL) {
+                                     try? coverData.write(to: coverUrl)
+                                 }
+                             }
+                         }
+                    } else if ext == "epub" {
+                        let parser = EPUBParser()
+                        result = parser.parseFile(at: fileURL)
+                    } else if ext == "txt" {
+                        let parser = TXTParser()
+                        result = parser.parseFile(at: fileURL)
+                    }
+                    return result
                 }
                 
                 if let (book, content) = parseResult {
@@ -200,20 +245,6 @@ class BookManager: ObservableObject {
                     newBook.fileName = fileName
                     newBook.totalParagraphs = content.paragraphs.count
                     newBooks.append(newBook)
-                    
-                    // Handle cover extraction for new books
-                    let coverName = (fileName as NSString).deletingPathExtension + ".jpg"
-                    let coverUrl = documentsDirectory.appendingPathComponent("Covers").appendingPathComponent(coverName)
-                    
-                    if !FileManager.default.fileExists(atPath: coverUrl.path) {
-                        let coverData = await MainActor.run {
-                            let parser = FB2Parser()
-                            return parser.parseCover(at: fileURL)
-                        }
-                        if let coverData {
-                            try? coverData.write(to: coverUrl)
-                        }
-                    }
                 }
             }
             
@@ -279,11 +310,21 @@ class BookManager: ObservableObject {
         // Run parser on MainActor if it is isolated, but this might block UI. 
         // ideally FB2Parser should be non-isolated. For now, to fix compilation:
         await MainActor.run {
-            let parser = FB2Parser()
-            guard let (_, content) = parser.parseFile(at: book.url, loadImages: false) else {
-                return nil
+            let ext = book.url.pathExtension.lowercased()
+            if ext == "fb2" {
+                let parser = FB2Parser()
+                guard let (_, content) = parser.parseFile(at: book.url, loadImages: false) else { return nil }
+                return content
+            } else if ext == "epub" {
+                let parser = EPUBParser()
+                guard let (_, content) = parser.parseFile(at: book.url) else { return nil }
+                return content
+            } else if ext == "txt" {
+                let parser = TXTParser()
+                guard let (_, content) = parser.parseFile(at: book.url) else { return nil }
+                return content
             }
-            return content
+            return nil
         }
     }
     
