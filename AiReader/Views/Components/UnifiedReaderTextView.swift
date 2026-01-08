@@ -13,13 +13,7 @@ import UIKit
 struct UnifiedReaderTextView: UIViewRepresentable {
     let attributedText: NSAttributedString
     let theme: ReaderTheme
-    let isPagedMode: Bool
     let contentInsets: UIEdgeInsets
-    
-    // For paged mode
-    let pageSize: CGSize
-    @Binding var currentPageIndex: Int
-    let totalPages: Int
     
     // For scroll mode
     let currentParagraphIndex: Int
@@ -45,16 +39,10 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         // Set attributed text
         textView.attributedText = attributedText
         
-        // Configure for mode
-        if isPagedMode {
-            textView.isPagingEnabled = true
-            textView.alwaysBounceHorizontal = true
-            textView.alwaysBounceVertical = false
-        } else {
-            textView.isPagingEnabled = false
-            textView.alwaysBounceVertical = true
-            textView.alwaysBounceHorizontal = false
-        }
+        // Configure for scroll mode
+        textView.isPagingEnabled = false
+        textView.alwaysBounceVertical = true
+        textView.alwaysBounceHorizontal = false
         
         // Tap gesture for controls toggle
         let tapGesture = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
@@ -73,39 +61,52 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         // Update text if content changed
         if uiView.attributedText != attributedText {
             uiView.attributedText = attributedText
-            
-            // Restore position based on currentParagraphIndex (Anchor Paragraph Strategy)
-            if !isPagedMode && !paragraphRanges.isEmpty && currentParagraphIndex < paragraphRanges.count {
-                let range = paragraphRanges[currentParagraphIndex]
-                if range.location < uiView.attributedText.length {
-                    
-                    // Force layout to ensure we can get the rect
-                    uiView.layoutManager.ensureLayout(for: uiView.textContainer)
-                    
-                    let glyphRange = uiView.layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-                    var rect = uiView.layoutManager.boundingRect(forGlyphRange: glyphRange, in: uiView.textContainer)
-                    
-                    // Adjust for insets
-                    rect.origin.y += uiView.textContainerInset.top
-                    rect.origin.x += uiView.textContainerInset.left
-                    
-                    // We want to scroll so that this rect is at the top (minus some padding)
-                    // The textContainerInset.top already provides some padding from the view edge.
-                    let targetOffsetY = max(0, rect.origin.y - uiView.textContainerInset.top)
-                    
-                    // Clamp to valid scroll range
-                    let maxOffsetY = max(0, uiView.contentSize.height - uiView.bounds.height)
-                    
-                    uiView.setContentOffset(CGPoint(x: 0, y: min(targetOffsetY, maxOffsetY)), animated: false)
-                }
-            }
         }
         
-        // Handle paged mode navigation
-        if isPagedMode && totalPages > 0 {
-            let targetOffset = CGFloat(currentPageIndex) * pageSize.width
-            if abs(uiView.contentOffset.x - targetOffset) > 1 {
-                uiView.setContentOffset(CGPoint(x: targetOffset, y: 0), animated: false)
+        // Restore position based on currentParagraphIndex (Anchor Paragraph Strategy)
+        // We verify if we need to scroll: either text changed OR the requested index changed significantly
+        if !paragraphRanges.isEmpty && currentParagraphIndex < paragraphRanges.count {
+            let range = paragraphRanges[currentParagraphIndex]
+            
+            // Logic to determine if we should scroll
+            // 1. If text just loaded/changed (checked above, but we need to act)
+            // 2. OR if we engaged a navigation action (detected by a flag or external state? ideally compare with current visible)
+            
+            let shouldScroll: Bool
+            if uiView.attributedText != attributedText {
+                shouldScroll = true
+            } else {
+                // Check if current visible rect roughly matches target
+                // For now, simpler: Scroll if the target is not visible?
+                // Or: rely on parent to only change currentParagraphIndex when intended.
+                // The issue: Scroll updates currentParagraphIndex. We shouldn't loop back.
+                // We trust the parent. But parent updates on scroll.
+                // Solution: check if the 'currentParagraphIndex' is what we just reported.
+                // In Coordinator.scrollViewDidScroll we can store the last reported index.
+                shouldScroll = (context.coordinator.lastReportedIndex != currentParagraphIndex)
+            }
+
+            if shouldScroll && range.location < uiView.attributedText.length {
+                 // Force layout to ensure we can get the rect
+                 uiView.layoutManager.ensureLayout(for: uiView.textContainer)
+                 
+                 let glyphRange = uiView.layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+                 var rect = uiView.layoutManager.boundingRect(forGlyphRange: glyphRange, in: uiView.textContainer)
+                 
+                 // Adjust for insets
+                 rect.origin.y += uiView.textContainerInset.top
+                 rect.origin.x += uiView.textContainerInset.left
+                 
+                 // We want to scroll so that this rect is at the top (minus some padding)
+                 let targetOffsetY = max(0, rect.origin.y - uiView.textContainerInset.top)
+                 
+                 // Clamp to valid scroll range
+                 let maxOffsetY = max(0, uiView.contentSize.height - uiView.bounds.height)
+                 
+                 if abs(uiView.contentOffset.y - targetOffsetY) > 20 { // Threshold to prevent jitter
+                     uiView.setContentOffset(CGPoint(x: 0, y: min(targetOffsetY, maxOffsetY)), animated: false)
+                     context.coordinator.lastReportedIndex = currentParagraphIndex // Sync so we don't loop
+                 }
             }
         }
     }
@@ -118,6 +119,7 @@ struct UnifiedReaderTextView: UIViewRepresentable {
     
     class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
         var parent: UnifiedReaderTextView
+        var lastReportedIndex: Int = -1
         
         init(parent: UnifiedReaderTextView) {
             self.parent = parent
@@ -157,36 +159,21 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         // MARK: - UITextViewDelegate
         
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
-            if parent.isPagedMode {
-                // Calculate current page from offset
-                let pageWidth = parent.pageSize.width
-                if pageWidth > 0 {
-                    let pageIndex = Int(round(scrollView.contentOffset.x / pageWidth))
-                    let clampedIndex = max(0, min(pageIndex, parent.totalPages - 1))
-                    
-                    if clampedIndex != parent.currentPageIndex {
+            // For scroll mode, detect visible paragraph with Binary Search
+            guard let textView = scrollView as? UITextView, !parent.paragraphRanges.isEmpty else { return }
+            
+            // Check point slightly below top inset
+            let searchY = scrollView.contentOffset.y + parent.contentInsets.top + 30
+            let searchPoint = CGPoint(x: 20, y: searchY)
+            
+            if let tapPosition = textView.closestPosition(to: searchPoint) {
+                let location = textView.offset(from: textView.beginningOfDocument, to: tapPosition)
+                
+                if let index = binarySearchRange(containing: location, in: parent.paragraphRanges) {
+                    if index != parent.currentParagraphIndex && index != lastReportedIndex {
+                        self.lastReportedIndex = index
                         DispatchQueue.main.async {
-                            self.parent.currentPageIndex = clampedIndex
-                        }
-                    }
-                }
-            } else {
-                // For scroll mode, detect visible paragraph with Binary Search
-                guard let textView = scrollView as? UITextView, !parent.paragraphRanges.isEmpty else { return }
-                
-                // Check point slightly below top inset
-                let searchY = scrollView.contentOffset.y + parent.contentInsets.top + 30
-                let searchPoint = CGPoint(x: 20, y: searchY)
-                
-                if let tapPosition = textView.closestPosition(to: searchPoint) {
-                    let location = textView.offset(from: textView.beginningOfDocument, to: tapPosition)
-                    
-                    if let index = binarySearchRange(containing: location, in: parent.paragraphRanges) {
-                        if index != parent.currentParagraphIndex {
-                            // Debounce or directly report? Direct for now, parent handles logic
-                            DispatchQueue.main.async {
-                                self.parent.onScrollPositionChanged?(index)
-                            }
+                            self.parent.onScrollPositionChanged?(index)
                         }
                     }
                 }
@@ -210,19 +197,6 @@ struct UnifiedReaderTextView: UIViewRepresentable {
                 }
             }
             return nil
-        }
-        
-        func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
-            if parent.isPagedMode {
-                let pageWidth = parent.pageSize.width
-                if pageWidth > 0 {
-                    let pageIndex = Int(round(scrollView.contentOffset.x / pageWidth))
-                    let clampedIndex = max(0, min(pageIndex, parent.totalPages - 1))
-                    DispatchQueue.main.async {
-                        self.parent.currentPageIndex = clampedIndex
-                    }
-                }
-            }
         }
     }
 }

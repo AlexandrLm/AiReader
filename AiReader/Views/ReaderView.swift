@@ -47,6 +47,10 @@ struct ReaderView: View {
         ReaderTheme(rawValue: themeName) ?? .paper
     }
     
+    // State for size
+    @State private var viewSize: CGSize = .zero
+    @State private var safeArea: UIEdgeInsets = .zero
+    
     var body: some View {
         GeometryReader { outerGeo in
             makeMainStack(
@@ -58,6 +62,17 @@ struct ReaderView: View {
                     right: outerGeo.safeAreaInsets.trailing
                 )
             )
+            .onAppear {
+                self.viewSize = outerGeo.size
+                let insets = outerGeo.safeAreaInsets
+                self.safeArea = UIEdgeInsets(top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing)
+            }
+            .onChange(of: outerGeo.size) { _, newSize in
+                self.viewSize = newSize
+                let insets = outerGeo.safeAreaInsets
+                self.safeArea = UIEdgeInsets(top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing)
+                triggerRecalculate()
+            }
         }
     }
     
@@ -139,8 +154,17 @@ struct ReaderView: View {
         .onChange(of: fontDesign) { _, _ in triggerRecalculate() }
         .onChange(of: lineSpacing) { _, _ in triggerRecalculate() }
         .onChange(of: paragraphSpacing) { _, _ in triggerRecalculate() }
-        .onChange(of: isPagedMode) { _, _ in
-            // Mode switch: content is already prepared, just UI change
+        .onChange(of: isPagedMode) { _, isPaged in
+             // Ensure content is ready when switching modes
+            Task {
+                let settings = ReaderSettings(fontSize: fontSize, fontDesign: fontDesign, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing, isPagedMode: isPaged)
+                let translations = viewModel.showTranslationMode ? translationManager.translations : [:]
+                // Use geometry proxy size if available via mainStack arg, but we don't have it here easily.
+                // We'll rely on view update or pass it. 
+                // Actually, ReaderView body has GeometryReader 'outerGeo'. 
+                // We'll trigger a recalculate which handles it
+                triggerRecalculate()
+            }
         }
         // Translation sync for pages
         .onChange(of: viewModel.currentPageIndex) { _, newIndex in
@@ -187,10 +211,19 @@ struct ReaderView: View {
     }
     
     private func triggerRecalculate(showLoading: Bool = true) {
+        guard viewSize != .zero else { return }
+        
         Task {
             let settings = ReaderSettings(fontSize: fontSize, fontDesign: fontDesign, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing, isPagedMode: isPagedMode)
             let translations = viewModel.showTranslationMode ? translationManager.translations : [:]
-            await viewModel.prepareUnifiedContent(settings: settings, theme: theme, translations: translations, showLoading: showLoading)
+            
+            await viewModel.ensureContentForMode(
+                settings: settings,
+                theme: theme,
+                translations: translations,
+                size: viewSize,
+                safeArea: safeArea
+            )
         }
     }
     
@@ -215,52 +248,59 @@ struct ReaderView: View {
             ProgressView("Подготовка...")
                 .tint(theme.textColor)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if let textStorage = viewModel.unifiedTextStorage {
-            // Unified Reader - same component for both modes
-            UnifiedReaderTextView(
-                attributedText: textStorage as NSAttributedString,
-                theme: theme,
-                isPagedMode: isPagedMode,
-                contentInsets: UIEdgeInsets(top: 40, left: 20, bottom: 40, right: 20),
-                pageSize: size,
-                currentPageIndex: $viewModel.currentPageIndex,
-                totalPages: max(1, estimatedPageCount(size: size)),
-                currentParagraphIndex: viewModel.currentVisibleIndex,
-                paragraphRanges: viewModel.paragraphRanges,
-                onScrollPositionChanged: { index in
-                    viewModel.onScrollPositionChanged(newIndex: index)
-                    if viewModel.showTranslationMode {
-                        translationManager.ensureTranslation(for: index)
-                    }
-                },
-                onTap: { charIndex, paragraphId in
-                    // Toggle Controls on tap
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                        viewModel.showControls.toggle()
-                    }
-                    
-                    // Handle Translation
-                    if let pid = paragraphId, let pIndex = viewModel.paragraphIndexMap[pid] {
-                        viewModel.currentVisibleIndex = pIndex
-                        if viewModel.showTranslationMode {
-                            translationManager.ensureTranslation(for: pIndex)
-                        }
-                    }
-                }
-            )
-            // Update page index changes
-            .onChange(of: viewModel.currentPageIndex) { _, newIndex in
-                // Find paragraph index for this page
-                let charOffset = estimatedCharOffset(forPage: newIndex, size: size)
-                if let paragraphIndex = findParagraphIndex(forCharOffset: charOffset) {
-                    viewModel.currentVisibleIndex = paragraphIndex
-                    viewModel.saveProgressInternal(paragraphIndex)
-                }
-            }
         } else {
-            // Fallback when no content
-            Text("Ошибка загрузки")
-                .foregroundColor(theme.textColor)
+            if isPagedMode {
+                // Paged Mode (Horizontal)
+                PageViewController(
+                    pages: viewModel.pages,
+                    currentPageIndex: $viewModel.currentPageIndex,
+                    theme: theme,
+                    onTap: { charIndex, paragraphId in
+                        handleTap(paragraphId: paragraphId)
+                    }
+                )
+                // Sync page changes to visible index
+                .onChange(of: viewModel.currentPageIndex) { _, newIndex in
+                    viewModel.onPageChanged(newIndex: newIndex)
+                }
+            } else if let textStorage = viewModel.unifiedTextStorage {
+                // Scroll Mode (Vertical)
+                UnifiedReaderTextView(
+                    attributedText: textStorage as NSAttributedString,
+                    theme: theme,
+                    contentInsets: UIEdgeInsets(top: 40, left: 20, bottom: 40, right: 20),
+                    currentParagraphIndex: viewModel.currentVisibleIndex,
+                    paragraphRanges: viewModel.paragraphRanges,
+                    onScrollPositionChanged: { index in
+                        viewModel.onScrollPositionChanged(newIndex: index)
+                        if viewModel.showTranslationMode {
+                            translationManager.ensureTranslation(for: index)
+                        }
+                    },
+                    onTap: { charIndex, paragraphId in
+                        handleTap(paragraphId: paragraphId)
+                    }
+                )
+            } else {
+                Text("Ошибка загрузки")
+                    .foregroundColor(theme.textColor)
+            }
+        }
+    }
+    
+    // Tap Handler shared between modes
+    private func handleTap(paragraphId: UUID?) {
+        // Toggle Controls on tap
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+            viewModel.showControls.toggle()
+        }
+        
+        // Handle Translation
+        if let pid = paragraphId, let pIndex = viewModel.paragraphIndexMap[pid] {
+            viewModel.currentVisibleIndex = pIndex
+            if viewModel.showTranslationMode {
+                translationManager.ensureTranslation(for: pIndex)
+            }
         }
     }
     

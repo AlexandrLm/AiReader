@@ -80,7 +80,7 @@ class ReaderViewModel: ObservableObject {
     
     // MARK: - Pagination
     
-    func rePaginate(size: CGSize, safeArea: UIEdgeInsets, settings: ReaderSettings, theme: ReaderTheme) {
+    func rePaginate(size: CGSize, safeArea: UIEdgeInsets, settings: ReaderSettings, theme: ReaderTheme, translations: [UUID: String] = [:]) {
         guard settings.isPagedMode else { return }
         
         Task { [weak self] in
@@ -89,19 +89,38 @@ class ReaderViewModel: ObservableObject {
             // Calculate relative progress
             let total = self.bookContent?.paragraphs.count ?? 1
             let safeTotal = total > 0 ? total : 1
-            let oldProgress = Double(self.currentVisibleIndex) / Double(safeTotal)
+            // Use currentVisibleIndex as the source of truth for location
+            let targetPara = self.currentVisibleIndex
             
-            await self.calculatePages(size: size, safeArea: safeArea, settings: settings, theme: theme)
+            await self.calculatePages(size: size, safeArea: safeArea, settings: settings, theme: theme, translations: translations)
             
-            // Restore position
+            // Restore position to the exact paragraph we were at
             if !self.pages.isEmpty {
-                let targetPara = Int(Double(safeTotal) * oldProgress)
                 self.navigateToParagraph(targetPara, isPagedMode: true)
             }
         }
     }
     
-    func calculatePages(size: CGSize, safeArea: UIEdgeInsets, settings: ReaderSettings, theme: ReaderTheme) async {
+    // Ensure content is ready for the target mode
+    func ensureContentForMode(settings: ReaderSettings, theme: ReaderTheme, translations: [UUID: String], size: CGSize, safeArea: UIEdgeInsets) async {
+        if settings.isPagedMode {
+            // Need pages
+            if pages.isEmpty || textStorage == nil {
+                await calculatePages(size: size, safeArea: safeArea, settings: settings, theme: theme, translations: translations)
+            }
+            // Ensure we are at the right page for current visible index
+            restorePageIndex()
+        } else {
+            // Need unified storage
+            if unifiedTextStorage == nil {
+                await prepareUnifiedContent(settings: settings, theme: theme, translations: translations)
+            }
+            // Scroll target should be set by view when it appears, but we can hint it
+            scrollTarget = currentVisibleIndex
+        }
+    }
+    
+    func calculatePages(size: CGSize, safeArea: UIEdgeInsets, settings: ReaderSettings, theme: ReaderTheme, translations: [UUID: String] = [:]) async {
         guard let content = bookContent else { return }
         
         isPaginationCalculating = true
@@ -111,7 +130,8 @@ class ReaderViewModel: ObservableObject {
             settings: settings,
             theme: theme,
             pageSize: size,
-            safeAreaInsets: safeArea
+            safeAreaInsets: safeArea,
+            translations: translations
         )
         
         self.textStorage = result.textStorage

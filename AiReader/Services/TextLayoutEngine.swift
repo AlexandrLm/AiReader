@@ -41,11 +41,12 @@ actor TextLayoutEngine {
         settings: ReaderSettings,
         theme: ReaderTheme,
         pageSize: CGSize,
-        safeAreaInsets: UIEdgeInsets = .zero
+        safeAreaInsets: UIEdgeInsets = .zero,
+        translations: [UUID: String] = [:]
     ) -> LayoutResult {
         
         // 1. Construct the complete attributed string
-        let (fullText, paragraphIndexMap) = constructAttributedText(from: content, settings: settings, theme: theme)
+        let (fullText, paragraphIndexMap) = constructAttributedText(from: content, settings: settings, theme: theme, translations: translations)
         let textStorage = NSTextStorage(attributedString: fullText)
         
         // 2. Setup LayoutManager
@@ -271,7 +272,7 @@ actor TextLayoutEngine {
     
     // MARK: - Helper Construction
     
-    private func constructAttributedText(from content: BookContent, settings: ReaderSettings, theme: ReaderTheme) -> (NSAttributedString, [UUID: Int]) {
+    private func constructAttributedText(from content: BookContent, settings: ReaderSettings, theme: ReaderTheme, translations: [UUID: String]) -> (NSAttributedString, [UUID: Int]) {
         let result = NSMutableAttributedString()
         var indexMap: [UUID: Int] = [:]
         
@@ -280,7 +281,7 @@ actor TextLayoutEngine {
             
             let paraString = createStyledParagraph(
                 paragraph: paragraph,
-                translation: nil,
+                translation: translations[paragraph.id],
                 settings: settings,
                 theme: theme
             )
