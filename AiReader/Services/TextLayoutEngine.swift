@@ -13,6 +13,12 @@ extension NSAttributedString.Key {
     nonisolated(unsafe) static let paragraphId = NSAttributedString.Key("AiReader.ParagraphId")
 }
 
+// MARK: - Update Action
+enum ParagraphUpdateAction {
+    case translate(String)
+    case revert
+}
+
 actor TextLayoutEngine {
     
     // MARK: - Layout Result (Legacy for PageViewController)
@@ -187,6 +193,82 @@ actor TextLayoutEngine {
         )
     }
     
+    // MARK: - Incremental Updates (V2)
+    
+    /// Updates specific paragraphs in the existing text storage without a full rebuild.
+    /// Returns the updated paragraph ranges.
+    @MainActor
+    func updateParagraphs(
+        in textStorage: NSTextStorage,
+        updates: [(index: Int, paragraph: Paragraph, action: ParagraphUpdateAction)],
+        currentRanges: [NSRange],
+        settings: ReaderSettings,
+        theme: ReaderTheme
+    ) -> [NSRange] {
+        var mutableRanges = currentRanges
+        
+        // Sort updates by index descending to handle multiple updates correctly.
+        // Replacing text at P100 changes indexes for P101+, but not for P0-P99.
+        // By processing descending, we avoid complicating index calculations for earlier paragraphs.
+        let sortedUpdates = updates.sorted { $0.index > $1.index }
+        
+        // Batch updates to textStorage?
+        textStorage.beginEditing()
+        
+        for update in sortedUpdates {
+            let index = update.index
+            guard index < mutableRanges.count else { continue }
+            
+            let currentRange = mutableRanges[index]
+            
+            // Safety check: ensure range is valid in storage
+            if NSMaxRange(currentRange) > textStorage.length {
+                print("TextLayoutEngine: Range out of bounds for paragraph \(index)")
+                continue
+            }
+            
+            // Determine text to display
+            let translationText: String?
+            if case .translate(let text) = update.action {
+                translationText = text
+            } else {
+                translationText = nil
+            }
+            
+            // Create new string
+            let newAttrString = createStyledParagraph(
+                paragraph: update.paragraph,
+                translation: translationText,
+                settings: settings,
+                theme: theme
+            )
+            
+            // Calculate delta
+            let originalLength = currentRange.length
+            let newLength = newAttrString.length
+            let delta = newLength - originalLength
+            
+            // Replace in storage
+            textStorage.replaceCharacters(in: currentRange, with: newAttrString)
+            
+            // Update range for this paragraph
+            mutableRanges[index] = NSRange(location: currentRange.location, length: newLength)
+            
+            // Shift all subsequent ranges
+            // This is the O(N) part inside the loop.
+            // With Swift arrays, this is fast enough for typical book sizes (thousands).
+            if delta != 0 {
+                for i in (index + 1)..<mutableRanges.count {
+                    mutableRanges[i].location += delta
+                }
+            }
+        }
+        
+        textStorage.endEditing()
+        
+        return mutableRanges
+    }
+    
     // MARK: - Helper Construction
     
     private func constructAttributedText(from content: BookContent, settings: ReaderSettings, theme: ReaderTheme) -> (NSAttributedString, [UUID: Int]) {
@@ -213,7 +295,7 @@ actor TextLayoutEngine {
         return (result, indexMap)
     }
     
-    private func createStyledParagraph(
+    nonisolated func createStyledParagraph(
         paragraph: Paragraph, // Fixed type from BookParagraph to Paragraph
         translation: String?,
         settings: ReaderSettings,
@@ -237,7 +319,7 @@ actor TextLayoutEngine {
         return paraString
     }
     
-    private func getFont(settings: ReaderSettings, size: CGFloat, bold: Bool = false) -> UIFont {
+    private nonisolated func getFont(settings: ReaderSettings, size: CGFloat, bold: Bool = false) -> UIFont {
         // Convert SwiftUI Font.Design to UIFontDescriptor.SystemDesign
         let systemDesign: UIFontDescriptor.SystemDesign
         switch settings.fontDesign.design {
@@ -256,7 +338,7 @@ actor TextLayoutEngine {
         return UIFont(descriptor: descriptor, size: size)
     }
     
-    private func makeHeaderAttrString(_ text: String, settings: ReaderSettings, theme: ReaderTheme) -> NSMutableAttributedString {
+    private nonisolated func makeHeaderAttrString(_ text: String, settings: ReaderSettings, theme: ReaderTheme) -> NSMutableAttributedString {
         let font = getFont(settings: settings, size: settings.fontSize * 1.5, bold: true)
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.alignment = .center
@@ -272,7 +354,7 @@ actor TextLayoutEngine {
         return NSMutableAttributedString(string: text, attributes: attrs)
     }
     
-    private func makeSubtitleAttrString(_ text: String, settings: ReaderSettings, theme: ReaderTheme) -> NSMutableAttributedString {
+    private nonisolated func makeSubtitleAttrString(_ text: String, settings: ReaderSettings, theme: ReaderTheme) -> NSMutableAttributedString {
         let font = getFont(settings: settings, size: settings.fontSize * 1.2, bold: true)
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.alignment = .center
@@ -288,7 +370,7 @@ actor TextLayoutEngine {
         return NSMutableAttributedString(string: text, attributes: attrs)
     }
     
-    private func makeBodyAttrString(_ text: String, settings: ReaderSettings, theme: ReaderTheme) -> NSMutableAttributedString {
+    private nonisolated func makeBodyAttrString(_ text: String, settings: ReaderSettings, theme: ReaderTheme) -> NSMutableAttributedString {
         let font = getFont(settings: settings, size: settings.fontSize, bold: false)
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.alignment = .justified

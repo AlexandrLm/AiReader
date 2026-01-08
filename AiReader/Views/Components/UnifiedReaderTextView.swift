@@ -30,7 +30,8 @@ struct UnifiedReaderTextView: UIViewRepresentable {
     var onTap: ((Int, UUID?) -> Void)?
     
     func makeUIView(context: Context) -> UITextView {
-        let textView = UITextView()
+        // Explicitly opt-out of TextKit 2 to avoid compatibility warnings when using layoutManager
+        let textView = UITextView(usingTextLayoutManager: false)
         textView.isEditable = false
         textView.isSelectable = true
         textView.showsVerticalScrollIndicator = true
@@ -183,7 +184,9 @@ struct UnifiedReaderTextView: UIViewRepresentable {
                     if let index = binarySearchRange(containing: location, in: parent.paragraphRanges) {
                         if index != parent.currentParagraphIndex {
                             // Debounce or directly report? Direct for now, parent handles logic
-                            parent.onScrollPositionChanged?(index)
+                            DispatchQueue.main.async {
+                                self.parent.onScrollPositionChanged?(index)
+                            }
                         }
                     }
                 }

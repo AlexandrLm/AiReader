@@ -26,14 +26,26 @@ class TranslationManager: ObservableObject {
     // SwiftData Context
     private var modelContext: ModelContext?
     
-    // ОПТИМИЗАЦИЯ: Троттлинг запросов
-    private var lastRequestTime: Date = .distantPast
+    // ОПТИМИЗАЦИЯ: Дебаунсинг и префетчинг
+    private var cancellables = Set<AnyCancellable>()
+    private let translationTrigger = PassthroughSubject<Int, Never>()
     
     // Размер пачки в символах для перевода
     private let maxBatchChars = 2500
+
+    init() {
+        setupDebounce()
+    }
     
-    init() {}
-    
+    private func setupDebounce() {
+        translationTrigger
+            .debounce(for: .seconds(0.3), scheduler: RunLoop.main)
+            .sink { [weak self] index in
+                self?.performEnsureTranslation(for: index)
+            }
+            .store(in: &cancellables)
+    }
+
     // Инициализация с данными книги и контекстом БД
     func configure(bookId: UUID, content: BookContent, apiKey: String, modelId: String = "xiaomi/mimo-v2-flash:free", modelContext: ModelContext) {
         self.bookId = bookId
@@ -45,17 +57,20 @@ class TranslationManager: ObservableObject {
         loadFromDatabase(bookId: bookId)
     }
     
-    // Основная функция: Проверка и запуск перевода для позиции
+    // Основная функция: Проверка и запуск перевода для позиции (публичная, с дебаунсом)
     func ensureTranslation(for currentIndex: Int) {
+        // Отправляем в стрим для дебаунса
+        translationTrigger.send(currentIndex)
+    }
+    
+    // Внутренняя реализация
+    private func performEnsureTranslation(for currentIndex: Int) {
         guard currentIndex >= 0 else { return }
         guard !apiKey.isEmpty, let content = bookContent else { return }
         guard !isTranslating else { return }
         
-        let now = Date()
-        if now.timeIntervalSince(lastRequestTime) < 0.3 {
-            return
-        }
-        lastRequestTime = now
+        // Удаляем проверку времени, так как используем debounce
+
         
         self.lastActiveParagraphIndex = currentIndex
         
@@ -135,10 +150,11 @@ class TranslationManager: ObservableObject {
                     
                     self.isTranslating = false
                     
-                    // Префетчинг
+                    // Префетчинг - вызываем напрямую performEnsureTranslation (без дебаунса)
                     if endIdx < content.paragraphs.count {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                            self?.ensureTranslation(for: endIdx - 5)
+                         // Небольшая задержка, чтобы дать UI обновиться, но продолжаем цепочку
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                            self?.performEnsureTranslation(for: endIdx - 5)
                         }
                     }
                 }
@@ -213,8 +229,6 @@ class TranslationManager: ObservableObject {
     
     // MARK: - SwiftData Storage
     
-    // MARK: - SwiftData Storage
-    
     private func loadFromDatabase(bookId: UUID) {
         guard let context = modelContext else { return }
         
@@ -236,18 +250,22 @@ class TranslationManager: ObservableObject {
         guard let context = modelContext, let bookId = bookId else { return }
         
         // Проверяем, есть ли уже такой перевод (избегаем дублей)
+        // Ищем по paragraphId глобально, чтобы переиспользовать перевод, если книга была переимпортирована
         let descriptor = FetchDescriptor<Translation>(
             predicate: #Predicate { $0.paragraphId == paragraphId }
         )
         
         if let existing = try? context.fetch(descriptor).first {
             existing.text = text
+            // ВАЖНО: Обновляем bookId, чтобы привязать "сироту" к текущей книге
+            // Это решает проблему, когда после переимпорта книги переводы переставали загружаться
+            existing.bookId = bookId
         } else {
             let newTranslation = Translation(bookId: bookId, paragraphId: paragraphId, text: text)
             context.insert(newTranslation)
         }
         
-        // try? context.save()
+        try? context.save()
     }
     
     // Сброс данных для новой книги

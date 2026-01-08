@@ -30,6 +30,8 @@ class ReaderViewModel: ObservableObject {
     
     // Internal generic storage to keep reference
     private var textStorage: NSTextStorage?
+    private var appliedTranslations: Set<UUID> = [] // Tracks currently applied translations
+
     
     // Reading Progress
     @Published var currentVisibleIndex: Int = 0 // Paragraph Index
@@ -143,6 +145,53 @@ class ReaderViewModel: ObservableObject {
         if showLoading {
             isPaginationCalculating = false
         }
+        
+        // Sync state
+        self.appliedTranslations = Set(translations.keys)
+    }
+    
+    func applyTranslationUpdates(newTranslations: [UUID: String], settings: ReaderSettings, theme: ReaderTheme) async {
+        guard let content = bookContent, let textStorage = unifiedTextStorage else { return }
+        
+        let targetIDs = Set(newTranslations.keys)
+        let toAdd = targetIDs.subtracting(appliedTranslations)
+        let toRemove = appliedTranslations.subtracting(targetIDs)
+        
+        if toAdd.isEmpty && toRemove.isEmpty { return }
+        
+        var updates: [(Int, Paragraph, ParagraphUpdateAction)] = []
+        
+        // Handle additions
+        for id in toAdd {
+            if let index = paragraphIndexMap[id], index < content.paragraphs.count {
+                let para = content.paragraphs[index]
+                if let text = newTranslations[id] {
+                    updates.append((index, para, .translate(text)))
+                }
+            }
+        }
+        
+        // Handle removals
+        for id in toRemove {
+            if let index = paragraphIndexMap[id], index < content.paragraphs.count {
+                let para = content.paragraphs[index]
+                updates.append((index, para, .revert))
+            }
+        }
+        
+        guard !updates.isEmpty else { return }
+        
+        // Apply updates
+        let newRanges = await textLayoutEngine.updateParagraphs(
+            in: textStorage,
+            updates: updates,
+            currentRanges: paragraphRanges,
+            settings: settings,
+            theme: theme
+        )
+        
+        self.paragraphRanges = newRanges
+        self.appliedTranslations = targetIDs
     }
     
     private func restorePageIndex() {
