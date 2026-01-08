@@ -130,8 +130,9 @@ struct ReaderView: View {
         }
         .onChange(of: translationManager.translations) { _, _ in
             // Refresh when new translations arrive
+            // IMPORTANT: Use showLoading: false to prevent view reset
             if viewModel.showTranslationMode {
-                triggerRecalculate()
+                triggerRecalculate(showLoading: false)
             }
         }
         // Recalculate on settings change
@@ -186,11 +187,11 @@ struct ReaderView: View {
         }
     }
     
-    private func triggerRecalculate() {
+    private func triggerRecalculate(showLoading: Bool = true) {
         Task {
             let settings = ReaderSettings(fontSize: fontSize, fontDesign: fontDesign, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing, isPagedMode: isPagedMode)
             let translations = viewModel.showTranslationMode ? translationManager.translations : [:]
-            await viewModel.prepareUnifiedContent(settings: settings, theme: theme, translations: translations)
+            await viewModel.prepareUnifiedContent(settings: settings, theme: theme, translations: translations, showLoading: showLoading)
         }
     }
     
@@ -301,4 +302,3 @@ struct ReaderView: View {
         }
     }
 }
-

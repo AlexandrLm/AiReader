@@ -122,10 +122,12 @@ class ReaderViewModel: ObservableObject {
     
     // MARK: - V2 Unified Reader Preparation
     
-    func prepareUnifiedContent(settings: ReaderSettings, theme: ReaderTheme, translations: [UUID: String] = [:]) async {
+    func prepareUnifiedContent(settings: ReaderSettings, theme: ReaderTheme, translations: [UUID: String] = [:], showLoading: Bool = true) async {
         guard let content = bookContent else { return }
         
-        isPaginationCalculating = true
+        if showLoading {
+            isPaginationCalculating = true
+        }
         
         let result = await textLayoutEngine.layoutBookV2(
             content: content,
@@ -138,7 +140,9 @@ class ReaderViewModel: ObservableObject {
         self.paragraphRanges = result.paragraphRanges
         self.paragraphIndexMap = result.paragraphIndexMap
         
-        isPaginationCalculating = false
+        if showLoading {
+            isPaginationCalculating = false
+        }
     }
     
     private func restorePageIndex() {
