@@ -76,13 +76,13 @@ class _CoreTextView: UIView {
     override func draw(_ rect: CGRect) {
         guard let page = page, let lm = page.textContainer.layoutManager else { return }
         
-        // Improve text rendering quality
-        // usually automatic for UIView, but ensuring context is set up
-        
+        // Get the glyph range for this page's text container
         let range = lm.glyphRange(for: page.textContainer)
+        
+        // Calculate origin with insets
         let origin = CGPoint(x: page.contentInsets.left, y: page.contentInsets.top)
         
-        // Draw
+        // Draw background and glyphs
         lm.drawBackground(forGlyphRange: range, at: origin)
         lm.drawGlyphs(forGlyphRange: range, at: origin)
     }
@@ -90,10 +90,13 @@ class _CoreTextView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         self.isOpaque = true
+        self.contentMode = .redraw
     }
     
     required init?(coder: NSCoder) {
         super.init(coder: coder)
         self.isOpaque = true
+        self.contentMode = .redraw
     }
 }
+

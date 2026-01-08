@@ -1,0 +1,195 @@
+//
+//  UnifiedReaderTextView.swift
+//  AiReader
+//
+//  Created by AI Assistant on 2026/01/08.
+//
+
+import SwiftUI
+import UIKit
+
+/// A unified text view for both paged and scroll reading modes.
+/// Uses UITextView for native text selection/copy and consistent rendering.
+struct UnifiedReaderTextView: UIViewRepresentable {
+    let attributedText: NSAttributedString
+    let theme: ReaderTheme
+    let isPagedMode: Bool
+    let contentInsets: UIEdgeInsets
+    
+    // For paged mode
+    let pageSize: CGSize
+    @Binding var currentPageIndex: Int
+    let totalPages: Int
+    
+    // For scroll mode
+    let currentParagraphIndex: Int
+    let paragraphRanges: [NSRange]
+    var onScrollPositionChanged: ((Int) -> Void)?
+    
+    // Common
+    var onTap: ((Int, UUID?) -> Void)?
+    
+    func makeUIView(context: Context) -> UITextView {
+        let textView = UITextView()
+        textView.isEditable = false
+        textView.isSelectable = true
+        textView.showsVerticalScrollIndicator = true
+        textView.showsHorizontalScrollIndicator = false
+        textView.textContainerInset = contentInsets
+        textView.textContainer.lineFragmentPadding = 0
+        textView.textContainer.lineBreakMode = .byWordWrapping
+        textView.backgroundColor = UIColor(theme.backgroundColor)
+        textView.delegate = context.coordinator
+        
+        // Set attributed text
+        textView.attributedText = attributedText
+        
+        // Configure for mode
+        if isPagedMode {
+            textView.isPagingEnabled = true
+            textView.alwaysBounceHorizontal = true
+            textView.alwaysBounceVertical = false
+        } else {
+            textView.isPagingEnabled = false
+            textView.alwaysBounceVertical = true
+            textView.alwaysBounceHorizontal = false
+        }
+        
+        // Tap gesture for controls toggle
+        let tapGesture = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
+        tapGesture.delegate = context.coordinator
+        textView.addGestureRecognizer(tapGesture)
+        
+        return textView
+    }
+    
+    func updateUIView(_ uiView: UITextView, context: Context) {
+        context.coordinator.parent = self
+        
+        // Update appearance
+        uiView.backgroundColor = UIColor(theme.backgroundColor)
+        
+        // Update text if content changed, preserving scroll position
+        if uiView.attributedText != attributedText {
+            // Save current position
+            let savedOffset = uiView.contentOffset
+            let wasAtStart = savedOffset.y < 10
+            
+            // Update content
+            uiView.attributedText = attributedText
+            
+            // Restore position (only if not at start, otherwise leave at current position)
+            if !wasAtStart {
+                // Ensure offset is valid for new content size
+                let maxOffsetY = max(0, uiView.contentSize.height - uiView.bounds.height)
+                let clampedOffset = CGPoint(
+                    x: min(savedOffset.x, max(0, uiView.contentSize.width - uiView.bounds.width)),
+                    y: min(savedOffset.y, maxOffsetY)
+                )
+                uiView.setContentOffset(clampedOffset, animated: false)
+            }
+        }
+        
+        // Handle paged mode navigation
+        if isPagedMode && totalPages > 0 {
+            let targetOffset = CGFloat(currentPageIndex) * pageSize.width
+            if abs(uiView.contentOffset.x - targetOffset) > 1 {
+                uiView.setContentOffset(CGPoint(x: targetOffset, y: 0), animated: false)
+            }
+        }
+    }
+    
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+    
+    // MARK: - Coordinator
+    
+    class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
+        var parent: UnifiedReaderTextView
+        
+        init(parent: UnifiedReaderTextView) {
+            self.parent = parent
+        }
+        
+        @objc func handleTap(_ gesture: UITapGestureRecognizer) {
+            guard let textView = gesture.view as? UITextView else { return }
+            
+            let point = gesture.location(in: textView)
+            
+            // Get character index at tap point using text position
+            if let tapPosition = textView.closestPosition(to: point),
+               let range = textView.tokenizer.rangeEnclosingPosition(tapPosition, with: .character, inDirection: UITextDirection(rawValue: UITextLayoutDirection.right.rawValue)) {
+                let location = textView.offset(from: textView.beginningOfDocument, to: range.start)
+                
+                // Get paragraph ID from attributes
+                var paragraphId: UUID?
+                if location < textView.attributedText.length {
+                    paragraphId = textView.attributedText.attribute(
+                        .paragraphId,
+                        at: location,
+                        effectiveRange: nil
+                    ) as? UUID
+                }
+                
+                parent.onTap?(location, paragraphId)
+            } else {
+                parent.onTap?(-1, nil)
+            }
+        }
+        
+        // Allow tap gesture to work alongside text selection
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            return true
+        }
+        
+        // MARK: - UITextViewDelegate
+        
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            if parent.isPagedMode {
+                // Calculate current page from offset
+                let pageWidth = parent.pageSize.width
+                if pageWidth > 0 {
+                    let pageIndex = Int(round(scrollView.contentOffset.x / pageWidth))
+                    let clampedIndex = max(0, min(pageIndex, parent.totalPages - 1))
+                    
+                    if clampedIndex != parent.currentPageIndex {
+                        DispatchQueue.main.async {
+                            self.parent.currentPageIndex = clampedIndex
+                        }
+                    }
+                }
+            } else {
+                // For scroll mode, detect visible paragraph
+                guard let textView = scrollView as? UITextView else { return }
+                
+                let topPoint = CGPoint(x: 20, y: scrollView.contentOffset.y + parent.contentInsets.top + 50)
+                
+                if let tapPosition = textView.closestPosition(to: topPoint) {
+                    let location = textView.offset(from: textView.beginningOfDocument, to: tapPosition)
+                    
+                    // Find which paragraph this character belongs to
+                    for (index, range) in parent.paragraphRanges.enumerated() {
+                        if NSLocationInRange(location, range) {
+                            parent.onScrollPositionChanged?(index)
+                            break
+                        }
+                    }
+                }
+            }
+        }
+        
+        func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+            if parent.isPagedMode {
+                let pageWidth = parent.pageSize.width
+                if pageWidth > 0 {
+                    let pageIndex = Int(round(scrollView.contentOffset.x / pageWidth))
+                    let clampedIndex = max(0, min(pageIndex, parent.totalPages - 1))
+                    DispatchQueue.main.async {
+                        self.parent.currentPageIndex = clampedIndex
+                    }
+                }
+            }
+        }
+    }
+}

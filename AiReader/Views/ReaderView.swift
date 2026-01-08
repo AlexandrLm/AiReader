@@ -103,11 +103,10 @@ struct ReaderView: View {
                  translationManager.configure(bookId: book.id, content: content, apiKey: openRouterApiKey, modelId: translationModel, modelContext: modelContext)
             }
             
-            // Initial Pagination
-            if isPagedMode {
-                let settings = ReaderSettings(fontSize: fontSize, fontDesign: fontDesign, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing, isPagedMode: isPagedMode)
-                await viewModel.calculatePages(size: size, safeArea: safeArea, settings: settings, theme: theme)
-            }
+            // Prepare unified content for both modes
+            let settings = ReaderSettings(fontSize: fontSize, fontDesign: fontDesign, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing, isPagedMode: isPagedMode)
+            let translations = viewModel.showTranslationMode ? translationManager.translations : [:]
+            await viewModel.prepareUnifiedContent(settings: settings, theme: theme, translations: translations)
         }
         .onChange(of: openRouterApiKey) { _, newKey in
             // Save to Keychain on change
@@ -126,31 +125,27 @@ struct ReaderView: View {
             if isTranslation {
                 translationManager.ensureTranslation(for: viewModel.currentVisibleIndex)
             }
+            // Refresh content to show/hide translations
+            triggerRecalculate()
         }
-        // Recalculate pages on settings change
-        .onChange(of: fontSize) { _, _ in triggerRepaginate(size: size, safeArea: safeArea) }
-        .onChange(of: fontDesign) { _, _ in triggerRepaginate(size: size, safeArea: safeArea) }
-        .onChange(of: lineSpacing) { _, _ in triggerRepaginate(size: size, safeArea: safeArea) }
-        .onChange(of: paragraphSpacing) { _, _ in triggerRepaginate(size: size, safeArea: safeArea) }
-        .onChange(of: isPagedMode) { _, newMode in
-            if newMode {
-                triggerRepaginate(size: size, safeArea: safeArea)
-            } else {
-                // Switch to scroll: sync position
-                 if !viewModel.pages.isEmpty && viewModel.currentPageIndex < viewModel.pages.count {
-                     let target = viewModel.pages[viewModel.currentPageIndex].startParagraphIndex
-                     viewModel.scrollTarget = target
-                     viewModel.currentVisibleIndex = target
-                 }
+        .onChange(of: translationManager.translations) { _, _ in
+            // Refresh when new translations arrive
+            if viewModel.showTranslationMode {
+                triggerRecalculate()
             }
+        }
+        // Recalculate on settings change
+        .onChange(of: fontSize) { _, _ in triggerRecalculate() }
+        .onChange(of: fontDesign) { _, _ in triggerRecalculate() }
+        .onChange(of: lineSpacing) { _, _ in triggerRecalculate() }
+        .onChange(of: paragraphSpacing) { _, _ in triggerRecalculate() }
+        .onChange(of: isPagedMode) { _, _ in
+            // Mode switch: content is already prepared, just UI change
         }
         // Translation sync for pages
         .onChange(of: viewModel.currentPageIndex) { _, newIndex in
              if isPagedMode && viewModel.showTranslationMode {
-                 if !viewModel.pages.isEmpty && newIndex < viewModel.pages.count {
-                     let idx = viewModel.pages[newIndex].startParagraphIndex
-                     translationManager.ensureTranslation(for: idx)
-                 }
+                 translationManager.ensureTranslation(for: viewModel.currentVisibleIndex)
              }
         }
         .onDisappear {
@@ -191,9 +186,12 @@ struct ReaderView: View {
         }
     }
     
-    private func triggerRepaginate(size: CGSize, safeArea: UIEdgeInsets) {
-        let settings = ReaderSettings(fontSize: fontSize, fontDesign: fontDesign, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing, isPagedMode: isPagedMode)
-        viewModel.rePaginate(size: size, safeArea: safeArea, settings: settings, theme: theme)
+    private func triggerRecalculate() {
+        Task {
+            let settings = ReaderSettings(fontSize: fontSize, fontDesign: fontDesign, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing, isPagedMode: isPagedMode)
+            let translations = viewModel.showTranslationMode ? translationManager.translations : [:]
+            await viewModel.prepareUnifiedContent(settings: settings, theme: theme, translations: translations)
+        }
     }
     
     // MARK: - Extracted Views
@@ -204,120 +202,86 @@ struct ReaderView: View {
             ProgressView("Загрузка книги...")
                 .tint(theme.textColor)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if let content = viewModel.bookContent {
-            Group {
-                if isPagedMode {
-                    if viewModel.isPaginationCalculating {
-                         ProgressView("Верстка страниц...")
-                            .tint(theme.textColor)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else if viewModel.pages.isEmpty {
-                         Text("Ошибка верстки")
-                    } else {
-                        // Page View Mode
-                        PageViewController(
-                            pages: viewModel.pages,
-                            currentPageIndex: $viewModel.currentPageIndex,
-                            theme: theme,
-                            onTap: { index, paragraphId in
-                                // Toggle Controls on tap by default
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                                    viewModel.showControls.toggle()
-                                }
-                                
-                                // Handle Translation
-                                if let pid = paragraphId, let content = viewModel.bookContent {
-                                    if let pIndex = content.paragraphs.firstIndex(where: { $0.id == pid }) {
-                                        // If we want to show translation mode
-                                        viewModel.currentVisibleIndex = pIndex
-                                        if viewModel.showTranslationMode {
-                                            translationManager.ensureTranslation(for: pIndex)
-                                        } else {
-                                            // Maybe just ensure translation is loaded and show a popup?
-                                            // For now, let's just ensure it syncs access
-                                        }
-                                    }
-                                }
-                            }
-                        )
-                        // Sync back to ViewModel
-                        .onChange(of: viewModel.currentPageIndex) { _, newIndex in
-                            viewModel.onPageChanged(newIndex: newIndex)
+        } else if viewModel.isPaginationCalculating {
+            ProgressView("Подготовка...")
+                .tint(theme.textColor)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let textStorage = viewModel.unifiedTextStorage {
+            // Unified Reader - same component for both modes
+            UnifiedReaderTextView(
+                attributedText: textStorage as NSAttributedString,
+                theme: theme,
+                isPagedMode: isPagedMode,
+                contentInsets: UIEdgeInsets(top: 40, left: 20, bottom: 40, right: 20),
+                pageSize: size,
+                currentPageIndex: $viewModel.currentPageIndex,
+                totalPages: max(1, estimatedPageCount(size: size)),
+                currentParagraphIndex: viewModel.currentVisibleIndex,
+                paragraphRanges: viewModel.paragraphRanges,
+                onScrollPositionChanged: { index in
+                    viewModel.onScrollPositionChanged(newIndex: index)
+                    if viewModel.showTranslationMode {
+                        translationManager.ensureTranslation(for: index)
+                    }
+                },
+                onTap: { charIndex, paragraphId in
+                    // Toggle Controls on tap
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                        viewModel.showControls.toggle()
+                    }
+                    
+                    // Handle Translation
+                    if let pid = paragraphId, let pIndex = viewModel.paragraphIndexMap[pid] {
+                        viewModel.currentVisibleIndex = pIndex
+                        if viewModel.showTranslationMode {
+                            translationManager.ensureTranslation(for: pIndex)
                         }
                     }
-                } else {
-                    // Scroll Mode
-                    scrollViewMode(content: content, size: size)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                                viewModel.showControls.toggle()
-                            }
-                        }
+                }
+            )
+            // Update page index changes
+            .onChange(of: viewModel.currentPageIndex) { _, newIndex in
+                // Find paragraph index for this page
+                let charOffset = estimatedCharOffset(forPage: newIndex, size: size)
+                if let paragraphIndex = findParagraphIndex(forCharOffset: charOffset) {
+                    viewModel.currentVisibleIndex = paragraphIndex
+                    viewModel.saveProgressInternal(paragraphIndex)
                 }
             }
+        } else {
+            // Fallback when no content
+            Text("Ошибка загрузки")
+                .foregroundColor(theme.textColor)
         }
     }
     
-    private func scrollViewMode(content: BookContent, size: CGSize) -> some View {
-        ScrollViewReader { proxy in
-            ScrollView(showsIndicators: true) {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(content.paragraphs.enumerated()), id: \.offset) { index, paragraph in
-                        let translation = viewModel.showTranslationMode ? translationManager.translations[paragraph.id] : nil
-                        
-                        ScrollParagraphView(
-                            paragraph: paragraph,
-                            theme: theme,
-                            fontSize: fontSize,
-                            fontDesign: fontDesign,
-                            lineSpacing: lineSpacing,
-                            paragraphSpacing: paragraphSpacing,
-                            translatedText: translation,
-                            isLoadingTranslation: viewModel.showTranslationMode && translation == nil && translationManager.isTranslating,
-                            showTranslationMode: viewModel.showTranslationMode,
-                            parallelMode: parallelMode,
-                            width: size.width - 40,
-                            translationManager: translationManager
-                        )
-                        .id(index)
-                        .onAppear {
-                            viewModel.onScrollPositionChanged(newIndex: index)
-                            // Don't save on every scroll frame, ViewModel has debounce logic if needed, 
-                            // but currently onPageChanged/Update calls save. 
-                            // We can call viewModel.navigateToParagraph(index, isPagedMode: false) but that triggers recursion if it sets scrollTarget
-                            // Just update index locally and triggering translation is enough
-                            
-                            if viewModel.showTranslationMode {
-                                translationManager.ensureTranslation(for: index)
-                            }
-                        }
-                    }
-                }
-                .padding(.vertical, 80)
-            }
-            .onAppear {
-                if viewModel.currentVisibleIndex > 0 {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        proxy.scrollTo(viewModel.currentVisibleIndex, anchor: .top)
-                    }
-                }
-            }
-            .onChange(of: viewModel.scrollTarget) { _, target in
-                if let target = target {
-                    withAnimation {
-                         proxy.scrollTo(target, anchor: .top)
-                    }
-                    viewModel.scrollTarget = nil
-                }
+    // MARK: - Page Estimation Helpers
+    
+    private func estimatedPageCount(size: CGSize) -> Int {
+        guard let storage = viewModel.unifiedTextStorage, storage.length > 0 else { return 1 }
+        // Rough estimate: chars per page based on size
+        let charsPerPage = Int((size.width - 40) * (size.height - 80) / 200) // Approximate
+        return max(1, storage.length / max(1, charsPerPage))
+    }
+    
+    private func estimatedCharOffset(forPage page: Int, size: CGSize) -> Int {
+        guard let storage = viewModel.unifiedTextStorage else { return 0 }
+        let charsPerPage = Int((size.width - 40) * (size.height - 80) / 200)
+        return min(page * charsPerPage, storage.length - 1)
+    }
+    
+    private func findParagraphIndex(forCharOffset offset: Int) -> Int? {
+        for (index, range) in viewModel.paragraphRanges.enumerated() {
+            if NSLocationInRange(offset, range) {
+                return index
             }
         }
+        return nil
     }
     
     private var progressIndicator: some View {
-        let progress = isPagedMode 
-            ? (viewModel.pages.isEmpty ? 0 : Double(viewModel.currentPageIndex) / Double(viewModel.pages.count))
-            : (book.totalParagraphs > 0 ? Double(viewModel.currentVisibleIndex) / Double(book.totalParagraphs) : 0)
+        let total = viewModel.bookContent?.paragraphs.count ?? 1
+        let progress = total > 0 ? Double(viewModel.currentVisibleIndex) / Double(total) : 0
 
         return VStack {
             Spacer()
@@ -337,3 +301,4 @@ struct ReaderView: View {
         }
     }
 }
+

@@ -23,6 +23,11 @@ class ReaderViewModel: ObservableObject {
     @Published var pages: [RenderPage] = [] // Updated to RenderPage
     @Published var isPaginationCalculating = false
     
+    // V2: Unified Reader State
+    @Published var unifiedTextStorage: NSTextStorage?
+    @Published var paragraphRanges: [NSRange] = []
+    var paragraphIndexMap: [UUID: Int] = [:]
+    
     // Internal generic storage to keep reference
     private var textStorage: NSTextStorage?
     
@@ -115,6 +120,27 @@ class ReaderViewModel: ObservableObject {
         restorePageIndex()
     }
     
+    // MARK: - V2 Unified Reader Preparation
+    
+    func prepareUnifiedContent(settings: ReaderSettings, theme: ReaderTheme, translations: [UUID: String] = [:]) async {
+        guard let content = bookContent else { return }
+        
+        isPaginationCalculating = true
+        
+        let result = await textLayoutEngine.layoutBookV2(
+            content: content,
+            settings: settings,
+            theme: theme,
+            translations: translations
+        )
+        
+        self.unifiedTextStorage = result.textStorage
+        self.paragraphRanges = result.paragraphRanges
+        self.paragraphIndexMap = result.paragraphIndexMap
+        
+        isPaginationCalculating = false
+    }
+    
     private func restorePageIndex() {
         if let idx = pages.firstIndex(where: { $0.startParagraphIndex <= currentVisibleIndex && $0.endParagraphIndex >= currentVisibleIndex }) {
             currentPageIndex = idx
@@ -132,7 +158,7 @@ class ReaderViewModel: ObservableObject {
     
     func navigateToParagraph(_ index: Int, isPagedMode: Bool) {
         currentVisibleIndex = index
-        saveProgress(index)
+        saveProgressInternal(index)
         
         if isPagedMode {
              if let pageIdx = pages.firstIndex(where: { $0.startParagraphIndex <= index && $0.endParagraphIndex >= index }) {
@@ -151,16 +177,16 @@ class ReaderViewModel: ObservableObject {
         if !pages.isEmpty && newIndex < pages.count {
             let page = pages[newIndex]
             currentVisibleIndex = page.startParagraphIndex
-            saveProgress(page.startParagraphIndex)
+            saveProgressInternal(page.startParagraphIndex)
         }
     }
     
     func onScrollPositionChanged(newIndex: Int) {
         currentVisibleIndex = newIndex
-        saveProgress(newIndex)
+        saveProgressInternal(newIndex)
     }
     
-    private func saveProgress(_ index: Int) {
+    func saveProgressInternal(_ index: Int) {
         let total = bookContent?.paragraphs.count ?? 0
         bookManager?.saveProgress(for: book.id, position: index, total: total)
     }

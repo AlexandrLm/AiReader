@@ -19,7 +19,12 @@ struct JustifiedText: UIViewRepresentable {
         textView.textContainerInset = .zero
         textView.textContainer.lineFragmentPadding = 0
         textView.textContainer.widthTracksTextView = true
+        // Ensure proper line breaking by word
+        textView.textContainer.lineBreakMode = .byWordWrapping
+        textView.textContainer.maximumNumberOfLines = 0
         textView.backgroundColor = backgroundColor
+        // Prevent text from extending beyond bounds
+        textView.clipsToBounds = true
         
         return textView
     }
@@ -29,10 +34,14 @@ struct JustifiedText: UIViewRepresentable {
         uiView.attributedText = attributedText
         
         // Explicitly enforce alignment from the paragraph style
-        if let paragraphStyle = attributedText.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle {
+        if attributedText.length > 0,
+           let paragraphStyle = attributedText.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle {
             uiView.textAlignment = paragraphStyle.alignment
         }
         
         uiView.backgroundColor = backgroundColor
+        
+        // Force layout update when frame changes
+        uiView.invalidateIntrinsicContentSize()
     }
 }

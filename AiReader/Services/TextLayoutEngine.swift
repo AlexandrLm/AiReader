@@ -15,10 +15,17 @@ extension NSAttributedString.Key {
 
 actor TextLayoutEngine {
     
-    // MARK: - Layout Result
+    // MARK: - Layout Result (Legacy for PageViewController)
     struct LayoutResult {
         let textStorage: NSTextStorage
         let pages: [RenderPage]
+    }
+    
+    // MARK: - Layout Result V2 (For UnifiedReaderTextView)
+    struct LayoutResultV2 {
+        let textStorage: NSTextStorage
+        let paragraphRanges: [NSRange] // Character range for each paragraph
+        let paragraphIndexMap: [UUID: Int] // Maps paragraph ID to index
     }
     
     // MARK: - Layout Logic
@@ -37,14 +44,13 @@ actor TextLayoutEngine {
         
         // 2. Setup LayoutManager
         let layoutManager = NSLayoutManager()
+        layoutManager.allowsNonContiguousLayout = false
         textStorage.addLayoutManager(layoutManager)
         
-        // 3. Paginate
-        // Calculate available size
+        // 3. Calculate available size
         let horizontalPadding: CGFloat = 20
         let verticalPadding: CGFloat = 20
         
-        // Ensure we have reasonable dimensions to avoid infinite loops or crashes
         let contentWidth = max(pageSize.width - safeAreaInsets.left - safeAreaInsets.right - (horizontalPadding * 2), 100)
         let contentHeight = max(pageSize.height - safeAreaInsets.top - safeAreaInsets.bottom - (verticalPadding * 2), 100)
         
@@ -56,17 +62,28 @@ actor TextLayoutEngine {
             right: safeAreaInsets.right + horizontalPadding
         )
         
+        // 4. Create temporary container to calculate total layout
+        // First, we need to layout all text to get correct glyph generation
+        let measureContainer = NSTextContainer(size: CGSize(width: contentWidth, height: .greatestFiniteMagnitude))
+        measureContainer.lineFragmentPadding = 0
+        measureContainer.lineBreakMode = .byWordWrapping
+        layoutManager.addTextContainer(measureContainer)
+        
+        // Force complete layout generation
+        layoutManager.ensureLayout(for: measureContainer)
+        let totalGlyphRange = layoutManager.glyphRange(for: measureContainer)
+        
+        // Remove measure container
+        layoutManager.removeTextContainer(at: 0)
+        
+        // 5. Paginate using the correctly laid out glyphs
         var pages: [RenderPage] = []
-        // glyphRange remove
-
         var pageIndex = 0
+        var currentGlyphLocation = totalGlyphRange.location
+        let endGlyphLocation = NSMaxRange(totalGlyphRange)
         
-        // Force layout
-        var currentLocation = 0
-        let totalLength = textStorage.length
-        
-        while currentLocation < totalLength {
-            // Create a new container for this page
+        while currentGlyphLocation < endGlyphLocation {
+            // Create a container for this page
             let textContainer = NSTextContainer(size: contentSize)
             textContainer.lineFragmentPadding = 0
             textContainer.maximumNumberOfLines = 0
@@ -74,30 +91,40 @@ actor TextLayoutEngine {
             
             layoutManager.addTextContainer(textContainer)
             
-            // LayoutManager fills the container
-            // We need to check the range that fit into this container
-            let range = layoutManager.glyphRange(for: textContainer)
+            // Force layout for this container
+            layoutManager.ensureLayout(for: textContainer)
             
-            // If for some reason we made no progress, break to avoid infinite loop
-            if range.length == 0 {
+            // Get glyph range that fit
+            let pageGlyphRange = layoutManager.glyphRange(for: textContainer)
+            
+            // If no glyphs fit, break to avoid infinite loop
+            if pageGlyphRange.length == 0 {
                 break
             }
             
-            // Determine start/end paragraph indices
-            // We look up the .paragraphId attribute at the start and end of the range
-            let startId = textStorage.attribute(.paragraphId, at: range.location, effectiveRange: nil) as? UUID
-            let endId = textStorage.attribute(.paragraphId, at: max(range.upperBound - 1, range.location), effectiveRange: nil) as? UUID
+            // Convert to character range for attribute access
+            let charRange = layoutManager.characterRange(forGlyphRange: pageGlyphRange, actualGlyphRange: nil)
             
-            // Map UUID to index using content
-            // Optimization: create a lookup map once outside if needed, or just finding index is okay for now (O(N) * P is acceptable for background)
-            // But better: construct a map [UUID: Int] outside the loop
+            // Get paragraph IDs with bounds checking
+            var startId: UUID? = nil
+            var endId: UUID? = nil
+            
+            let storageLength = textStorage.length
+            if charRange.location < storageLength {
+                startId = textStorage.attribute(.paragraphId, at: charRange.location, effectiveRange: nil) as? UUID
+            }
+            
+            let endCharIndex = min(max(charRange.upperBound - 1, charRange.location), storageLength - 1)
+            if endCharIndex >= 0 && endCharIndex < storageLength {
+                endId = textStorage.attribute(.paragraphId, at: endCharIndex, effectiveRange: nil) as? UUID
+            }
             
             let startIdx = startId.flatMap { paragraphIndexMap[$0] } ?? 0
             let endIdx = endId.flatMap { paragraphIndexMap[$0] } ?? 0
             
             pages.append(RenderPage(
                 id: pageIndex,
-                range: range,
+                range: pageGlyphRange,
                 textStorage: textStorage,
                 textContainer: textContainer,
                 contentInsets: contentInsets,
@@ -105,11 +132,66 @@ actor TextLayoutEngine {
                 endParagraphIndex: endIdx
             ))
             
-            currentLocation = range.upperBound
+            currentGlyphLocation = NSMaxRange(pageGlyphRange)
             pageIndex += 1
         }
         
         return LayoutResult(textStorage: textStorage, pages: pages)
+    }
+    
+    // MARK: - Layout V2 (For UnifiedReaderTextView)
+    
+    func layoutBookV2(
+        content: BookContent,
+        settings: ReaderSettings,
+        theme: ReaderTheme,
+        translations: [UUID: String] = [:] // Translations keyed by paragraph ID
+    ) -> LayoutResultV2 {
+        let result = NSMutableAttributedString()
+        var indexMap: [UUID: Int] = [:]
+        var paragraphRanges: [NSRange] = []
+        
+        for (index, paragraph) in content.paragraphs.enumerated() {
+            indexMap[paragraph.id] = index
+            
+            // Record start location
+            let startLocation = result.length
+            
+            // Use translation if available, otherwise original text
+            let displayText = translations[paragraph.id] ?? paragraph.content
+            
+            // Create styled string
+            var paraString: NSMutableAttributedString
+            
+            switch paragraph.type {
+            case .header:
+                paraString = makeHeaderAttrString(displayText, settings: settings, theme: theme)
+            case .subtitle:
+                paraString = makeSubtitleAttrString(displayText, settings: settings, theme: theme)
+            case .text:
+                paraString = makeBodyAttrString(displayText, settings: settings, theme: theme)
+            }
+            
+            // Add paragraph ID attribute
+            paraString.addAttribute(.paragraphId, value: paragraph.id, range: NSRange(location: 0, length: paraString.length))
+            
+            result.append(paraString)
+            
+            // Record range (including the paragraph text but not the separator)
+            paragraphRanges.append(NSRange(location: startLocation, length: paraString.length))
+            
+            // Add separator
+            let separator = NSAttributedString(string: "\n", attributes: paraString.attributes(at: 0, effectiveRange: nil))
+            result.append(separator)
+        }
+        
+        let textStorage = NSTextStorage(attributedString: result)
+        
+        return LayoutResultV2(
+            textStorage: textStorage,
+            paragraphRanges: paragraphRanges,
+            paragraphIndexMap: indexMap
+        )
     }
     
     // MARK: - Helper Construction
