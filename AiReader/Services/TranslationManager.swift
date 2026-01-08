@@ -59,6 +59,7 @@ class TranslationManager: ObservableObject {
     
     // Основная функция: Проверка и запуск перевода для позиции (публичная, с дебаунсом)
     func ensureTranslation(for currentIndex: Int) {
+        print("TranslationManager: ensureTranslation called for index: \(currentIndex)")
         // Отправляем в стрим для дебаунса
         translationTrigger.send(currentIndex)
     }
@@ -72,24 +73,32 @@ class TranslationManager: ObservableObject {
         // Удаляем проверку времени, так как используем debounce
 
         
+        print("TranslationManager: performEnsureTranslation executing for index: \(currentIndex)")
+        
         self.lastActiveParagraphIndex = currentIndex
         
         let lastTranslatedIndex = getLastTranslatedIndex()
+        print("TranslationManager: Last translated index: \(lastTranslatedIndex)")
         let bufferThreshold = 40
         
         if lastTranslatedIndex > currentIndex + bufferThreshold {
+            print("TranslationManager: Buffer sufficient. Skipping.")
             return
         }
         
         if isBatchTranslated(from: currentIndex, count: 10) {
+            print("TranslationManager: Current batch already translated.")
             if lastTranslatedIndex < content.paragraphs.count - bufferThreshold {
                 // Продолжаем переводе в фоне
+                print("TranslationManager: Continuing background translation.")
             } else {
+                print("TranslationManager: All near content translated.")
                 return
             }
         }
         
         let startIdx = findFirstUntranslatedIndex(startingFrom: max(0, currentIndex - 3))
+        print("TranslationManager: First untranslated index: \(startIdx)")
         guard startIdx != -1 else { return }
         
         // Сбор сегментов
@@ -131,6 +140,8 @@ class TranslationManager: ObservableObject {
                     modelId: modelId
                 )
                 
+                print("TranslationManager: API response received. Segments: \(translatedSegments.count)")
+                
                 await MainActor.run { [weak self] in
                     guard let self = self else { return }
                     
@@ -140,6 +151,8 @@ class TranslationManager: ObservableObject {
                          return
                     }
                     
+                    print("TranslationManager: Saving translations to cache and DB")
+                    
                     // Обновляем словарь и БД
                     for segment in translatedSegments {
                         if let uuid = UUID(uuidString: segment.id) {
@@ -147,6 +160,8 @@ class TranslationManager: ObservableObject {
                             self.saveToDatabase(paragraphId: uuid, text: segment.text)
                         }
                     }
+                    
+                    print("TranslationManager: Translations saved successfully")
                     
                     self.isTranslating = false
                     
@@ -160,6 +175,7 @@ class TranslationManager: ObservableObject {
                 }
                 
             } catch {
+                print("TranslationManager: Error during translation: \(error)")
                 await MainActor.run { [weak self] in
                     self?.errorMessage = error.localizedDescription
                     self?.isTranslating = false
@@ -241,13 +257,17 @@ class TranslationManager: ObservableObject {
             let loadedTranslations = try context.fetch(descriptor)
             // Используем uniquingKeysWith для защиты от дубликатов (берем последнее значение)
             self.translations = Dictionary(loadedTranslations.map { ($0.paragraphId, $0.text) }, uniquingKeysWith: { (_, last) in last })
+            print("TranslationManager: Loaded \(self.translations.count) translations from DB for book \(bookId)")
         } catch {
             print("Failed to load translations from DB: \(error)")
         }
     }
     
     private func saveToDatabase(paragraphId: UUID, text: String) {
-        guard let context = modelContext, let bookId = bookId else { return }
+        guard let context = modelContext, let bookId = bookId else { 
+            print("TranslationManager: Save failed - missing context or bookId")
+            return 
+        }
         
         // Проверяем, есть ли уже такой перевод (избегаем дублей)
         // Ищем по paragraphId глобально, чтобы переиспользовать перевод, если книга была переимпортирована
@@ -265,7 +285,12 @@ class TranslationManager: ObservableObject {
             context.insert(newTranslation)
         }
         
-        try? context.save()
+        do {
+            try context.save()
+            // print("TranslationManager: Saved DB for paragraph \(paragraphId)")
+        } catch {
+            print("TranslationManager: DB Save Error: \(error)")
+        }
     }
     
     // Сброс данных для новой книги
