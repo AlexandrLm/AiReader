@@ -69,24 +69,34 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         // Update appearance
         uiView.backgroundColor = UIColor(theme.backgroundColor)
         
-        // Update text if content changed, preserving scroll position
+        // Update text if content changed
         if uiView.attributedText != attributedText {
-            // Save current position
-            let savedOffset = uiView.contentOffset
-            let wasAtStart = savedOffset.y < 10
-            
-            // Update content
             uiView.attributedText = attributedText
             
-            // Restore position (only if not at start, otherwise leave at current position)
-            if !wasAtStart {
-                // Ensure offset is valid for new content size
-                let maxOffsetY = max(0, uiView.contentSize.height - uiView.bounds.height)
-                let clampedOffset = CGPoint(
-                    x: min(savedOffset.x, max(0, uiView.contentSize.width - uiView.bounds.width)),
-                    y: min(savedOffset.y, maxOffsetY)
-                )
-                uiView.setContentOffset(clampedOffset, animated: false)
+            // Restore position based on currentParagraphIndex (Anchor Paragraph Strategy)
+            if !isPagedMode && !paragraphRanges.isEmpty && currentParagraphIndex < paragraphRanges.count {
+                let range = paragraphRanges[currentParagraphIndex]
+                if range.location < uiView.attributedText.length {
+                    
+                    // Force layout to ensure we can get the rect
+                    uiView.layoutManager.ensureLayout(for: uiView.textContainer)
+                    
+                    let glyphRange = uiView.layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+                    var rect = uiView.layoutManager.boundingRect(forGlyphRange: glyphRange, in: uiView.textContainer)
+                    
+                    // Adjust for insets
+                    rect.origin.y += uiView.textContainerInset.top
+                    rect.origin.x += uiView.textContainerInset.left
+                    
+                    // We want to scroll so that this rect is at the top (minus some padding)
+                    // The textContainerInset.top already provides some padding from the view edge.
+                    let targetOffsetY = max(0, rect.origin.y - uiView.textContainerInset.top)
+                    
+                    // Clamp to valid scroll range
+                    let maxOffsetY = max(0, uiView.contentSize.height - uiView.bounds.height)
+                    
+                    uiView.setContentOffset(CGPoint(x: 0, y: min(targetOffsetY, maxOffsetY)), animated: false)
+                }
             }
         }
         
@@ -160,23 +170,43 @@ struct UnifiedReaderTextView: UIViewRepresentable {
                     }
                 }
             } else {
-                // For scroll mode, detect visible paragraph
-                guard let textView = scrollView as? UITextView else { return }
+                // For scroll mode, detect visible paragraph with Binary Search
+                guard let textView = scrollView as? UITextView, !parent.paragraphRanges.isEmpty else { return }
                 
-                let topPoint = CGPoint(x: 20, y: scrollView.contentOffset.y + parent.contentInsets.top + 50)
+                // Check point slightly below top inset
+                let searchY = scrollView.contentOffset.y + parent.contentInsets.top + 30
+                let searchPoint = CGPoint(x: 20, y: searchY)
                 
-                if let tapPosition = textView.closestPosition(to: topPoint) {
+                if let tapPosition = textView.closestPosition(to: searchPoint) {
                     let location = textView.offset(from: textView.beginningOfDocument, to: tapPosition)
                     
-                    // Find which paragraph this character belongs to
-                    for (index, range) in parent.paragraphRanges.enumerated() {
-                        if NSLocationInRange(location, range) {
+                    if let index = binarySearchRange(containing: location, in: parent.paragraphRanges) {
+                        if index != parent.currentParagraphIndex {
+                            // Debounce or directly report? Direct for now, parent handles logic
                             parent.onScrollPositionChanged?(index)
-                            break
                         }
                     }
                 }
             }
+        }
+        
+        private func binarySearchRange(containing location: Int, in ranges: [NSRange]) -> Int? {
+            var low = 0
+            var high = ranges.count - 1
+            
+            while low <= high {
+                let mid = (low + high) / 2
+                let range = ranges[mid]
+                
+                if NSLocationInRange(location, range) {
+                    return mid
+                } else if location < range.location {
+                    high = mid - 1
+                } else {
+                    low = mid + 1
+                }
+            }
+            return nil
         }
         
         func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {

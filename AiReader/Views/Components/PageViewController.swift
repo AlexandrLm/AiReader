@@ -40,12 +40,14 @@ struct PageViewController: UIViewControllerRepresentable {
     }
     
     func updateUIViewController(_ pageViewController: UIPageViewController, context: Context) {
-        // Only update if pages changed significantly or external index forced change
         context.coordinator.parent = self
         
+        // Update background color
+        pageViewController.view.backgroundColor = UIColor(theme.backgroundColor)
+        
         // Check if index changed externally (e.g. from TOC) and is not the current VC
-        if let currentVC = pageViewController.viewControllers?.first as? UIHostingController<CoreTextReaderView>,
-           let currentPage = currentVC.rootView.page as RenderPage? {
+        if let currentVC = pageViewController.viewControllers?.first as? SinglePageViewController,
+           let currentPage = currentVC.page {
             
             // Check if page content needs refresh (re-pagination occurred)
             // We check if the textStorage represents the same object identity
@@ -57,6 +59,10 @@ struct PageViewController: UIViewControllerRepresentable {
                  let newVC = context.coordinator.viewController(for: currentPageIndex)
                  pageViewController.setViewControllers([newVC], direction: direction, animated: false) // No animation for jump
             }
+        } else if (pageViewController.viewControllers?.isEmpty ?? true) && !pages.isEmpty {
+            // Initial load or recovery
+            let newVC = context.coordinator.viewController(for: currentPageIndex)
+            pageViewController.setViewControllers([newVC], direction: .forward, animated: false)
         }
     }
     
@@ -75,15 +81,13 @@ struct PageViewController: UIViewControllerRepresentable {
             guard index >= 0 && index < parent.pages.count else { return UIViewController() }
             
             let page = parent.pages[index]
-            let view = CoreTextReaderView(
-                page: page,
-                theme: parent.theme,
-                onTap: parent.onTap
-            )
             
-            let host = UIHostingController(rootView: view)
-            host.view.backgroundColor = UIColor(parent.theme.backgroundColor)
-            return host
+            // Use lightweight UIViewController instead of UIHostingController
+            let vc = SinglePageViewController()
+            vc.page = page
+            vc.theme = parent.theme
+            vc.onTap = parent.onTap
+            return vc
         }
         
         // MARK: - DataSource
@@ -92,8 +96,8 @@ struct PageViewController: UIViewControllerRepresentable {
             _ pageViewController: UIPageViewController,
             viewControllerBefore viewController: UIViewController
         ) -> UIViewController? {
-            guard let host = viewController as? UIHostingController<CoreTextReaderView> else { return nil }
-            let index = host.rootView.page.id
+            guard let host = viewController as? SinglePageViewController, let page = host.page else { return nil }
+            let index = page.id
             
             if index == 0 { return nil }
             return self.viewController(for: index - 1)
@@ -103,8 +107,8 @@ struct PageViewController: UIViewControllerRepresentable {
             _ pageViewController: UIPageViewController,
             viewControllerAfter viewController: UIViewController
         ) -> UIViewController? {
-            guard let host = viewController as? UIHostingController<CoreTextReaderView> else { return nil }
-            let index = host.rootView.page.id
+            guard let host = viewController as? SinglePageViewController, let page = host.page else { return nil }
+            let index = page.id
             
             if index >= parent.pages.count - 1 { return nil }
             return self.viewController(for: index + 1)
@@ -119,13 +123,74 @@ struct PageViewController: UIViewControllerRepresentable {
             transitionCompleted completed: Bool
         ) {
             if completed,
-               let visibleVC = pageViewController.viewControllers?.first as? UIHostingController<CoreTextReaderView> {
-                let newIndex = visibleVC.rootView.page.id
+               let visibleVC = pageViewController.viewControllers?.first as? SinglePageViewController,
+               let page = visibleVC.page {
+                let newIndex = page.id
                 // Update SwiftUI state asynchronously
                 DispatchQueue.main.async {
                     self.parent.currentPageIndex = newIndex
                 }
             }
+        }
+    }
+}
+
+/// A lightweight view controller to render a single page using CoreText
+class SinglePageViewController: UIViewController {
+    var page: RenderPage?
+    var theme: ReaderTheme?
+    var onTap: ((Int, UUID?) -> Void)?
+    
+    private var coreTextView: _CoreTextView?
+    
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        
+        let cv = _CoreTextView()
+        cv.page = page
+        
+        if let theme = theme {
+            view.backgroundColor = UIColor(theme.backgroundColor)
+            cv.backgroundColor = UIColor(theme.backgroundColor)
+        }
+        
+        // Add Frame
+        cv.frame = view.bounds
+        cv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        
+        // Add gesture
+        let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
+        cv.addGestureRecognizer(tap)
+        
+        view.addSubview(cv)
+        self.coreTextView = cv
+    }
+    
+    // Update theme if needed when view refreshes but usually new VC created
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        if let theme = theme {
+             view.backgroundColor = UIColor(theme.backgroundColor)
+             coreTextView?.backgroundColor = UIColor(theme.backgroundColor)
+        }
+    }
+    
+    @objc func handleTap(_ gesture: UITapGestureRecognizer) {
+        guard let page = page, let view = gesture.view as? _CoreTextView, let onTap = onTap else { return }
+        
+        let point = gesture.location(in: view)
+        // Adjust for drawing origin (RenderPage logic)
+        let offsetPoint = CGPoint(x: point.x - page.contentInsets.left, y: point.y - page.contentInsets.top)
+        
+        guard let lm = page.textContainer.layoutManager else { return }
+        
+        // Find character index
+        let index = lm.characterIndex(for: offsetPoint, in: page.textContainer, fractionOfDistanceBetweenInsertionPoints: nil)
+        
+        // Check bounds
+        if index < page.textStorage.length {
+            let paragraphId = page.textStorage.attribute(.paragraphId, at: index, effectiveRange: nil) as? UUID
+            onTap(index, paragraphId)
         }
     }
 }

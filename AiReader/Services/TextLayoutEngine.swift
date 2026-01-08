@@ -157,23 +157,13 @@ actor TextLayoutEngine {
             // Record start location
             let startLocation = result.length
             
-            // Use translation if available, otherwise original text
-            let displayText = translations[paragraph.id] ?? paragraph.content
-            
-            // Create styled string
-            var paraString: NSMutableAttributedString
-            
-            switch paragraph.type {
-            case .header:
-                paraString = makeHeaderAttrString(displayText, settings: settings, theme: theme)
-            case .subtitle:
-                paraString = makeSubtitleAttrString(displayText, settings: settings, theme: theme)
-            case .text:
-                paraString = makeBodyAttrString(displayText, settings: settings, theme: theme)
-            }
-            
-            // Add paragraph ID attribute
-            paraString.addAttribute(.paragraphId, value: paragraph.id, range: NSRange(location: 0, length: paraString.length))
+            // Create styled string using helper
+            let paraString = createStyledParagraph(
+                paragraph: paragraph,
+                translation: translations[paragraph.id],
+                settings: settings,
+                theme: theme
+            )
             
             result.append(paraString)
             
@@ -181,7 +171,10 @@ actor TextLayoutEngine {
             paragraphRanges.append(NSRange(location: startLocation, length: paraString.length))
             
             // Add separator
-            let separator = NSAttributedString(string: "\n", attributes: paraString.attributes(at: 0, effectiveRange: nil))
+            // Use explicit nil cast to resolve "nil requires contextual type" if needed, 
+            // or just use attributes from start of string.
+            let attributes = paraString.length > 0 ? paraString.attributes(at: 0, effectiveRange: nil) : [:]
+            let separator = NSAttributedString(string: "\n", attributes: attributes)
             result.append(separator)
         }
         
@@ -202,37 +195,46 @@ actor TextLayoutEngine {
         
         for (index, paragraph) in content.paragraphs.enumerated() {
             indexMap[paragraph.id] = index
-            // startLocation removed
             
-            // Create refined styling
-            var paraString: NSMutableAttributedString
+            let paraString = createStyledParagraph(
+                paragraph: paragraph,
+                translation: nil,
+                settings: settings,
+                theme: theme
+            )
             
-            switch paragraph.type {
-            case .header:
-                paraString = makeHeaderAttrString(paragraph.content, settings: settings, theme: theme)
-            case .subtitle:
-                paraString = makeSubtitleAttrString(paragraph.content, settings: settings, theme: theme)
-            case .text:
-                paraString = makeBodyAttrString(paragraph.content, settings: settings, theme: theme)
-            }
-            
-            // Add custom attribute for identification
-            paraString.addAttribute(.paragraphId, value: paragraph.id, range: NSRange(location: 0, length: paraString.length))
-            
-            // Append
             result.append(paraString)
             
-            // Append spacing (newline) if not the last one, or use paragraph spacing in attributes
-            // Using actual newlines makes it easier for TextKit to break lines naturally?
-            // Actually, we should rely on NSParagraphStyle.paragraphSpacing.
-            // But we need a newline character to separate paragraphs safely in the storage so they don't merge?
-            // Yes, standard practice is to separate paragraphs by \n and apply attributes.
-            
-            let separator = NSAttributedString(string: "\n", attributes: paraString.attributes(at: 0, effectiveRange: nil))
+            let attributes = paraString.length > 0 ? paraString.attributes(at: 0, effectiveRange: nil) : [:]
+            let separator = NSAttributedString(string: "\n", attributes: attributes)
             result.append(separator)
         }
         
         return (result, indexMap)
+    }
+    
+    private func createStyledParagraph(
+        paragraph: Paragraph, // Fixed type from BookParagraph to Paragraph
+        translation: String?,
+        settings: ReaderSettings,
+        theme: ReaderTheme
+    ) -> NSMutableAttributedString {
+        let displayText = translation ?? paragraph.content
+        var paraString: NSMutableAttributedString
+        
+        switch paragraph.type {
+        case .header:
+            paraString = makeHeaderAttrString(displayText, settings: settings, theme: theme)
+        case .subtitle:
+            paraString = makeSubtitleAttrString(displayText, settings: settings, theme: theme)
+        case .text:
+            paraString = makeBodyAttrString(displayText, settings: settings, theme: theme)
+        }
+        
+        // Add paragraph ID attribute
+        paraString.addAttribute(.paragraphId, value: paragraph.id, range: NSRange(location: 0, length: paraString.length))
+        
+        return paraString
     }
     
     private func getFont(settings: ReaderSettings, size: CGFloat, bold: Bool = false) -> UIFont {
