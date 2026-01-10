@@ -69,7 +69,7 @@ struct SkeletonLoaderView: View {
                 .init(color: highlightColor, location: shimmerOffset),
                 .init(color: baseColor, location: min(1, shimmerOffset + 0.3)),
                 .init(color: baseColor, location: 1)
-            ]),
+            ].sorted { $0.location < $1.location }),
             startPoint: .leading,
             endPoint: .trailing
         )

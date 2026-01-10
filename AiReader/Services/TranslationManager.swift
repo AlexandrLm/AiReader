@@ -131,6 +131,9 @@ class TranslationManager: ObservableObject {
         isTranslating = true
         errorMessage = nil
         
+        // CRITICAL FIX: Capture bookId before async Task to prevent saving to wrong book
+        let capturedBookId = self.bookId
+        
         Task {
             do {
                 let translatedSegments = try await service.translateBatch(
@@ -145,6 +148,13 @@ class TranslationManager: ObservableObject {
                 await MainActor.run { [weak self] in
                     guard let self = self else { return }
                     
+                    // CRITICAL: Verify book hasn't changed during translation
+                    guard self.bookId == capturedBookId else {
+                        print("⚠️ TranslationManager: Book changed during translation. Discarding \(translatedSegments.count) translations for old book")
+                        self.isTranslating = false
+                        return
+                    }
+                    
                     if translatedSegments.isEmpty {
                          print("TranslationManager: Empty translation response")
                          self.isTranslating = false
@@ -153,15 +163,19 @@ class TranslationManager: ObservableObject {
                     
                     print("TranslationManager: Saving translations to cache and DB")
                     
-                    // Обновляем словарь и БД
+                    // ОПТИМИЗАЦИЯ: Сначала обновляем кэш в памяти, потом делаем ОДИН batch save в БД
+                    var translationsToSave: [(UUID, String)] = []
                     for segment in translatedSegments {
                         if let uuid = UUID(uuidString: segment.id) {
                             self.translations[uuid] = segment.text
-                            self.saveToDatabase(paragraphId: uuid, text: segment.text)
+                            translationsToSave.append((uuid, segment.text))
                         }
                     }
                     
-                    print("TranslationManager: Translations saved successfully")
+                    // Пакетное сохранение — один раз!
+                    self.saveBatchToDatabase(translations: translationsToSave)
+                    
+                    print("TranslationManager: Batch saved \(translationsToSave.count) translations")
                     
                     self.isTranslating = false
                     
@@ -263,33 +277,44 @@ class TranslationManager: ObservableObject {
         }
     }
     
-    private func saveToDatabase(paragraphId: UUID, text: String) {
-        guard let context = modelContext, let bookId = bookId else { 
-            print("TranslationManager: Save failed - missing context or bookId")
-            return 
+    /// ОПТИМИЗИРОВАННЫЙ Batch Save: сохраняет все переводы за один вызов context.save()
+    private func saveBatchToDatabase(translations: [(UUID, String)]) {
+        guard let context = modelContext, let bookId = bookId else {
+            print("TranslationManager: Batch save failed - missing context or bookId")
+            return
         }
+        guard !translations.isEmpty else { return }
         
-        // Проверяем, есть ли уже такой перевод (избегаем дублей)
-        // Ищем по paragraphId глобально, чтобы переиспользовать перевод, если книга была переимпортирована
+        // 1. Собираем все paragraphId, которые нужно сохранить
+        let paragraphIds = translations.map { $0.0 }
+        
+        // 2. Одним запросом достаем все существующие переводы для этих ID
         let descriptor = FetchDescriptor<Translation>(
-            predicate: #Predicate { $0.paragraphId == paragraphId }
+            predicate: #Predicate { $0.bookId == bookId }
         )
         
-        if let existing = try? context.fetch(descriptor).first {
-            existing.text = text
-            // ВАЖНО: Обновляем bookId, чтобы привязать "сироту" к текущей книге
-            // Это решает проблему, когда после переимпорта книги переводы переставали загружаться
-            existing.bookId = bookId
-        } else {
-            let newTranslation = Translation(bookId: bookId, paragraphId: paragraphId, text: text)
-            context.insert(newTranslation)
+        var existingMap: [UUID: Translation] = [:]
+        if let existingTranslations = try? context.fetch(descriptor) {
+            for t in existingTranslations where paragraphIds.contains(t.paragraphId) {
+                existingMap[t.paragraphId] = t
+            }
         }
         
+        // 3. Обновляем существующие или создаем новые
+        for (paragraphId, text) in translations {
+            if let existing = existingMap[paragraphId] {
+                existing.text = text
+            } else {
+                let newTranslation = Translation(bookId: bookId, paragraphId: paragraphId, text: text)
+                context.insert(newTranslation)
+            }
+        }
+        
+        // 4. ОДИН раз сохраняем контекст
         do {
             try context.save()
-            // print("TranslationManager: Saved DB for paragraph \(paragraphId)")
         } catch {
-            print("TranslationManager: DB Save Error: \(error)")
+            print("TranslationManager: Batch DB Save Error: \(error)")
         }
     }
     

@@ -51,6 +51,9 @@ struct ReaderView: View {
     @State private var viewSize: CGSize = .zero
     @State private var safeArea: UIEdgeInsets = .zero
     
+    // OPTIMIZATION: Debounce task for translation updates
+    @State private var translationUpdateTask: Task<Void, Never>?
+    
     var body: some View {
         GeometryReader { outerGeo in
             makeMainStack(
@@ -144,9 +147,15 @@ struct ReaderView: View {
             triggerRecalculate()
         }
         .onChange(of: translationManager.translations) { _, _ in
-            // Refresh when new translations arrive efficiently
+            // OPTIMIZATION: Debounce translation updates to avoid 20+ calls when batch completes
             if viewModel.showTranslationMode {
-                updateTranslationsOnly()
+                translationUpdateTask?.cancel()
+                translationUpdateTask = Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 100_000_000) // 100ms debounce
+                    if !Task.isCancelled {
+                        updateTranslationsOnly()
+                    }
+                }
             }
         }
         // Recalculate on settings change

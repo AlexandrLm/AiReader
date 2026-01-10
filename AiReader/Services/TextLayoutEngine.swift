@@ -319,7 +319,25 @@ actor TextLayoutEngine {
         return paraString
     }
     
+    // OPTIMIZATION: Font cache to avoid recreating UIFont objects
+    private nonisolated(unsafe) static var fontCache: [String: UIFont] = [:]
+    
     private nonisolated func getFont(settings: ReaderSettings, size: CGFloat, bold: Bool = false) -> UIFont {
+        // Generate cache key from font parameters
+        let designName: String
+        switch settings.fontDesign.design {
+        case .serif: designName = "serif"
+        case .rounded: designName = "rounded"
+        case .monospaced: designName = "mono"
+        default: designName = "default"
+        }
+        let cacheKey = "\(size)-\(designName)-\(bold)"
+        
+        // Check cache first
+        if let cachedFont = Self.fontCache[cacheKey] {
+            return cachedFont
+        }
+        
         // Convert SwiftUI Font.Design to UIFontDescriptor.SystemDesign
         let systemDesign: UIFontDescriptor.SystemDesign
         switch settings.fontDesign.design {
@@ -335,7 +353,12 @@ actor TextLayoutEngine {
             descriptor = descriptor.withSymbolicTraits(.traitBold) ?? descriptor
         }
         
-        return UIFont(descriptor: descriptor, size: size)
+        let font = UIFont(descriptor: descriptor, size: size)
+        
+        // Store in cache
+        Self.fontCache[cacheKey] = font
+        
+        return font
     }
     
     private nonisolated func makeHeaderAttrString(_ text: String, settings: ReaderSettings, theme: ReaderTheme) -> NSMutableAttributedString {
