@@ -143,8 +143,8 @@ struct ReaderView: View {
             if isTranslation {
                 translationManager.ensureTranslation(for: viewModel.currentVisibleIndex)
             }
-            // Refresh content to show/hide translations
-            triggerRecalculate()
+            // FIX: Force rebuild content to apply/remove translations from DB
+            triggerRecalculate(forceRebuild: true)
         }
         .onChange(of: translationManager.translations) { _, _ in
             // OPTIMIZATION: Debounce translation updates to avoid 20+ calls when batch completes
@@ -158,22 +158,14 @@ struct ReaderView: View {
                 }
             }
         }
-        // Recalculate on settings change
-        .onChange(of: fontSize) { _, _ in triggerRecalculate() }
-        .onChange(of: fontDesign) { _, _ in triggerRecalculate() }
-        .onChange(of: lineSpacing) { _, _ in triggerRecalculate() }
-        .onChange(of: paragraphSpacing) { _, _ in triggerRecalculate() }
-        .onChange(of: isPagedMode) { _, isPaged in
-             // Ensure content is ready when switching modes
-            Task {
-                let settings = ReaderSettings(fontSize: fontSize, fontDesign: fontDesign, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing, isPagedMode: isPaged)
-                let translations = viewModel.showTranslationMode ? translationManager.translations : [:]
-                // Use geometry proxy size if available via mainStack arg, but we don't have it here easily.
-                // We'll rely on view update or pass it. 
-                // Actually, ReaderView body has GeometryReader 'outerGeo'. 
-                // We'll trigger a recalculate which handles it
-                triggerRecalculate()
-            }
+        // Recalculate on settings change - force rebuild since settings affect layout
+        .onChange(of: fontSize) { _, _ in triggerRecalculate(forceRebuild: true) }
+        .onChange(of: fontDesign) { _, _ in triggerRecalculate(forceRebuild: true) }
+        .onChange(of: lineSpacing) { _, _ in triggerRecalculate(forceRebuild: true) }
+        .onChange(of: paragraphSpacing) { _, _ in triggerRecalculate(forceRebuild: true) }
+        .onChange(of: isPagedMode) { _, _ in
+            // Ensure content is ready when switching modes
+            triggerRecalculate(forceRebuild: true)
         }
         // Translation sync for pages
         .onChange(of: viewModel.currentPageIndex) { _, newIndex in
@@ -219,7 +211,7 @@ struct ReaderView: View {
         }
     }
     
-    private func triggerRecalculate(showLoading: Bool = true) {
+    private func triggerRecalculate(showLoading: Bool = true, forceRebuild: Bool = false) {
         guard viewSize != .zero else { return }
         
         Task {
@@ -231,7 +223,8 @@ struct ReaderView: View {
                 theme: theme,
                 translations: translations,
                 size: viewSize,
-                safeArea: safeArea
+                safeArea: safeArea,
+                forceRebuild: forceRebuild
             )
         }
     }

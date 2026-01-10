@@ -102,17 +102,18 @@ class ReaderViewModel: ObservableObject {
     }
     
     // Ensure content is ready for the target mode
-    func ensureContentForMode(settings: ReaderSettings, theme: ReaderTheme, translations: [UUID: String], size: CGSize, safeArea: UIEdgeInsets) async {
+    // forceRebuild: Set to true when translation mode toggles to reapply translations
+    func ensureContentForMode(settings: ReaderSettings, theme: ReaderTheme, translations: [UUID: String], size: CGSize, safeArea: UIEdgeInsets, forceRebuild: Bool = false) async {
         if settings.isPagedMode {
-            // Need pages
-            if pages.isEmpty || textStorage == nil {
+            // Need pages - rebuild if forced OR if empty/nil
+            if forceRebuild || pages.isEmpty || textStorage == nil {
                 await calculatePages(size: size, safeArea: safeArea, settings: settings, theme: theme, translations: translations)
             }
             // Ensure we are at the right page for current visible index
             restorePageIndex()
         } else {
-            // Need unified storage
-            if unifiedTextStorage == nil {
+            // Need unified storage - rebuild if forced OR if nil
+            if forceRebuild || unifiedTextStorage == nil {
                 await prepareUnifiedContent(settings: settings, theme: theme, translations: translations)
             }
             // Scroll target should be set by view when it appears, but we can hint it
