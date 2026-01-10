@@ -14,21 +14,39 @@ struct CoreTextReaderView: UIViewRepresentable {
     // Action when user taps on text. Returns global char index and paragraph ID
     var onTap: ((Int, UUID?) -> Void)?
     
-    func makeUIView(context: Context) -> _CoreTextView {
-        let view = _CoreTextView()
+    func makeUIView(context: Context) -> _PageTextView {
+        let view = _PageTextView(usingTextLayoutManager: true)
+        view.isEditable = false
+        view.isSelectable = true
+        view.isScrollEnabled = false
         view.backgroundColor = UIColor(theme.backgroundColor)
+        view.textContainerInset = .zero
+        view.textContainer.lineFragmentPadding = 0
         
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
+        tap.delegate = context.coordinator
         view.addGestureRecognizer(tap)
         
         return view
     }
     
-    func updateUIView(_ uiView: _CoreTextView, context: Context) {
-        uiView.page = page
+    func updateUIView(_ uiView: _PageTextView, context: Context) {
         uiView.backgroundColor = UIColor(theme.backgroundColor)
         context.coordinator.page = page
         context.coordinator.onTap = onTap
+        
+        // Set text from the page's text storage if it changed
+        // Extract the substring for this page using the range
+        let charRange = page.range
+        if charRange.location + charRange.length <= page.textStorage.length {
+            let pageText = page.textStorage.attributedSubstring(from: charRange)
+            if uiView.attributedText != pageText {
+                uiView.attributedText = pageText
+            }
+        }
+        
+        // Apply insets
+        uiView.textContainerInset = page.contentInsets
     }
     
     func makeCoordinator() -> Coordinator {
@@ -36,67 +54,42 @@ struct CoreTextReaderView: UIViewRepresentable {
     }
     
     // MARK: - Coordinator
-    class Coordinator: NSObject {
+    class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var page: RenderPage?
         var onTap: ((Int, UUID?) -> Void)?
         
         @objc func handleTap(_ gesture: UITapGestureRecognizer) {
-            guard let page = page, let view = gesture.view as? _CoreTextView, let onTap = onTap else { return }
+            guard let page = page, let textView = gesture.view as? UITextView, let onTap = onTap else { return }
             
-            let point = gesture.location(in: view)
-            // Adjust for drawing origin
-            let offsetPoint = CGPoint(x: point.x - page.contentInsets.left, y: point.y - page.contentInsets.top)
+            let point = gesture.location(in: textView)
             
-            // Find character index
-            guard let lm = page.textContainer.layoutManager else { return }
-            
-            // Convert point to container coordinates
-            let index = lm.characterIndex(for: offsetPoint, in: page.textContainer, fractionOfDistanceBetweenInsertionPoints: nil)
-            
-            // Check if index is valid within the text length
-            if index < page.textStorage.length {
-                // Get attributes to find paragraph ID
-                let paragraphId = page.textStorage.attribute(.paragraphId, at: index, effectiveRange: nil) as? UUID
+            // Use UITextView's standard hit testing
+            if let tapPosition = textView.closestPosition(to: point) {
+                let location = textView.offset(from: textView.beginningOfDocument, to: tapPosition)
                 
-                // Return global index (relative to storage, which IS global for the book)
-                onTap(index, paragraphId)
+                // Location is relative to the page substring, convert to global index
+                let globalIndex = page.range.location + location
+                
+                // Get paragraph ID from the main text storage
+                if globalIndex < page.textStorage.length {
+                    let paragraphId = page.textStorage.attribute(.paragraphId, at: globalIndex, effectiveRange: nil) as? UUID
+                    onTap(globalIndex, paragraphId)
+                } else {
+                    onTap(-1, nil)
+                }
+            } else {
+                onTap(-1, nil)
             }
         }
-    }
-}
-
-// MARK: - Internal UIView
-class _CoreTextView: UIView {
-    var page: RenderPage? {
-        didSet {
-            setNeedsDisplay()
+        
+        // Allow tap alongside selection
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            return true
         }
     }
-    
-    override func draw(_ rect: CGRect) {
-        guard let page = page, let lm = page.textContainer.layoutManager else { return }
-        
-        // Get the glyph range for this page's text container
-        let range = lm.glyphRange(for: page.textContainer)
-        
-        // Calculate origin with insets
-        let origin = CGPoint(x: page.contentInsets.left, y: page.contentInsets.top)
-        
-        // Draw background and glyphs
-        lm.drawBackground(forGlyphRange: range, at: origin)
-        lm.drawGlyphs(forGlyphRange: range, at: origin)
-    }
-    
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        self.isOpaque = true
-        self.contentMode = .redraw
-    }
-    
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
-        self.isOpaque = true
-        self.contentMode = .redraw
-    }
 }
 
+// MARK: - Internal UITextView subclass for cleaner page rendering
+class _PageTextView: UITextView {
+    // No custom draw needed - UITextView handles everything with TextKit 2
+}

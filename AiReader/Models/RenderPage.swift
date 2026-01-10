@@ -8,12 +8,11 @@
 import Foundation
 import UIKit
 
-/// Represents a single page of text laid out by TextKit
+/// Represents a single page of text for paged reading mode
 struct RenderPage: Identifiable {
     let id: Int // Page index
-    let range: NSRange
+    let range: NSRange // Character range (not glyph range) for this page
     let textStorage: NSTextStorage
-    let textContainer: NSTextContainer
     
     // Layout info
     let contentInsets: UIEdgeInsets

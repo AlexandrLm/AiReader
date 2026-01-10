@@ -131,9 +131,8 @@ actor TextLayoutEngine {
             
             pages.append(RenderPage(
                 id: pageIndex,
-                range: pageGlyphRange,
+                range: charRange,
                 textStorage: textStorage,
-                textContainer: textContainer,
                 contentInsets: contentInsets,
                 startParagraphIndex: startIdx,
                 endParagraphIndex: endIdx

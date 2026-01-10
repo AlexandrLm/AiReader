@@ -135,62 +135,86 @@ struct PageViewController: UIViewControllerRepresentable {
     }
 }
 
-/// A lightweight view controller to render a single page using CoreText
-class SinglePageViewController: UIViewController {
+/// A lightweight view controller to render a single page using UITextView (TextKit 2)
+class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
     var page: RenderPage?
     var theme: ReaderTheme?
     var onTap: ((Int, UUID?) -> Void)?
     
-    private var coreTextView: _CoreTextView?
+    private var textView: UITextView?
     
     override func viewDidLoad() {
         super.viewDidLoad()
         
-        let cv = _CoreTextView()
-        cv.page = page
+        let tv = UITextView(usingTextLayoutManager: true)
+        tv.isEditable = false
+        tv.isSelectable = true
+        tv.isScrollEnabled = false
+        tv.textContainerInset = .zero
+        tv.textContainer.lineFragmentPadding = 0
         
         if let theme = theme {
             view.backgroundColor = UIColor(theme.backgroundColor)
-            cv.backgroundColor = UIColor(theme.backgroundColor)
+            tv.backgroundColor = UIColor(theme.backgroundColor)
+        }
+        
+        // Set text from page
+        if let page = page {
+            tv.textContainerInset = page.contentInsets
+            let charRange = page.range
+            if charRange.location + charRange.length <= page.textStorage.length {
+                tv.attributedText = page.textStorage.attributedSubstring(from: charRange)
+            }
         }
         
         // Add Frame
-        cv.frame = view.bounds
-        cv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        tv.frame = view.bounds
+        tv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         
         // Add gesture
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
-        cv.addGestureRecognizer(tap)
+        tap.delegate = self
+        tv.addGestureRecognizer(tap)
         
-        view.addSubview(cv)
-        self.coreTextView = cv
+        view.addSubview(tv)
+        self.textView = tv
     }
     
-    // Update theme if needed when view refreshes but usually new VC created
+    // Update theme if needed when view refreshes
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         if let theme = theme {
-             view.backgroundColor = UIColor(theme.backgroundColor)
-             coreTextView?.backgroundColor = UIColor(theme.backgroundColor)
+            view.backgroundColor = UIColor(theme.backgroundColor)
+            textView?.backgroundColor = UIColor(theme.backgroundColor)
         }
     }
     
     @objc func handleTap(_ gesture: UITapGestureRecognizer) {
-        guard let page = page, let view = gesture.view as? _CoreTextView, let onTap = onTap else { return }
+        guard let page = page, let textView = gesture.view as? UITextView, let onTap = onTap else { return }
         
-        let point = gesture.location(in: view)
-        // Adjust for drawing origin (RenderPage logic)
-        let offsetPoint = CGPoint(x: point.x - page.contentInsets.left, y: point.y - page.contentInsets.top)
+        let point = gesture.location(in: textView)
         
-        guard let lm = page.textContainer.layoutManager else { return }
-        
-        // Find character index
-        let index = lm.characterIndex(for: offsetPoint, in: page.textContainer, fractionOfDistanceBetweenInsertionPoints: nil)
-        
-        // Check bounds
-        if index < page.textStorage.length {
-            let paragraphId = page.textStorage.attribute(.paragraphId, at: index, effectiveRange: nil) as? UUID
-            onTap(index, paragraphId)
+        // Use UITextView's standard hit testing
+        if let tapPosition = textView.closestPosition(to: point) {
+            let location = textView.offset(from: textView.beginningOfDocument, to: tapPosition)
+            
+            // Location is relative to the page substring, convert to global index
+            let globalIndex = page.range.location + location
+            
+            // Get paragraph ID from the main text storage
+            if globalIndex < page.textStorage.length {
+                let paragraphId = page.textStorage.attribute(.paragraphId, at: globalIndex, effectiveRange: nil) as? UUID
+                onTap(globalIndex, paragraphId)
+            } else {
+                onTap(-1, nil)
+            }
+        } else {
+            onTap(-1, nil)
         }
+    }
+    
+    // Allow tap alongside selection
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        return true
     }
 }

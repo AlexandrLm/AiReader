@@ -24,8 +24,8 @@ struct UnifiedReaderTextView: UIViewRepresentable {
     var onTap: ((Int, UUID?) -> Void)?
     
     func makeUIView(context: Context) -> UITextView {
-        // Explicitly opt-out of TextKit 2 to avoid compatibility warnings when using layoutManager
-        let textView = UITextView(usingTextLayoutManager: false)
+        // Enable TextKit 2 for modern layout and performance
+        let textView = UITextView(usingTextLayoutManager: true)
         textView.isEditable = false
         textView.isSelectable = true
         textView.showsVerticalScrollIndicator = true
@@ -64,49 +64,43 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         }
         
         // Restore position based on currentParagraphIndex (Anchor Paragraph Strategy)
-        // We verify if we need to scroll: either text changed OR the requested index changed significantly
         if !paragraphRanges.isEmpty && currentParagraphIndex < paragraphRanges.count {
             let range = paragraphRanges[currentParagraphIndex]
-            
-            // Logic to determine if we should scroll
-            // 1. If text just loaded/changed (checked above, but we need to act)
-            // 2. OR if we engaged a navigation action (detected by a flag or external state? ideally compare with current visible)
             
             let shouldScroll: Bool
             if uiView.attributedText != attributedText {
                 shouldScroll = true
             } else {
-                // Check if current visible rect roughly matches target
-                // For now, simpler: Scroll if the target is not visible?
-                // Or: rely on parent to only change currentParagraphIndex when intended.
-                // The issue: Scroll updates currentParagraphIndex. We shouldn't loop back.
-                // We trust the parent. But parent updates on scroll.
-                // Solution: check if the 'currentParagraphIndex' is what we just reported.
-                // In Coordinator.scrollViewDidScroll we can store the last reported index.
                 shouldScroll = (context.coordinator.lastReportedIndex != currentParagraphIndex)
             }
 
             if shouldScroll && range.location < uiView.attributedText.length {
-                 // Force layout to ensure we can get the rect
-                 uiView.layoutManager.ensureLayout(for: uiView.textContainer)
-                 
-                 let glyphRange = uiView.layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-                 var rect = uiView.layoutManager.boundingRect(forGlyphRange: glyphRange, in: uiView.textContainer)
-                 
-                 // Adjust for insets
-                 rect.origin.y += uiView.textContainerInset.top
-                 rect.origin.x += uiView.textContainerInset.left
-                 
-                 // We want to scroll so that this rect is at the top (minus some padding)
-                 let targetOffsetY = max(0, rect.origin.y - uiView.textContainerInset.top)
-                 
-                 // Clamp to valid scroll range
-                 let maxOffsetY = max(0, uiView.contentSize.height - uiView.bounds.height)
-                 
-                 if abs(uiView.contentOffset.y - targetOffsetY) > 20 { // Threshold to prevent jitter
-                     uiView.setContentOffset(CGPoint(x: 0, y: min(targetOffsetY, maxOffsetY)), animated: false)
-                     context.coordinator.lastReportedIndex = currentParagraphIndex // Sync so we don't loop
-                 }
+                // TextKit 2: Use textLayoutManager for position
+                if let textLayoutManager = uiView.textLayoutManager,
+                   let textContentStorage = textLayoutManager.textContentManager as? NSTextContentStorage {
+                    
+                    // Convert NSRange to NSTextLocation
+                    let documentRange = textContentStorage.documentRange
+                    if let startLocation = textContentStorage.location(documentRange.location, offsetBy: range.location) {
+                        
+                        // Get the text layout fragment for this location
+                        var targetRect: CGRect? = nil
+                        textLayoutManager.enumerateTextLayoutFragments(from: startLocation, options: [.ensuresLayout]) { fragment in
+                            targetRect = fragment.layoutFragmentFrame
+                            return false // Stop after the first fragment
+                        }
+                        
+                        if let rect = targetRect {
+                            let targetOffsetY = max(0, rect.origin.y + uiView.textContainerInset.top - 10)
+                            let maxOffsetY = max(0, uiView.contentSize.height - uiView.bounds.height)
+                            
+                            if abs(uiView.contentOffset.y - targetOffsetY) > 20 {
+                                uiView.setContentOffset(CGPoint(x: 0, y: min(targetOffsetY, maxOffsetY)), animated: false)
+                                context.coordinator.lastReportedIndex = currentParagraphIndex
+                            }
+                        }
+                    }
+                }
             }
         }
     }
