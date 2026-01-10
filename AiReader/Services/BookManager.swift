@@ -301,6 +301,62 @@ class BookManager: ObservableObject {
         return nil
     }
     
+    /// Preloads covers for a batch of books in parallel.
+    /// This improves scrolling performance in the library view.
+    /// - Parameter books: Array of books to preload covers for
+    /// - Parameter limit: Maximum number of covers to preload (default 20)
+    nonisolated func preloadCovers(for books: [Book], limit: Int = 20) async {
+        let booksToPreload = Array(books.prefix(limit))
+        
+        await withTaskGroup(of: (NSString, UIImage?).self) { group in
+            for book in booksToPreload {
+                let key = book.fileName as NSString
+                let coverURL = book.coverUrl
+                
+                group.addTask {
+                    // Load image on background thread (nonisolated)
+                    let image = self.downsampledImageNonisolated(at: coverURL, targetWidth: 200)
+                    return (key, image)
+                }
+            }
+            
+            // Collect results and cache on main actor
+            for await (key, image) in group {
+                if let image = image {
+                    await MainActor.run {
+                        self.coverCache.setObject(image, forKey: key)
+                    }
+                }
+            }
+        }
+    }
+    
+    /// Nonisolated version for background thread usage
+    private nonisolated func downsampledImageNonisolated(at url: URL, targetWidth: CGFloat) -> UIImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceShouldCache: false
+        ]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, options as CFDictionary) else {
+            return nil
+        }
+        
+        let downsampleOptions: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: targetWidth * 3 // Approximate for high DPI
+        ]
+        
+        guard let downsampledImage = CGImageSourceCreateThumbnailAtIndex(source, 0, downsampleOptions as CFDictionary) else {
+            if let data = try? Data(contentsOf: url) {
+                return UIImage(data: data)
+            }
+            return nil
+        }
+        
+        return UIImage(cgImage: downsampledImage)
+    }
+    
     /// Downsample image to target width while preserving aspect ratio.
     /// This reduces memory footprint significantly for large cover images.
     private func downsampledImage(at url: URL, targetWidth: CGFloat) -> UIImage? {

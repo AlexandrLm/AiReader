@@ -205,12 +205,17 @@ struct ReaderView: View {
         }
         .sheet(isPresented: $viewModel.showTOC) {
             if let content = viewModel.bookContent {
-                ChaptersView(chapters: content.chapters, currentParagraphIndex: viewModel.currentVisibleIndex) { index in
-                     viewModel.showTOC = false
-                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                         viewModel.navigateToParagraph(index, isPagedMode: isPagedMode)
-                     }
-                }
+                ChaptersView(
+                    chapters: content.chapters,
+                    currentParagraphIndex: viewModel.currentVisibleIndex,
+                    totalParagraphs: content.paragraphs.count,
+                    onSelect: { index in
+                        viewModel.showTOC = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                            viewModel.navigateToParagraph(index, isPagedMode: isPagedMode)
+                        }
+                    }
+                )
             }
         }
     }

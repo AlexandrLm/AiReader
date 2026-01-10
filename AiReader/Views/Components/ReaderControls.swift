@@ -66,6 +66,7 @@ struct ReaderControls: View {
             .background(.ultraThinMaterial)
             .cornerRadius(20)
             .shadow(color: .black.opacity(0.1), radius: 5, y: 2)
+            .accessibilityLabel("Прогресс чтения \(Int(calculateProgress() * 100)) процентов")
         }
         .padding(.horizontal)
         .padding(.top, 50)
@@ -78,6 +79,8 @@ struct ReaderControls: View {
                 controlButton(icon: "list.bullet") {
                     viewModel.showTOC.toggle()
                 }
+                .accessibilityLabel("Содержание")
+                .accessibilityHint("Открывает список глав книги")
                 
                 divider
                 
@@ -85,11 +88,16 @@ struct ReaderControls: View {
                 controlButton(icon: "textformat.size") {
                     viewModel.showSettings.toggle()
                 }
+                .accessibilityLabel("Настройки текста")
+                .accessibilityHint("Открывает меню настроек шрифта и темы")
                 
                 divider
                 
                 // Translation Toggle
                 translationButton
+                    .accessibilityLabel(viewModel.showTranslationMode ? "Выключить перевод" : "Включить перевод")
+                    .accessibilityHint("Переключает перевод на русский язык")
+                    .accessibilityValue(viewModel.showTranslationMode ? "Включен" : "Выключен")
             }
             .padding(8)
             .background(.ultraThinMaterial)

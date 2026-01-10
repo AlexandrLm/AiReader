@@ -179,6 +179,9 @@ struct LibraryView: View {
                                             insertion: .move(edge: .bottom).combined(with: .opacity),
                                             removal: .opacity
                                         ))
+                                        // MARK: - Accessibility (NEW)
+                                        .accessibilityLabel("Открыть \(book.title)")
+                                        .accessibilityHint("Автор: \(book.author). Прогресс: \(Int(book.progress * 100)) процентов")
                                         .contextMenu {
                                             Button(role: .destructive) {
                                                 bookToDelete = book
@@ -216,6 +219,9 @@ struct LibraryView: View {
                                         .shadow(color: .blue.opacity(0.4), radius: 10, x: 0, y: 10)
                                 )
                         }
+                        // MARK: - Accessibility (NEW)
+                        .accessibilityLabel("Добавить книгу")
+                        .accessibilityHint("Открывает выбор файла для импорта книги")
                         .padding(.trailing, 24)
                         .padding(.bottom, 24)
                     }
@@ -267,6 +273,15 @@ struct LibraryView: View {
         }
         // MARK: - Toast Notification (NEW)
         .toast($toast)
+        // MARK: - Preload Covers (NEW)
+        .task {
+            await bookManager.preloadCovers(for: filteredAndSortedBooks)
+        }
+        .onChange(of: selectedFilter) { _, _ in
+            Task {
+                await bookManager.preloadCovers(for: filteredAndSortedBooks)
+            }
+        }
     }
     
     // MARK: - UI Components
