@@ -217,6 +217,9 @@ class BookManager: ObservableObject {
     
     // MARK: - Progress & Content
     
+    // Pending save state for forceSave
+    private var pendingSave: (bookId: UUID, position: Int, total: Int?)?
+    
     func saveProgress(for bookId: UUID, position: Int, total: Int? = nil) {
         // 1. Обновляем модель в памяти мгновенно
         if let index = books.firstIndex(where: { $0.id == bookId }) {
@@ -228,29 +231,35 @@ class BookManager: ObservableObject {
             }
         }
         
-        // 2. Отменяем предыдущую задачу записи
+        // 2. Сохраняем состояние для forceSave
+        pendingSave = (bookId, position, total)
+        
+        // 3. Отменяем предыдущую задачу записи
         saveTask?.cancel()
         
-        // 3. Создаем новую задачу с задержкой (Debounce)
+        // 4. Создаем новую задачу с задержкой (Debounce)
         saveTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 1 * 1_000_000_000) // Ждем 1 секунду
             if !Task.isCancelled {
                 await self?.databaseService.updateProgress(bookId: bookId, position: position, total: total)
+                await MainActor.run {
+                    self?.pendingSave = nil
+                }
             }
         }
     }
     
-    // Explicitly expose forceSave for external use (e.g., ReaderView onDisappear)
+    /// Immediately persist any pending progress (called on onDisappear or background)
     func forceSave() {
         saveTask?.cancel()
-        // No-op for forceSave currently as we rely on debounce, 
-        // or we can execute immediate update if we tracked pending state.
-        // For simplicity, let's just let the debounce fire or we could track pending update.
-        // But since Task.sleep is cancellable, canceling it PREVENTS save.
-        // We should actually run the pending save immediately.
-        // But we don't have the params here easily unless we stored them statefully.
-        // Let's rely on the fact that if user exits, we probably want to ensure save.
-        // See implementation below.
+        
+        guard let pending = pendingSave else { return }
+        pendingSave = nil
+        
+        // Perform immediate save
+        Task {
+            await databaseService.updateProgress(bookId: pending.bookId, position: pending.position, total: pending.total)
+        }
     }
     
     func getProgress(for bookId: UUID) -> Int {
@@ -284,11 +293,40 @@ class BookManager: ObservableObject {
         if let cached = coverCache.object(forKey: key) { return cached }
         
         let coverURL = book.coverUrl
-        if let data = try? Data(contentsOf: coverURL), let image = UIImage(data: data) {
+        // Use downsampling for memory efficiency
+        if let image = downsampledImage(at: coverURL, targetWidth: 200) {
             coverCache.setObject(image, forKey: key)
             return image
         }
         return nil
+    }
+    
+    /// Downsample image to target width while preserving aspect ratio.
+    /// This reduces memory footprint significantly for large cover images.
+    private func downsampledImage(at url: URL, targetWidth: CGFloat) -> UIImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceShouldCache: false
+        ]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, options as CFDictionary) else {
+            return nil
+        }
+        
+        let downsampleOptions: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: targetWidth * UIScreen.main.scale
+        ]
+        
+        guard let downsampledImage = CGImageSourceCreateThumbnailAtIndex(source, 0, downsampleOptions as CFDictionary) else {
+            // Fallback to standard loading if downsampling fails
+            if let data = try? Data(contentsOf: url) {
+                return UIImage(data: data)
+            }
+            return nil
+        }
+        
+        return UIImage(cgImage: downsampledImage)
     }
     
     // Removed legacy JSON methods: saveBooks, loadSavedBooks, validateAndSyncBooks...

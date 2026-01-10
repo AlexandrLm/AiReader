@@ -241,13 +241,13 @@ struct ReaderView: View {
     @ViewBuilder
     private func contentView(size: CGSize) -> some View {
         if viewModel.isLoading {
-            ProgressView("Загрузка книги...")
-                .tint(theme.textColor)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Skeleton loader for better UX
+            SkeletonLoaderView(theme: theme)
+                .transition(.opacity)
         } else if viewModel.isPaginationCalculating {
-            ProgressView("Подготовка...")
-                .tint(theme.textColor)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Secondary skeleton with fewer lines
+            SkeletonLoaderView(theme: theme, lineCount: 8)
+                .transition(.opacity)
         } else {
             if isPagedMode {
                 // Paged Mode (Horizontal)
@@ -263,12 +263,13 @@ struct ReaderView: View {
                 .onChange(of: viewModel.currentPageIndex) { _, newIndex in
                     viewModel.onPageChanged(newIndex: newIndex)
                 }
+                .transition(.opacity.animation(.easeInOut(duration: 0.2)))
             } else if let textStorage = viewModel.unifiedTextStorage {
                 // Scroll Mode (Vertical)
                 UnifiedReaderTextView(
                     attributedText: textStorage as NSAttributedString,
                     theme: theme,
-                    contentInsets: UIEdgeInsets(top: 40, left: 20, bottom: 40, right: 20),
+                    contentInsets: ReaderTheme.defaultContentInsets,
                     currentParagraphIndex: viewModel.currentVisibleIndex,
                     paragraphRanges: viewModel.paragraphRanges,
                     onScrollPositionChanged: { index in
@@ -281,6 +282,7 @@ struct ReaderView: View {
                         handleTap(paragraphId: paragraphId)
                     }
                 )
+                .transition(.opacity.animation(.easeInOut(duration: 0.2)))
             } else {
                 Text("Ошибка загрузки")
                     .foregroundColor(theme.textColor)
@@ -337,16 +339,23 @@ struct ReaderView: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(theme.textColor.opacity(0.1))
+                        .fill(theme.textColor.opacity(0.08))
                     Capsule()
-                        .fill(Color.blue)
+                        .fill(
+                            LinearGradient(
+                                colors: [theme.tintColor.opacity(0.8), theme.tintColor],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
                         .frame(width: geo.size.width * CGFloat(progress))
+                        .animation(.easeOut(duration: 0.3), value: progress)
                 }
             }
-            .frame(height: 4)
-            .padding(.horizontal, 20)
-            .padding(.bottom, 8)
-            .opacity(0.6)
+            .frame(height: 3)
+            .padding(.horizontal, ReaderTheme.horizontalPadding)
+            .padding(.bottom, 10)
+            .opacity(0.7)
         }
     }
 }

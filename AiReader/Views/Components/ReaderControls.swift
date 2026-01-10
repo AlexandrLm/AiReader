@@ -19,10 +19,13 @@ struct ReaderControls: View {
             // Top Bar
             VStack {
                 topBar
+                    .transition(.move(edge: .top).combined(with: .opacity))
                 Spacer()
                 bottomBar
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: viewModel.showControls)
     }
     
     private var topBar: some View {

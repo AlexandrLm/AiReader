@@ -75,6 +75,16 @@ enum ReaderTheme: String, CaseIterable, Identifiable, Sendable {
         case .black: return "circle.inset.filled"
         }
     }
+    
+    // MARK: - Layout Constants
+    /// Horizontal padding for text content
+    static let horizontalPadding: CGFloat = 20
+    /// Vertical padding for text content
+    static let verticalPadding: CGFloat = 20
+    /// Default content insets for reader views
+    static var defaultContentInsets: UIEdgeInsets {
+        UIEdgeInsets(top: 40, left: horizontalPadding, bottom: 40, right: horizontalPadding)
+    }
 }
 
 // MARK: - Cover Gradient Generator
