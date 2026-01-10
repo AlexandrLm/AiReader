@@ -13,6 +13,8 @@ import SwiftUI
 /// use mathematically identical properties.
 struct TextAttributes {
     
+    // MARK: - Main API
+    
     nonisolated static func getAttributes(
         for type: ParagraphType,
         fontSize: Double,
@@ -27,6 +29,7 @@ struct TextAttributes {
         
         // Basic Spacing
         paragraphStyle.lineSpacing = CGFloat(lineSpacing)
+        paragraphStyle.paragraphSpacing = CGFloat(paragraphSpacing)
         
         // Alignment
         // Headers are usually centered. Text is justified (or as requested).
@@ -56,7 +59,53 @@ struct TextAttributes {
         ]
     }
     
-    // Extracted Font Logic
+    // MARK: - Convenience Methods (NEW)
+    
+    /// Creates attributes with color included
+    nonisolated static func getAttributes(
+        for type: ParagraphType,
+        fontSize: Double,
+        fontDesign: ReaderFont,
+        lineSpacing: Double,
+        paragraphSpacing: Double,
+        alignment: NSTextAlignment = .justified,
+        textColor: UIColor
+    ) -> [NSAttributedString.Key: Any] {
+        var attrs = getAttributes(
+            for: type,
+            fontSize: fontSize,
+            fontDesign: fontDesign,
+            lineSpacing: lineSpacing,
+            paragraphSpacing: paragraphSpacing,
+            alignment: alignment
+        )
+        attrs[.foregroundColor] = textColor
+        return attrs
+    }
+    
+    /// Creates attributes from ReaderSettings
+    nonisolated static func getAttributes(
+        for type: ParagraphType,
+        settings: ReaderSettings,
+        alignment: NSTextAlignment = .justified,
+        textColor: UIColor? = nil
+    ) -> [NSAttributedString.Key: Any] {
+        var attrs = getAttributes(
+            for: type,
+            fontSize: settings.fontSize,
+            fontDesign: settings.fontDesign,
+            lineSpacing: settings.lineSpacing,
+            paragraphSpacing: settings.paragraphSpacing,
+            alignment: alignment
+        )
+        if let color = textColor {
+            attrs[.foregroundColor] = color
+        }
+        return attrs
+    }
+    
+    // MARK: - Font Logic
+    
     nonisolated static func getUIFont(size: Double, design: ReaderFont, type: ParagraphType) -> UIFont {
         var baseSize = CGFloat(size)
         var weight: UIFont.Weight = .regular
