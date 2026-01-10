@@ -44,7 +44,10 @@ final class CoverService: Sendable {
             return image
         }
         
-        return nil
+        // Fallback generation (NEW)
+        let fallback = generateFallbackCover(for: book)
+        cache.setObject(fallback, forKey: key)
+        return fallback
     }
     
     /// Preloads covers for a batch of books in parallel.
@@ -66,8 +69,12 @@ final class CoverService: Sendable {
                 let coverURL = book.coverUrl
                 
                 group.addTask {
-                    let image = self.downsampledImage(at: coverURL, targetWidth: AppConfiguration.UI.coverThumbnailWidth)
-                    return (key, image)
+                    if let image = self.downsampledImage(at: coverURL, targetWidth: AppConfiguration.UI.coverThumbnailWidth) {
+                        return (key, image)
+                    }
+                    // Generate fallback in background if load fails
+                    let fallback = self.generateFallbackCover(for: book)
+                    return (key, fallback)
                 }
             }
             
@@ -120,5 +127,65 @@ final class CoverService: Sendable {
         }
         
         return UIImage(cgImage: downsampledImage)
+    }
+    
+    /// Generates a fallback cover image with a gradient and the first letter of the book title.
+    private func generateFallbackCover(for book: Book) -> UIImage {
+        let width = AppConfiguration.UI.coverThumbnailWidth
+        let height = width * 1.5 // 2:3 aspect ratio
+        let size = CGSize(width: width, height: height)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        
+        return renderer.image { context in
+            let ctx = context.cgContext
+            
+            // 1. Generate Gradient Colors based on title hash
+            let stableHash = book.title.utf8.reduce(0) { $0 + Int($1) }
+            let index = stableHash % 6
+            
+            let colors: [CGColor]
+            switch index {
+            case 0: colors = [UIColor.systemBlue.cgColor, UIColor.systemPurple.cgColor]
+            case 1: colors = [UIColor.systemGreen.cgColor, UIColor.systemTeal.cgColor]
+            case 2: colors = [UIColor.systemOrange.cgColor, UIColor.systemRed.cgColor]
+            case 3: colors = [UIColor.systemPink.cgColor, UIColor.systemPurple.cgColor]
+            case 4: colors = [UIColor.systemCyan.cgColor, UIColor.systemBlue.cgColor]
+            default: colors = [UIColor.systemMint.cgColor, UIColor.systemGreen.cgColor]
+            }
+            
+            // 2. Draw Gradient
+            let colorSpace = CGColorSpaceCreateDeviceRGB()
+            if let gradient = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: [0, 1]) {
+                ctx.drawLinearGradient(
+                    gradient,
+                    start: CGPoint(x: 0, y: 0),
+                    end: CGPoint(x: 0, y: height),
+                    options: []
+                )
+            }
+            
+            // 3. Draw Letter
+            let letter = book.title.prefix(1).uppercased()
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: width * 0.4, weight: .bold),
+                .foregroundColor: UIColor.white.withAlphaComponent(0.9)
+            ]
+            
+            let string = NSAttributedString(string: letter, attributes: attributes)
+            let textSize = string.size()
+            let textRect = CGRect(
+                x: (width - textSize.width) / 2,
+                y: (height - textSize.height) / 2,
+                width: textSize.width,
+                height: textSize.height
+            )
+            
+            string.draw(in: textRect)
+            
+            // 4. Draw Border (optional, for aesthetics)
+            ctx.setStrokeColor(UIColor.white.withAlphaComponent(0.2).cgColor)
+            ctx.setLineWidth(1)
+            ctx.stroke(CGRect(origin: .zero, size: size))
+        }
     }
 }
