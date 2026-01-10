@@ -19,7 +19,33 @@ struct AppearanceSettingsView: View {
     
     @Binding var isPagedMode: Bool
     
+    // MARK: - Local State (NEW)
+    @State private var apiKeyStatus: ApiKeyStatus = .empty
+    
     var onClearTranslations: () -> Void
+    
+    // MARK: - API Key Validation Status
+    enum ApiKeyStatus {
+        case empty
+        case valid
+        case invalid
+        
+        var message: String? {
+            switch self {
+            case .empty: return nil
+            case .valid: return "✓ Ключ сохранен"
+            case .invalid: return "⚠️ Неверный формат"
+            }
+        }
+        
+        var color: Color {
+            switch self {
+            case .empty: return .clear
+            case .valid: return .green
+            case .invalid: return .orange
+            }
+        }
+    }
     
     let themes = ReaderTheme.allCases
     
@@ -111,13 +137,26 @@ struct AppearanceSettingsView: View {
                         }
                     }
                     
-                    VStack(alignment: .leading) {
+                    VStack(alignment: .leading, spacing: 8) {
                         Text("OpenRouter API Key")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                        
                         SecureField("sk-or-...", text: $apiKey)
                             .textContentType(.password)
+                            .onChange(of: apiKey) { _, newValue in
+                                validateApiKey(newValue)
+                            }
+                        
+                        // Validation feedback (NEW)
+                        if let message = apiKeyStatus.message {
+                            Text(message)
+                                .font(.caption)
+                                .foregroundColor(apiKeyStatus.color)
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
                     }
+                    .animation(.easeInOut(duration: 0.2), value: apiKeyStatus.message)
                     
                     if modelId.contains("free") {
                          Text("Бесплатный лимит может быть ограничен.")
@@ -135,6 +174,25 @@ struct AppearanceSettingsView: View {
             }
             .navigationTitle("Настройки")
             .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+    
+    // MARK: - Validation (NEW)
+    private func validateApiKey(_ key: String) {
+        if key.isEmpty {
+            apiKeyStatus = .empty
+        } else if key.hasPrefix("sk-or-") && key.count > 15 {
+            apiKeyStatus = .valid
+            // Auto-hide success message after 2 seconds
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                if apiKeyStatus == .valid {
+                    withAnimation {
+                        apiKeyStatus = .empty
+                    }
+                }
+            }
+        } else {
+            apiKeyStatus = .invalid
         }
     }
 }

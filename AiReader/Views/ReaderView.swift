@@ -54,6 +54,9 @@ struct ReaderView: View {
     // OPTIMIZATION: Debounce task for translation updates
     @State private var translationUpdateTask: Task<Void, Never>?
     
+    // OPTIMIZATION (NEW): Debounce task for settings changes
+    @State private var settingsUpdateTask: Task<Void, Never>?
+    
     var body: some View {
         GeometryReader { outerGeo in
             makeMainStack(
@@ -158,13 +161,14 @@ struct ReaderView: View {
                 }
             }
         }
-        // Recalculate on settings change - force rebuild since settings affect layout
-        .onChange(of: fontSize) { _, _ in triggerRecalculate(forceRebuild: true) }
-        .onChange(of: fontDesign) { _, _ in triggerRecalculate(forceRebuild: true) }
-        .onChange(of: lineSpacing) { _, _ in triggerRecalculate(forceRebuild: true) }
-        .onChange(of: paragraphSpacing) { _, _ in triggerRecalculate(forceRebuild: true) }
+        // OPTIMIZATION (NEW): Debounced settings changes to prevent lag on sliders
+        .onChange(of: fontSize) { _, _ in debouncedSettingsUpdate() }
+        .onChange(of: fontDesign) { _, _ in debouncedSettingsUpdate() }
+        .onChange(of: lineSpacing) { _, _ in debouncedSettingsUpdate() }
+        .onChange(of: paragraphSpacing) { _, _ in debouncedSettingsUpdate() }
+        .onChange(of: themeName) { _, _ in debouncedSettingsUpdate() }
         .onChange(of: isPagedMode) { _, _ in
-            // Ensure content is ready when switching modes
+            // Mode switch should be immediate (no debounce)
             triggerRecalculate(forceRebuild: true)
         }
         // Translation sync for pages
@@ -235,6 +239,29 @@ struct ReaderView: View {
             // If mode is on, pass translations. If off (shouldn't happen here), pass empty.
             let translations = viewModel.showTranslationMode ? translationManager.translations : [:]
             await viewModel.applyTranslationUpdates(newTranslations: translations, settings: settings, theme: theme)
+        }
+    }
+    
+    // MARK: - Settings Debounce (NEW)
+    /// Debounces settings changes to prevent multiple rapid recalculations.
+    /// Waits 300ms after last change before triggering rebuild.
+    private func debouncedSettingsUpdate() {
+        // Cancel any pending update
+        settingsUpdateTask?.cancel()
+        
+        // Create new debounced task
+        settingsUpdateTask = Task { @MainActor in
+            do {
+                // Wait 300ms for user to finish adjusting slider
+                try await Task.sleep(nanoseconds: 300_000_000)
+                
+                // If not cancelled, trigger the recalculation
+                if !Task.isCancelled {
+                    triggerRecalculate(forceRebuild: true)
+                }
+            } catch {
+                // Task was cancelled - user changed another setting, new task will handle it
+            }
         }
     }
     

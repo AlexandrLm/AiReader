@@ -50,8 +50,11 @@ struct PageViewController: UIViewControllerRepresentable {
            let currentPage = currentVC.page {
             
             // Check if page content needs refresh (re-pagination occurred)
-            // We check if the textStorage represents the same object identity
-            let isStale = (currentPage.id == currentPageIndex) && (pages.indices.contains(currentPageIndex)) && (currentPage.textStorage !== pages[currentPageIndex].textStorage)
+            // FIX (NEW): Use version UUID instead of identity comparison (===)
+            // Identity comparison can fail due to memory reuse of NSTextStorage
+            let isStale = (currentPage.id == currentPageIndex) && 
+                          pages.indices.contains(currentPageIndex) && 
+                          (currentPage.version != pages[currentPageIndex].version)
             
             if currentPage.id != currentPageIndex || isStale {
                 // Programmatic navigation

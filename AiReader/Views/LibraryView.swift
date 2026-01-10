@@ -39,6 +39,12 @@ struct LibraryView: View {
     
     @State private var showAbout = false
     
+    // MARK: - Feedback State (NEW)
+    @State private var toast: ToastItem?
+    @State private var isImporting = false
+    @State private var bookToDelete: Book?
+    @State private var showDeleteConfirmation = false
+    
     // Animation namespace for filter chips
     @Namespace private var animation
     
@@ -175,9 +181,8 @@ struct LibraryView: View {
                                         ))
                                         .contextMenu {
                                             Button(role: .destructive) {
-                                                withAnimation {
-                                                    bookManager.deleteBook(book)
-                                                }
+                                                bookToDelete = book
+                                                showDeleteConfirmation = true
                                             } label: {
                                                 Label("Удалить", systemImage: "trash")
                                             }
@@ -215,6 +220,9 @@ struct LibraryView: View {
                         .padding(.bottom, 24)
                     }
                 }
+                
+                // MARK: - Loading Overlay (NEW)
+                ImportLoadingOverlay(isPresented: isImporting, message: "Импорт книги...")
             }
             .navigationBarHidden(true)
             .fileImporter(
@@ -229,10 +237,36 @@ struct LibraryView: View {
             }, message: {
                 Text(bookManager.errorMessage ?? "")
             })
+            // MARK: - Delete Confirmation (NEW)
+            .confirmationDialog(
+                "Удалить книгу?",
+                isPresented: $showDeleteConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button("Удалить", role: .destructive) {
+                    if let book = bookToDelete {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                            bookManager.deleteBook(book)
+                        }
+                        toast = ToastItem(message: "\"\(book.title)\" удалена", type: .success)
+                    }
+                    bookToDelete = nil
+                }
+                Button("Отмена", role: .cancel) {
+                    bookToDelete = nil
+                }
+            } message: {
+                if let book = bookToDelete {
+                    Text("\"\(book.title)\" будет удалена из библиотеки.")
+                }
+            }
         }
         .sheet(isPresented: $showAbout) {
             AboutView()
         }
+        // MARK: - Toast Notification (NEW)
+        .toast($toast)
     }
     
     // MARK: - UI Components
@@ -393,11 +427,30 @@ struct LibraryView: View {
         case .success(let urls):
             if let url = urls.first {
                 Task {
-                    _ = await bookManager.importBook(from: url)
+                    // Show loading overlay
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        isImporting = true
+                    }
+                    
+                    let success = await bookManager.importBook(from: url)
+                    
+                    // Hide loading overlay
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        isImporting = false
+                    }
+                    
+                    // Show toast feedback
+                    if success {
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        toast = ToastItem(message: "Книга успешно добавлена!", type: .success)
+                    } else {
+                        UINotificationFeedbackGenerator().notificationOccurred(.error)
+                        toast = ToastItem(message: "Не удалось импортировать книгу", type: .error)
+                    }
                 }
             }
         case .failure(let error):
-            bookManager.errorMessage = error.localizedDescription
+            toast = ToastItem(message: error.localizedDescription, type: .error)
         }
     }
     
