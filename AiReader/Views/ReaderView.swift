@@ -4,6 +4,9 @@ import SwiftData
 
 @MainActor
 struct ReaderView: View {
+    
+    // MARK: - Properties
+    
     let book: Book
     
     @EnvironmentObject var bookManager: BookManager
@@ -14,6 +17,8 @@ struct ReaderView: View {
     @StateObject private var viewModel: ReaderViewModel
     @StateObject private var translationManager = TranslationManager()
     
+    // MARK: - User Settings (AppStorage)
+    
     @AppStorage("readerFontSize") private var fontSize: Double = 18
     @AppStorage("readerFontDesign") private var fontDesign: ReaderFont = .newYork
     @AppStorage("readerThemeName") private var themeName: String = "paper"
@@ -22,49 +27,116 @@ struct ReaderView: View {
     @AppStorage("readerParallelMode") private var parallelMode: Bool = false
     @AppStorage("readerModePaged") private var isPagedMode: Bool = true
     
+    // MARK: - View State
+    
     @State private var viewSize: CGSize = .zero
     @State private var safeArea: UIEdgeInsets = .zero
+    @State private var contentOpacity: Double = 1.0
+    
+    // MARK: - Debounce Tasks
     
     @State private var translationUpdateTask: Task<Void, Never>?
     @State private var settingsUpdateTask: Task<Void, Never>?
-    @State private var contentOpacity: Double = 1.0
+    
+    // MARK: - Computed Properties
+    
+    private var theme: ReaderTheme {
+        ReaderTheme(rawValue: themeName) ?? .paper
+    }
+    
+    private var currentSettings: ReaderSettings {
+        ReaderSettings(
+            fontSize: fontSize,
+            fontDesign: fontDesign,
+            lineSpacing: lineSpacing,
+            paragraphSpacing: paragraphSpacing,
+            isPagedMode: isPagedMode
+        )
+    }
+    
+    private var currentTranslations: [UUID: String] {
+        viewModel.showTranslationMode ? translationManager.translations : [:]
+    }
+    
+    // MARK: - Init
     
     init(book: Book) {
         self.book = book
         _viewModel = StateObject(wrappedValue: ReaderViewModel(book: book))
     }
     
-    private var theme: ReaderTheme {
-        ReaderTheme(rawValue: themeName) ?? .paper
-    }
+    // MARK: - Body
     
     var body: some View {
-        GeometryReader { outerGeo in
-            makeMainStack(
-                size: outerGeo.size,
-                safeArea: UIEdgeInsets(
-                    top: outerGeo.safeAreaInsets.top,
-                    left: outerGeo.safeAreaInsets.leading,
-                    bottom: outerGeo.safeAreaInsets.bottom,
-                    right: outerGeo.safeAreaInsets.trailing
-                )
-            )
-            .onAppear {
-                self.viewSize = outerGeo.size
-                let insets = outerGeo.safeAreaInsets
-                self.safeArea = UIEdgeInsets(top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing)
-            }
-            .onChange(of: outerGeo.size) { _, newSize in
-                self.viewSize = newSize
-                let insets = outerGeo.safeAreaInsets
-                self.safeArea = UIEdgeInsets(top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing)
-                triggerRecalculate()
-            }
+        GeometryReader { geo in
+            mainContent(geometry: geo)
         }
     }
     
     @ViewBuilder
+    private func mainContent(geometry geo: GeometryProxy) -> some View {
+        let insets = UIEdgeInsets(
+            top: geo.safeAreaInsets.top,
+            left: geo.safeAreaInsets.leading,
+            bottom: geo.safeAreaInsets.bottom,
+            right: geo.safeAreaInsets.trailing
+        )
+        
+        makeMainStack(size: geo.size, safeArea: insets)
+            .onAppear { updateGeometry(size: geo.size, insets: geo.safeAreaInsets) }
+            .onChange(of: geo.size) { _, newSize in
+                updateGeometry(size: newSize, insets: geo.safeAreaInsets)
+                triggerRecalculate()
+            }
+    }
+    
+    private func updateGeometry(size: CGSize, insets: EdgeInsets) {
+        viewSize = size
+        safeArea = UIEdgeInsets(
+            top: insets.top,
+            left: insets.leading,
+            bottom: insets.bottom,
+            right: insets.trailing
+        )
+    }
+    
+    @ViewBuilder
     private func makeMainStack(size: CGSize, safeArea: UIEdgeInsets) -> some View {
+        mainZStack(size: size)
+            .navigationBarHidden(true)
+            .statusBar(hidden: !viewModel.showControls)
+            .task { await performInitialLoad() }
+            .modifier(ReaderEventModifiers(
+                viewModel: viewModel,
+                translationManager: translationManager,
+                isPagedMode: isPagedMode,
+                fontSize: fontSize,
+                fontDesign: fontDesign,
+                lineSpacing: lineSpacing,
+                paragraphSpacing: paragraphSpacing,
+                themeName: themeName,
+                scenePhase: scenePhase,
+                viewSize: viewSize,
+                onDebouncedUpdate: debouncedSettingsUpdate,
+                onTriggerRecalculate: triggerRecalculate,
+                onUpdateTranslations: updateTranslationsOnly,
+                onModeChange: handleModeChange
+            ))
+            .modifier(ReaderSheetModifiers(
+                viewModel: viewModel,
+                translationManager: translationManager,
+                themeName: $themeName,
+                fontSize: $fontSize,
+                fontDesign: $fontDesign,
+                lineSpacing: $lineSpacing,
+                paragraphSpacing: $paragraphSpacing,
+                parallelMode: $parallelMode,
+                isPagedMode: $isPagedMode
+            ))
+    }
+    
+    @ViewBuilder
+    private func mainZStack(size: CGSize) -> some View {
         ZStack {
             theme.backgroundColor.ignoresSafeArea()
             
@@ -86,141 +158,190 @@ struct ReaderView: View {
                 progressIndicator
             }
         }
-        .navigationBarHidden(true)
-        .statusBar(hidden: !viewModel.showControls)
-        .task {
-            viewModel.setup(bookManager: bookManager)
-            await viewModel.loadBook()
-            
-            if let content = viewModel.bookContent {
-                 translationManager.configure(bookId: book.id, content: content, modelContext: modelContext)
-            }
-            
-            let settings = ReaderSettings(fontSize: fontSize, fontDesign: fontDesign, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing, isPagedMode: isPagedMode)
-            let translations = viewModel.showTranslationMode ? translationManager.translations : [:]
-            await viewModel.prepareUnifiedContent(settings: settings, theme: theme, translations: translations)
+    }
+    
+    private func performInitialLoad() async {
+        viewModel.setup(bookManager: bookManager)
+        await viewModel.loadBook()
+        
+        if let content = viewModel.bookContent {
+            translationManager.configure(bookId: book.id, content: content, modelContext: modelContext)
         }
-
-
-        .onChange(of: viewModel.showTranslationMode) { _, isTranslation in
-            if isTranslation {
-                if !LicenseService.shared.isPro {
-                    // Block immediately if no license
-                    translationManager.showAccessRequired = true
-                    viewModel.showTranslationMode = false
-                    return
-                }
-                translationManager.ensureTranslation(for: viewModel.currentVisibleIndex)
+        
+        await viewModel.prepareUnifiedContent(settings: currentSettings, theme: theme, translations: currentTranslations)
+    }
+    
+    private func handleModeChange() {
+        Task { @MainActor in
+            withAnimation(.easeOut(duration: 0.15)) {
+                contentOpacity = 0
             }
+            
+            try? await Task.sleep(nanoseconds: 150_000_000)
             triggerRecalculate(forceRebuild: true)
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            
+            withAnimation(.easeIn(duration: 0.2)) {
+                contentOpacity = 1
+            }
+            Haptics.soft()
         }
-        .onChange(of: translationManager.translations) { _, _ in
-            if viewModel.showTranslationMode {
-                translationUpdateTask?.cancel()
-                translationUpdateTask = Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 100_000_000) // 100ms debounce
-                    if !Task.isCancelled {
-                        updateTranslationsOnly()
-                    }
+    }
+}
+
+// MARK: - View Modifiers
+
+@MainActor
+private struct ReaderEventModifiers: ViewModifier {
+    @ObservedObject var viewModel: ReaderViewModel
+    @ObservedObject var translationManager: TranslationManager
+    let isPagedMode: Bool
+    let fontSize: Double
+    let fontDesign: ReaderFont
+    let lineSpacing: Double
+    let paragraphSpacing: Double
+    let themeName: String
+    let scenePhase: ScenePhase
+    let viewSize: CGSize
+    let onDebouncedUpdate: () -> Void
+    let onTriggerRecalculate: (Bool, Bool) -> Void
+    let onUpdateTranslations: () -> Void
+    let onModeChange: () -> Void
+    
+    @State private var translationUpdateTask: Task<Void, Never>?
+    
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: viewModel.showTranslationMode) { _, isTranslation in
+                handleTranslationModeChange(isTranslation)
+            }
+            .onChange(of: translationManager.translations) { _, _ in
+                handleTranslationsChange()
+            }
+            .onChange(of: fontSize) { _, _ in onDebouncedUpdate() }
+            .onChange(of: fontDesign) { _, _ in onDebouncedUpdate() }
+            .onChange(of: lineSpacing) { _, _ in onDebouncedUpdate() }
+            .onChange(of: paragraphSpacing) { _, _ in onDebouncedUpdate() }
+            .onChange(of: themeName) { _, _ in onDebouncedUpdate() }
+            .onChange(of: isPagedMode) { _, _ in onModeChange() }
+            .onChange(of: viewModel.currentPageIndex) { _, _ in
+                if isPagedMode && viewModel.showTranslationMode {
+                    translationManager.ensureTranslation(for: viewModel.currentVisibleIndex)
                 }
             }
-        }
-        .onChange(of: fontSize) { _, _ in debouncedSettingsUpdate() }
-        .onChange(of: fontDesign) { _, _ in debouncedSettingsUpdate() }
-        .onChange(of: lineSpacing) { _, _ in debouncedSettingsUpdate() }
-        .onChange(of: paragraphSpacing) { _, _ in debouncedSettingsUpdate() }
-        .onChange(of: themeName) { _, _ in debouncedSettingsUpdate() }
-        .onChange(of: isPagedMode) { _, newMode in
-            Task { @MainActor in
-                withAnimation(.easeOut(duration: 0.15)) {
-                    contentOpacity = 0
-                }
-                
-                try? await Task.sleep(nanoseconds: 150_000_000)
-                triggerRecalculate(forceRebuild: true)
-                try? await Task.sleep(nanoseconds: 100_000_000)
-                
-                withAnimation(.easeIn(duration: 0.2)) {
-                    contentOpacity = 1
-                }
-                Haptics.soft()
+            .onDisappear { viewModel.onDisappear() }
+            .onChange(of: scenePhase) { oldPhase, newPhase in
+                handleScenePhaseChange(oldPhase: oldPhase, newPhase: newPhase)
             }
-        }
-        .onChange(of: viewModel.currentPageIndex) { _, newIndex in
-             if isPagedMode && viewModel.showTranslationMode {
-                 translationManager.ensureTranslation(for: viewModel.currentVisibleIndex)
-             }
-        }
-        .onDisappear {
-            viewModel.onDisappear()
-        }
-        .onChange(of: scenePhase) { oldPhase, newPhase in
-            if newPhase == .background || newPhase == .inactive {
-                viewModel.onDisappear()
-            } else if newPhase == .active && oldPhase != .active {
-                if !viewModel.isLoading && viewSize != .zero {
-                    triggerRecalculate(showLoading: false, forceRebuild: false)
-                }
+            .onChange(of: translationManager.showAccessRequired) { _, isRequired in
+                guard isRequired, viewModel.showTranslationMode else { return }
+                withAnimation { viewModel.showTranslationMode = false }
             }
-        }
-        .sheet(isPresented: $viewModel.showSettings) {
-             AppearanceSettingsView(
-                themeName: $themeName,
-                fontSize: $fontSize,
-                fontDesign: $fontDesign,
-                lineSpacing: $lineSpacing,
-                paragraphSpacing: $paragraphSpacing,
-                parallelMode: $parallelMode,
-                isPagedMode: $isPagedMode,
-                onClearTranslations: {
-                    translationManager.clearTranslations()
-                }
-            )
-            .presentationDetents([.fraction(0.7), .large])
-            .presentationDragIndicator(.visible)
-        }
-        .sheet(isPresented: $viewModel.showTOC) {
-            if let content = viewModel.bookContent {
-                ChaptersView(
-                    chapters: content.chapters,
-                    currentParagraphIndex: viewModel.currentVisibleIndex,
-                    totalParagraphs: content.paragraphs.count,
-                    onSelect: { index in
-                        viewModel.showTOC = false
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                            viewModel.navigateToParagraph(index, isPagedMode: isPagedMode)
-                        }
-                    }
-                )
+    }
+    
+    private func handleTranslationModeChange(_ isTranslation: Bool) {
+        if isTranslation {
+            if !LicenseService.shared.isPro {
+                translationManager.showAccessRequired = true
+                viewModel.showTranslationMode = false
+                return
             }
+            translationManager.ensureTranslation(for: viewModel.currentVisibleIndex)
         }
-        .sheet(isPresented: $translationManager.showAccessRequired) {
-             PaywallView()
-        }
-        .onChange(of: translationManager.showAccessRequired) { _, isRequired in
-            if isRequired {
-                // If paywall is triggered, immediately disable translation mode
-                // so that when paywall is dismissed (cancelled), text is not translated.
-                if viewModel.showTranslationMode {
-                    withAnimation {
-                         viewModel.showTranslationMode = false
-                    }
-                }
+        onTriggerRecalculate(true, true)
+    }
+    
+    private func handleTranslationsChange() {
+        guard viewModel.showTranslationMode else { return }
+        translationUpdateTask?.cancel()
+        translationUpdateTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            if !Task.isCancelled {
+                onUpdateTranslations()
             }
         }
     }
+    
+    private func handleScenePhaseChange(oldPhase: ScenePhase, newPhase: ScenePhase) {
+        if newPhase == .background || newPhase == .inactive {
+            viewModel.onDisappear()
+        } else if newPhase == .active && oldPhase != .active {
+            if !viewModel.isLoading && viewSize != .zero {
+                onTriggerRecalculate(false, false)
+            }
+        }
+    }
+}
+
+@MainActor
+private struct ReaderSheetModifiers: ViewModifier {
+    @ObservedObject var viewModel: ReaderViewModel
+    @ObservedObject var translationManager: TranslationManager
+    @Binding var themeName: String
+    @Binding var fontSize: Double
+    @Binding var fontDesign: ReaderFont
+    @Binding var lineSpacing: Double
+    @Binding var paragraphSpacing: Double
+    @Binding var parallelMode: Bool
+    @Binding var isPagedMode: Bool
+    
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $viewModel.showSettings) {
+                AppearanceSettingsView(
+                    themeName: $themeName,
+                    fontSize: $fontSize,
+                    fontDesign: $fontDesign,
+                    lineSpacing: $lineSpacing,
+                    paragraphSpacing: $paragraphSpacing,
+                    parallelMode: $parallelMode,
+                    isPagedMode: $isPagedMode,
+                    onClearTranslations: translationManager.clearTranslations
+                )
+                .presentationDetents([.fraction(0.7), .large])
+                .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $viewModel.showTOC) {
+                tocSheet
+            }
+            .sheet(isPresented: $translationManager.showAccessRequired) {
+                PaywallView()
+            }
+    }
+    
+    @ViewBuilder
+    private var tocSheet: some View {
+        if let content = viewModel.bookContent {
+            ChaptersView(
+                chapters: content.chapters,
+                currentParagraphIndex: viewModel.currentVisibleIndex,
+                totalParagraphs: content.paragraphs.count,
+                onSelect: { index in
+                    viewModel.showTOC = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                        viewModel.navigateToParagraph(index, isPagedMode: isPagedMode)
+                    }
+                }
+            )
+        }
+    }
+}
+
+// MARK: - ReaderView Extension
+
+extension ReaderView {
+    
+    
+    // MARK: - Content Recalculation
     
     private func triggerRecalculate(showLoading: Bool = true, forceRebuild: Bool = false) {
         guard viewSize != .zero else { return }
         
         Task {
-            let settings = ReaderSettings(fontSize: fontSize, fontDesign: fontDesign, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing, isPagedMode: isPagedMode)
-            let translations = viewModel.showTranslationMode ? translationManager.translations : [:]
-            
             await viewModel.ensureContentForMode(
-                settings: settings,
+                settings: currentSettings,
                 theme: theme,
-                translations: translations,
+                translations: currentTranslations,
                 size: viewSize,
                 safeArea: safeArea,
                 forceRebuild: forceRebuild
@@ -230,24 +351,24 @@ struct ReaderView: View {
     
     private func updateTranslationsOnly() {
         Task {
-            let settings = ReaderSettings(fontSize: fontSize, fontDesign: fontDesign, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing, isPagedMode: isPagedMode)
-            let translations = viewModel.showTranslationMode ? translationManager.translations : [:]
-            await viewModel.applyTranslationUpdates(newTranslations: translations, settings: settings, theme: theme)
+            await viewModel.applyTranslationUpdates(
+                newTranslations: currentTranslations,
+                settings: currentSettings,
+                theme: theme
+            )
         }
     }
     
-    /// Debounces settings changes to prevent multiple rapid recalculations.
     private func debouncedSettingsUpdate() {
         settingsUpdateTask?.cancel()
         settingsUpdateTask = Task { @MainActor in
-            do {
-                try await Task.sleep(nanoseconds: 300_000_000) // 300ms debounce
-                if !Task.isCancelled {
-                    triggerRecalculate(forceRebuild: true)
-                }
-            } catch {}
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled else { return }
+            triggerRecalculate(forceRebuild: true)
         }
     }
+    
+    // MARK: - Content View
     
     @ViewBuilder
     private func contentView(size: CGSize) -> some View {
@@ -256,68 +377,74 @@ struct ReaderView: View {
                 .transition(.opacity)
         } else if viewModel.isPaginationCalculating {
             SkeletonLoaderView(
-                theme: theme, 
+                theme: theme,
                 lineCount: 8,
                 statusMessage: viewModel.paginationStatusMessage
             )
             .transition(.opacity)
         } else {
-            if isPagedMode {
-                PageViewController(
-                    pages: viewModel.pages,
-                    currentPageIndex: $viewModel.currentPageIndex,
-                    theme: theme,
-                    onTap: { _, paragraphId in
-                        handleTap(paragraphId: paragraphId)
-                    }
-                )
-                .onChange(of: viewModel.currentPageIndex) { _, newIndex in
-                    viewModel.onPageChanged(newIndex: newIndex)
-                }
-                .transition(.opacity.animation(.easeInOut(duration: 0.2)))
-            } else if let textStorage = viewModel.unifiedTextStorage {
-                UnifiedReaderTextView(
-                    attributedText: textStorage as NSAttributedString,
-                    theme: theme,
-                    contentInsets: ReaderTheme.defaultContentInsets,
-                    currentParagraphIndex: viewModel.currentVisibleIndex,
-                    paragraphRanges: viewModel.paragraphRanges,
-                    onScrollPositionChanged: { index in
-                        viewModel.onScrollPositionChanged(newIndex: index)
-                        if viewModel.scrollTarget != nil {
-                            viewModel.scrollTarget = nil
-                        }
-                        if viewModel.showTranslationMode {
-                            translationManager.ensureTranslation(for: index)
-                        }
-                    },
-                    navigationTarget: viewModel.scrollTarget,
-                    onTap: { _, paragraphId in
-                        handleTap(paragraphId: paragraphId)
-                    },
-                    onTranslateSelection: { text in
-                        if !LicenseService.shared.isPro {
-                            translationManager.showAccessRequired = true
-                        } else {
-                            // Valid License: In a future update, we can show a popover with translation.
-                            // For now, allow system behavior or show a toast?
-                            // Since we blocked generic system translation, we should probably do NOTHING or show a placeholder.
-                            // But the User's main complaint was "money leak".
-                            // If they have a key, they might be annoyed nothing happens.
-                            // Let's trigger the full page translation for now?
-                            // Or just return (no-op) which implies "It works" (no paywall).
-                            // A simple haptic feedback confirming key validity
-                            let generator = UINotificationFeedbackGenerator()
-                            generator.notificationOccurred(.success)
-                        }
-                    }
-                )
-                .transition(.opacity.animation(.easeInOut(duration: 0.2)))
-            } else {
-                Text("Ошибка загрузки")
-                    .foregroundColor(theme.textColor)
-            }
+            readerContent
         }
+    }
+    
+    @ViewBuilder
+    private var readerContent: some View {
+        if isPagedMode {
+            pagedContent
+        } else if let textStorage = viewModel.unifiedTextStorage {
+            scrollContent(textStorage: textStorage)
+        } else {
+            Text("Ошибка загрузки")
+                .foregroundColor(theme.textColor)
+        }
+    }
+    
+    private var pagedContent: some View {
+        PageViewController(
+            pages: viewModel.pages,
+            currentPageIndex: $viewModel.currentPageIndex,
+            theme: theme,
+            onTap: { _, paragraphId in handleTap(paragraphId: paragraphId) }
+        )
+        .onChange(of: viewModel.currentPageIndex) { _, newIndex in
+            viewModel.onPageChanged(newIndex: newIndex)
+        }
+        .transition(.opacity.animation(.easeInOut(duration: 0.2)))
+    }
+    
+    private func scrollContent(textStorage: NSTextStorage) -> some View {
+        UnifiedReaderTextView(
+            attributedText: textStorage as NSAttributedString,
+            theme: theme,
+            contentInsets: ReaderTheme.defaultContentInsets,
+            currentParagraphIndex: viewModel.currentVisibleIndex,
+            paragraphRanges: viewModel.paragraphRanges,
+            onScrollPositionChanged: handleScrollChange,
+            navigationTarget: viewModel.scrollTarget,
+            onTap: { _, paragraphId in handleTap(paragraphId: paragraphId) },
+            onTranslateSelection: handleTranslateSelection
+        )
+        .transition(.opacity.animation(.easeInOut(duration: 0.2)))
+    }
+    
+    // MARK: - Event Handlers
+    
+    private func handleScrollChange(_ index: Int) {
+        viewModel.onScrollPositionChanged(newIndex: index)
+        if viewModel.scrollTarget != nil {
+            viewModel.scrollTarget = nil
+        }
+        if viewModel.showTranslationMode {
+            translationManager.ensureTranslation(for: index)
+        }
+    }
+    
+    private func handleTranslateSelection(_ text: String) {
+        guard LicenseService.shared.isPro else {
+            translationManager.showAccessRequired = true
+            return
+        }
+        Haptics.success()
     }
     
     private func handleTap(paragraphId: UUID?) {
@@ -325,40 +452,47 @@ struct ReaderView: View {
             viewModel.showControls.toggle()
         }
         
-        if let pid = paragraphId, let pIndex = viewModel.paragraphIndexMap[pid] {
-            viewModel.currentVisibleIndex = pIndex
-            if viewModel.showTranslationMode {
-                translationManager.ensureTranslation(for: pIndex)
-            }
+        guard let pid = paragraphId,
+              let pIndex = viewModel.paragraphIndexMap[pid] else { return }
+        
+        viewModel.currentVisibleIndex = pIndex
+        if viewModel.showTranslationMode {
+            translationManager.ensureTranslation(for: pIndex)
         }
     }
+    
+    // MARK: - Progress Indicator
     
     private var progressIndicator: some View {
         let total = viewModel.bookContent?.paragraphs.count ?? 1
         let progress = total > 0 ? Double(viewModel.currentVisibleIndex) / Double(total) : 0
-
+        
         return VStack {
             Spacer()
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(theme.textColor.opacity(0.08))
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [theme.tintColor.opacity(0.8), theme.tintColor],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(width: geo.size.width * CGFloat(progress))
-                        .animation(.easeOut(duration: 0.3), value: progress)
-                }
-            }
-            .frame(height: 3)
-            .padding(.horizontal, ReaderTheme.horizontalPadding)
-            .padding(.bottom, 10)
-            .opacity(0.7)
+            progressBar(progress: progress)
         }
+    }
+    
+    private func progressBar(progress: Double) -> some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(theme.textColor.opacity(0.08))
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [theme.tintColor.opacity(0.8), theme.tintColor],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .frame(width: geo.size.width * progress)
+                    .animation(.easeOut(duration: 0.3), value: progress)
+            }
+        }
+        .frame(height: 3)
+        .padding(.horizontal, ReaderTheme.horizontalPadding)
+        .padding(.bottom, 10)
+        .opacity(0.7)
     }
 }
