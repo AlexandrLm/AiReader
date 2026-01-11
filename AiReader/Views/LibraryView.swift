@@ -2,6 +2,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 import SwiftData
 
+// MARK: - Enums
+
 enum LibraryFilter: String, CaseIterable, Identifiable {
     case all = "Все"
     case reading = "Читаю"
@@ -20,30 +22,25 @@ enum LibrarySortOption: String, CaseIterable, Identifiable {
 }
 
 enum LibraryDisplayMode: String, CaseIterable {
-    case grid
-    case list
+    case grid, list
     
-    var icon: String {
-        switch self {
-        case .grid: return "square.grid.2x2"
-        case .list: return "list.bullet"
-        }
+    var toggleIcon: String {
+        self == .grid ? "list.bullet" : "square.grid.2x2"
     }
 }
 
+// MARK: - LibraryView
+
 @MainActor
 struct LibraryView: View {
-    @EnvironmentObject var bookManager: BookManager
+    @EnvironmentObject private var bookManager: BookManager
     
-    // UI State
     @State private var showFileImporter = false
     @State private var searchText = ""
     @State private var selectedFilter: LibraryFilter = .all
     @State private var sortOption: LibrarySortOption = .recent
     @State private var displayMode: LibraryDisplayMode = .grid
-    
     @State private var showAbout = false
-    
     @State private var toast: ToastItem?
     @State private var isImporting = false
     @State private var bookToDelete: Book?
@@ -51,281 +48,53 @@ struct LibraryView: View {
     
     @Namespace private var animation
     
-    let columns = [
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "EEEE, d MMM"
+        formatter.locale = Locale(identifier: "ru_RU")
+        return formatter
+    }()
+    
+    private let columns = [
         GridItem(.adaptive(minimum: 150, maximum: 180), spacing: 24, alignment: .top)
     ]
     
-    var filteredAndSortedBooks: [Book] {
+    private var filteredAndSortedBooks: [Book] {
         var books = bookManager.books
         
-        // 1. Filter by Status
         switch selectedFilter {
-        case .all:
-            break
-        case .reading:
-            books = books.filter { $0.lastReadDate != nil && !$0.isFinished }
-        case .finished:
-            books = books.filter { $0.isFinished }
+        case .all: break
+        case .reading: books = books.filter { $0.lastReadDate != nil && !$0.isFinished }
+        case .finished: books = books.filter { $0.isFinished }
         }
         
-        // 2. Filter by Search Text
         if !searchText.isEmpty {
+            let query = searchText.lowercased()
             books = books.filter {
-                $0.title.localizedCaseInsensitiveContains(searchText) ||
-                $0.author.localizedCaseInsensitiveContains(searchText)
+                $0.title.localizedCaseInsensitiveContains(query) ||
+                $0.author.localizedCaseInsensitiveContains(query)
             }
         }
         
-        // 3. Sort
         switch sortOption {
         case .recent:
-            books.sort { ($0.lastReadDate ?? Date.distantPast) > ($1.lastReadDate ?? Date.distantPast) }
+            books.sort { ($0.lastReadDate ?? .distantPast) > ($1.lastReadDate ?? .distantPast) }
         case .title:
-            books.sort { $0.title < $1.title }
+            books.sort { $0.title.localizedCompare($1.title) == .orderedAscending }
         case .author:
-            books.sort { $0.author < $1.author }
+            books.sort { $0.author.localizedCompare($1.author) == .orderedAscending }
         case .dateAdded:
-            // Assuming default order is order of addition or verify if we have dateAdded.
-            // Since we don't have dateAdded in Book model, falling back to reverse index (newest last -> reverse) or implementation detail.
-            // For now let's sort by ID creation or just keep order if we assume append.
-            // Or better, let's treat "Recent" as `lastReadDate` and "DateAdded" as... actually we lack `dateAdded`.
-            // Let's stick to what we have. If `lastReadDate` is nil, it's essentially "new/unread".
-            // Let's refine: "Recent" = `lastReadDate`. If we want "Added", we might need to add field or rely on array order.
-            // Reverse array for "Newest Added" if array is append-only.
             books.reverse()
         }
         
         return books
     }
     
-    var recentlyReadBook: Book? {
+    private var recentlyReadBook: Book? {
         bookManager.books
+            .lazy
             .filter { $0.lastReadDate != nil && !$0.isFinished }
-            .sorted { $0.lastReadDate! > $1.lastReadDate! }
-            .first
-    }
-    
-    var body: some View {
-        NavigationStack {
-            ZStack {
-                // Background
-                Color(uiColor: .systemGroupedBackground)
-                    .ignoresSafeArea()
-                
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 24) {
-                        
-                        // Header
-                        headerView
-                        
-                        // Search Bar
-                        searchBar
-                        
-                        // Filter Chips
-                        filterChips
-                        
-                        // Hero Section (Only show if "All" or "Reading" and no search active)
-                        if searchText.isEmpty && (selectedFilter == .all || selectedFilter == .reading) {
-                            if let lastBook = recentlyReadBook {
-                                VStack(alignment: .leading, spacing: 12) {
-                                    Text("Продолжить чтение")
-                                        .font(.title3)
-                                        .fontWeight(.bold)
-                                        .padding(.horizontal)
-                                        .opacity(0.8)
-                                    
-                                    NavigationLink(destination: ReaderView(book: lastBook)) {
-                                        HeroBookCard(book: lastBook)
-                                    }
-                                    .buttonStyle(ScaleButtonStyle())
-                                }
-                            }
-                        }
-                        
-                        // Library Grid
-                        VStack(alignment: .leading, spacing: 16) {
-                            HStack {
-                                Text(sectionTitle)
-                                    .font(.title2)
-                                    .fontWeight(.bold)
-                                
-                                Spacer()
-                                
-                                HStack(spacing: 16) {
-                                    // Display Mode Toggle
-                                    Button(action: {
-                                        Haptics.selection()
-                                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                                            displayMode = displayMode == .grid ? .list : .grid
-                                        }
-                                    }) {
-                                        Image(systemName: displayMode == .grid ? "list.bullet" : "square.grid.2x2")
-                                            .font(.title2)
-                                            .foregroundColor(.blue)
-                                    }
-                                    
-                                    // Sort Menu
-                                    Menu {
-                                        Picker("Сортировка", selection: $sortOption) {
-                                            ForEach(LibrarySortOption.allCases) { option in
-                                                Text(option.rawValue).tag(option)
-                                            }
-                                        }
-                                    } label: {
-                                        Image(systemName: "arrow.up.arrow.down.circle")
-                                            .font(.title2)
-                                            .foregroundColor(.blue)
-                                    }
-                                }
-                            }
-                            .padding(.horizontal)
-                            
-                            if !filteredAndSortedBooks.isEmpty {
-                                if displayMode == .grid {
-                                    LazyVGrid(columns: columns, spacing: 30) {
-                                        ForEach(Array(filteredAndSortedBooks.enumerated()), id: \.element.id) { index, book in
-                                            NavigationLink(destination: ReaderView(book: book)) {
-                                                BookGridItem(book: book)
-                                            }
-                                            .buttonStyle(ScaleButtonStyle())
-                                            .transition(.asymmetric(
-                                                insertion: .scale(scale: 0.8).combined(with: .opacity),
-                                                removal: .opacity
-                                            ))
-                                            .animation(
-                                                .spring(response: 0.4, dampingFraction: 0.7)
-                                                .delay(Double(index % 6) * 0.05),
-                                                value: filteredAndSortedBooks.count
-                                            )
-                                            .accessibilityLabel("Открыть \(book.title)")
-                                            .accessibilityHint("Автор: \(book.author). Прогресс: \(Int(book.progress * 100)) процентов")
-                                            .contextMenu {
-                                                Button(role: .destructive) {
-                                                    bookToDelete = book
-                                                    showDeleteConfirmation = true
-                                                } label: {
-                                                    Label("Удалить", systemImage: "trash")
-                                                }
-                                            }
-                                        }
-                                    }
-                                    .padding(.horizontal, 20)
-                                    .padding(.bottom, 100)
-                                } else {
-                                    LazyVStack(spacing: 12) {
-                                        ForEach(Array(filteredAndSortedBooks.enumerated()), id: \.element.id) { index, book in
-                                            NavigationLink(destination: ReaderView(book: book)) {
-                                                BookListItem(book: book)
-                                            }
-                                            .buttonStyle(ScaleButtonStyle())
-                                            .transition(.asymmetric(
-                                                insertion: .move(edge: .trailing).combined(with: .opacity),
-                                                removal: .opacity
-                                            ))
-                                            .animation(
-                                                .spring(response: 0.4, dampingFraction: 0.7)
-                                                .delay(Double(index) * 0.03),
-                                                value: filteredAndSortedBooks.count
-                                            )
-                                            .accessibilityLabel("Открыть \(book.title)")
-                                            .accessibilityHint("Автор: \(book.author). Прогресс: \(Int(book.progress * 100)) процентов")
-                                            .contextMenu {
-                                                Button(role: .destructive) {
-                                                    bookToDelete = book
-                                                    showDeleteConfirmation = true
-                                                } label: {
-                                                    Label("Удалить", systemImage: "trash")
-                                                }
-                                            }
-                                        }
-                                    }
-                                    .padding(.horizontal, 16)
-                                    .padding(.bottom, 100)
-                                }
-                            } else {
-                                emptyStateView
-                            }
-                        }
-                    }
-                    .padding(.top, 10)
-                }
-                .scrollIndicators(.hidden)
-                
-                // Floating Action Button
-                VStack {
-                    Spacer()
-                    HStack {
-                        Spacer()
-                        Button(action: { showFileImporter = true }) {
-                            Image(systemName: "plus")
-                                .font(.system(size: 24, weight: .semibold))
-                                .foregroundColor(.white)
-                                .frame(width: 60, height: 60)
-                                .background(
-                                    Circle()
-                                        .fill(Color.blue.gradient)
-                                        .shadow(color: .blue.opacity(0.4), radius: 10, x: 0, y: 10)
-                                )
-                        }
-                        // MARK: - Accessibility (NEW)
-                        .accessibilityLabel("Добавить книгу")
-                        .accessibilityHint("Открывает выбор файла для импорта книги")
-                        .padding(.trailing, 24)
-                        .padding(.bottom, 24)
-                    }
-                }
-                
-                ImportLoadingOverlay(isPresented: isImporting, message: "Импорт книги...")
-            }
-            .navigationBarHidden(true)
-            .fileImporter(
-                isPresented: $showFileImporter,
-                allowedContentTypes: [UTType.item],
-                allowsMultipleSelection: false
-            ) { result in
-                handleFileImport(result)
-            }
-            .alert("Ошибка", isPresented: .constant(bookManager.errorMessage != nil), actions: {
-                Button("OK") { bookManager.errorMessage = nil }
-            }, message: {
-                Text(bookManager.errorMessage ?? "")
-            })
-            .confirmationDialog(
-                "Удалить книгу?",
-                isPresented: $showDeleteConfirmation,
-                titleVisibility: .visible
-            ) {
-                Button("Удалить", role: .destructive) {
-                    if let book = bookToDelete {
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                            bookManager.deleteBook(book)
-                        }
-                        toast = ToastItem(message: "\"\(book.title)\" удалена", type: .success)
-                    }
-                    bookToDelete = nil
-                }
-                Button("Отмена", role: .cancel) {
-                    bookToDelete = nil
-                }
-            } message: {
-                if let book = bookToDelete {
-                    Text("\"\(book.title)\" будет удалена из библиотеки.")
-                }
-            }
-        }
-        .sheet(isPresented: $showAbout) {
-            AboutView()
-        }
-        .toast($toast)
-        .task {
-            await bookManager.preloadCovers(for: filteredAndSortedBooks)
-        }
-        .onChange(of: selectedFilter) { _, _ in
-            Task {
-                await bookManager.preloadCovers(for: filteredAndSortedBooks)
-            }
-        }
+            .max { $0.lastReadDate! < $1.lastReadDate! }
     }
     
     private var sectionTitle: String {
@@ -336,21 +105,81 @@ struct LibraryView: View {
         }
     }
     
-    private var headerView: some View {
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Color(uiColor: .systemGroupedBackground)
+                    .ignoresSafeArea()
+                
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 24, pinnedViews: []) {
+                        headerView
+                        searchBar
+                        filterChips
+                        heroSection
+                        librarySection
+                    }
+                    .padding(.top, 10)
+                }
+                .scrollIndicators(.hidden)
+                
+                floatingAddButton
+                
+                ImportLoadingOverlay(isPresented: isImporting, message: "Импорт книги...")
+            }
+            .navigationBarHidden(true)
+            .fileImporter(
+                isPresented: $showFileImporter,
+                allowedContentTypes: [UTType.item],
+                allowsMultipleSelection: false,
+                onCompletion: handleFileImport
+            )
+            .alert("Ошибка", isPresented: .constant(bookManager.errorMessage != nil)) {
+                Button("OK") { bookManager.errorMessage = nil }
+            } message: {
+                Text(bookManager.errorMessage ?? "")
+            }
+            .confirmationDialog(
+                "Удалить книгу?",
+                isPresented: $showDeleteConfirmation,
+                titleVisibility: .visible
+            ) {
+                deleteDialogButtons
+            } message: {
+                if let book = bookToDelete {
+                    Text("\"\(book.title)\" будет удалена из библиотеки.")
+                }
+            }
+        }
+        .sheet(isPresented: $showAbout) { AboutView() }
+        .toast($toast)
+        .task { await bookManager.preloadCovers(for: filteredAndSortedBooks) }
+        .onChange(of: selectedFilter) { _, _ in
+            Task { await bookManager.preloadCovers(for: filteredAndSortedBooks) }
+        }
+    }
+}
+
+// MARK: - Subviews
+
+private extension LibraryView {
+    
+    var headerView: some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
-                Text(getDateString())
+                Text(Self.dateFormatter.string(from: Date()))
                     .font(.caption)
                     .fontWeight(.semibold)
                     .textCase(.uppercase)
                     .foregroundStyle(.secondary)
+                
                 Text("Folio")
                     .font(.system(size: 34, weight: .bold, design: .rounded))
             }
+            
             Spacer()
             
-            // Settings/About Button
-            Button(action: { showAbout.toggle() }) {
+            Button { showAbout.toggle() } label: {
                 Image(systemName: "info.circle")
                     .font(.title2)
                     .foregroundStyle(.primary)
@@ -362,7 +191,7 @@ struct LibraryView: View {
         .padding(.horizontal)
     }
     
-    private var searchBar: some View {
+    var searchBar: some View {
         HStack(spacing: 12) {
             Image(systemName: "magnifyingglass")
                 .foregroundColor(.gray)
@@ -372,7 +201,7 @@ struct LibraryView: View {
                 .tint(.blue)
             
             if !searchText.isEmpty {
-                Button(action: { searchText = "" }) {
+                Button { searchText = "" } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundColor(.gray)
                 }
@@ -382,37 +211,23 @@ struct LibraryView: View {
         .padding(.vertical, 12)
         .background(Color(uiColor: .secondarySystemGroupedBackground))
         .cornerRadius(16)
-        .shadow(color: .black.opacity(0.05), radius: 5, x: 0, y: 2)
+        .shadow(color: .black.opacity(0.05), radius: 5, y: 2)
         .padding(.horizontal)
     }
     
-    private var filterChips: some View {
+    var filterChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 15) {
                 ForEach(LibraryFilter.allCases) { filter in
-                    Button(action: {
+                    FilterChip(
+                        title: filter.rawValue,
+                        isSelected: selectedFilter == filter,
+                        namespace: animation
+                    ) {
                         Haptics.selection()
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
                             selectedFilter = filter
                         }
-                    }) {
-                        Text(filter.rawValue)
-                            .font(.system(.subheadline, design: .rounded))
-                            .fontWeight(selectedFilter == filter ? .semibold : .medium)
-                            .foregroundColor(selectedFilter == filter ? .white : .primary)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .background {
-                                if selectedFilter == filter {
-                                    Capsule()
-                                        .fill(Color.blue)
-                                        .matchedGeometryEffect(id: "activeTab", in: animation)
-                                } else {
-                                    Capsule()
-                                        .fill(Color(uiColor: .secondarySystemGroupedBackground))
-                                        .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
-                                }
-                            }
                     }
                 }
             }
@@ -421,7 +236,153 @@ struct LibraryView: View {
         }
     }
     
-    private var emptyStateView: some View {
+    @ViewBuilder
+    var heroSection: some View {
+        if searchText.isEmpty,
+           selectedFilter == .all || selectedFilter == .reading,
+           let lastBook = recentlyReadBook {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Продолжить чтение")
+                    .font(.title3)
+                    .fontWeight(.bold)
+                    .padding(.horizontal)
+                    .opacity(0.8)
+                
+                NavigationLink(destination: ReaderView(book: lastBook)) {
+                    HeroBookCard(book: lastBook)
+                }
+                .buttonStyle(ScaleButtonStyle())
+            }
+        }
+    }
+    
+    var librarySection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            librarySectionHeader
+            
+            if filteredAndSortedBooks.isEmpty {
+                emptyStateView
+            } else {
+                booksContent
+            }
+        }
+    }
+    
+    var librarySectionHeader: some View {
+        HStack {
+            Text(sectionTitle)
+                .font(.title2)
+                .fontWeight(.bold)
+            
+            Spacer()
+            
+            HStack(spacing: 16) {
+                Button {
+                    Haptics.selection()
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                        displayMode = displayMode == .grid ? .list : .grid
+                    }
+                } label: {
+                    Image(systemName: displayMode.toggleIcon)
+                        .font(.title2)
+                        .foregroundColor(.blue)
+                }
+                
+                Menu {
+                    Picker("Сортировка", selection: $sortOption) {
+                        ForEach(LibrarySortOption.allCases) { option in
+                            Text(option.rawValue).tag(option)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down.circle")
+                        .font(.title2)
+                        .foregroundColor(.blue)
+                }
+            }
+        }
+        .padding(.horizontal)
+    }
+    
+    @ViewBuilder
+    var booksContent: some View {
+        let books = filteredAndSortedBooks
+        
+        switch displayMode {
+        case .grid:
+            LazyVGrid(columns: columns, spacing: 30) {
+                ForEach(Array(books.enumerated()), id: \.element.id) { index, book in
+                    bookLink(book: book, index: index) {
+                        BookGridItem(book: book)
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 100)
+            
+        case .list:
+            LazyVStack(spacing: 12) {
+                ForEach(Array(books.enumerated()), id: \.element.id) { index, book in
+                    bookLink(book: book, index: index) {
+                        BookListItem(book: book)
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 100)
+        }
+    }
+    
+    func bookLink<Content: View>(
+        book: Book,
+        index: Int,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        NavigationLink(destination: ReaderView(book: book)) {
+            content()
+        }
+        .buttonStyle(ScaleButtonStyle())
+        .transition(.asymmetric(
+            insertion: .scale(scale: 0.8).combined(with: .opacity),
+            removal: .opacity
+        ))
+        .accessibilityLabel("Открыть \(book.title)")
+        .accessibilityHint("Автор: \(book.author). Прогресс: \(Int(book.progress * 100)) процентов")
+        .contextMenu {
+            Button(role: .destructive) {
+                bookToDelete = book
+                showDeleteConfirmation = true
+            } label: {
+                Label("Удалить", systemImage: "trash")
+            }
+        }
+    }
+    
+    var floatingAddButton: some View {
+        VStack {
+            Spacer()
+            HStack {
+                Spacer()
+                Button { showFileImporter = true } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(width: 60, height: 60)
+                        .background(
+                            Circle()
+                                .fill(Color.blue.gradient)
+                                .shadow(color: .blue.opacity(0.4), radius: 10, y: 10)
+                        )
+                }
+                .accessibilityLabel("Добавить книгу")
+                .accessibilityHint("Открывает выбор файла для импорта книги")
+                .padding(.trailing, 24)
+                .padding(.bottom, 24)
+            }
+        }
+    }
+    
+    var emptyStateView: some View {
         VStack(spacing: 20) {
             Spacer()
             
@@ -429,38 +390,10 @@ struct LibraryView: View {
                 .font(.system(size: 60))
                 .foregroundStyle(.secondary.opacity(0.5))
             
-            VStack(spacing: 8) {
-                if !searchText.isEmpty {
-                    Text("Ничего не найдено")
-                        .font(.headline)
-                    Text("Попробуйте изменить поисковый запрос")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                } else {
-                    switch selectedFilter {
-                    case .reading:
-                        Text("Вы пока ничего не читаете")
-                            .font(.headline)
-                    case .finished:
-                        Text("Нет прочитанных книг")
-                            .font(.headline)
-                        Text("Прочитайте книгу более чем на 95%, чтобы она появилась здесь")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal)
-                    default:
-                        Text("Библиотека пуста")
-                            .font(.headline)
-                        Text("Добавьте вашу первую книгу (.fb2)")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
+            emptyStateText
             
             if searchText.isEmpty && selectedFilter == .all {
-                Button(action: { showFileImporter = true }) {
+                Button { showFileImporter = true } label: {
                     Text("Добавить книгу")
                         .fontWeight(.semibold)
                         .padding(.horizontal, 24)
@@ -478,134 +411,203 @@ struct LibraryView: View {
         .padding(.vertical, 40)
     }
     
-    private func handleFileImport(_ result: Result<[URL], Error>) {
+    @ViewBuilder
+    var emptyStateText: some View {
+        VStack(spacing: 8) {
+            if !searchText.isEmpty {
+                Text("Ничего не найдено")
+                    .font(.headline)
+                Text("Попробуйте изменить поисковый запрос")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else {
+                switch selectedFilter {
+                case .reading:
+                    Text("Вы пока ничего не читаете")
+                        .font(.headline)
+                case .finished:
+                    Text("Нет прочитанных книг")
+                        .font(.headline)
+                    Text("Прочитайте книгу более чем на 95%, чтобы она появилась здесь")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal)
+                case .all:
+                    Text("Библиотека пуста")
+                        .font(.headline)
+                    Text("Добавьте вашу первую книгу (.fb2)")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+    
+    @ViewBuilder
+    var deleteDialogButtons: some View {
+        Button("Удалить", role: .destructive) {
+            guard let book = bookToDelete else { return }
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                bookManager.deleteBook(book)
+            }
+            toast = ToastItem(message: "\"\(book.title)\" удалена", type: .success)
+            bookToDelete = nil
+        }
+        Button("Отмена", role: .cancel) { bookToDelete = nil }
+    }
+}
+
+// MARK: - Actions
+
+private extension LibraryView {
+    
+    func handleFileImport(_ result: Result<[URL], Error>) {
         switch result {
         case .success(let urls):
-            if let url = urls.first {
-                Task {
-                    // Show loading overlay
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        isImporting = true
-                    }
-                    
-                    let success = await bookManager.importBook(from: url)
-                    
-                    // Hide loading overlay
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        isImporting = false
-                    }
-                    
-                    // Show toast feedback
-                    if success {
-                        UINotificationFeedbackGenerator().notificationOccurred(.success)
-                        toast = ToastItem(message: "Книга успешно добавлена!", type: .success)
-                    } else {
-                        UINotificationFeedbackGenerator().notificationOccurred(.error)
-                        toast = ToastItem(message: "Не удалось импортировать книгу", type: .error)
-                    }
+            guard let url = urls.first else { return }
+            Task {
+                withAnimation(.easeInOut(duration: 0.2)) { isImporting = true }
+                let success = await bookManager.importBook(from: url)
+                withAnimation(.easeInOut(duration: 0.2)) { isImporting = false }
+                
+                let generator = UINotificationFeedbackGenerator()
+                if success {
+                    generator.notificationOccurred(.success)
+                    toast = ToastItem(message: "Книга успешно добавлена!", type: .success)
+                } else {
+                    generator.notificationOccurred(.error)
+                    toast = ToastItem(message: "Не удалось импортировать книгу", type: .error)
                 }
             }
         case .failure(let error):
             toast = ToastItem(message: error.localizedDescription, type: .error)
         }
     }
+}
+
+// MARK: - FilterChip
+
+private struct FilterChip: View {
+    let title: String
+    let isSelected: Bool
+    var namespace: Namespace.ID
+    let action: () -> Void
     
-    private func getDateString() -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "EEEE, d MMM"
-        formatter.locale = Locale(identifier: "ru_RU")
-        return formatter.string(from: Date())
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(.subheadline, design: .rounded))
+                .fontWeight(isSelected ? .semibold : .medium)
+                .foregroundColor(isSelected ? .white : .primary)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background {
+                    if isSelected {
+                        Capsule()
+                            .fill(Color.blue)
+                            .matchedGeometryEffect(id: "activeTab", in: namespace)
+                    } else {
+                        Capsule()
+                            .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                            .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
+                    }
+                }
+        }
     }
 }
 
+// MARK: - HeroBookCard
+
 struct HeroBookCard: View {
     let book: Book
-    @EnvironmentObject var bookManager: BookManager
-    @State private var gradientStart: Color = Color.blue.opacity(0.6)
-    @State private var gradientEnd: Color = Color.purple.opacity(0.6)
+    @EnvironmentObject private var bookManager: BookManager
+    @State private var gradientColors: (start: Color, end: Color) = (.blue.opacity(0.6), .purple.opacity(0.6))
     
     var body: some View {
         ZStack {
-            // Animated Mesh Gradient Background
-            GeometryReader { geo in
-                ZStack {
-                    LinearGradient(
-                        colors: [gradientStart, gradientEnd],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    .animation(.easeInOut(duration: 0.5), value: gradientStart)
-                    
-                    Circle()
-                        .fill(gradientStart.opacity(0.4))
-                        .frame(width: 200, height: 200)
-                        .blur(radius: 60)
-                        .offset(x: -50, y: -50)
-                    
-                    Circle()
-                        .fill(gradientEnd.opacity(0.4))
-                        .frame(width: 180, height: 180)
-                        .blur(radius: 60)
-                        .offset(x: 100, y: 80)
-                }
-                .mask(RoundedRectangle(cornerRadius: 28, style: .continuous))
-            }
-            
-            // Content
-            HStack(spacing: 24) {
-                BookCoverView(book: book, size: CGSize(width: 90, height: 135))
-                    .shadow(color: .black.opacity(0.25), radius: 12, x: 0, y: 8)
-                
-                VStack(alignment: .leading, spacing: 6) {
-                    
-                    Text(book.title)
-                        .font(.title3)
-                        .fontWeight(.bold)
-                        .foregroundColor(.white)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                        .shadow(radius: 2)
-                    
-                    Text(book.author)
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                        .foregroundColor(.white.opacity(0.9))
-                        .lineLimit(1)
-                    
-                    Spacer()
-                    
-                    // Progress
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text("\(calculatePercent(book))%")
-                                .font(.caption.bold())
-                                .foregroundColor(.white)
-                            Spacer()
-                        }
-                        
-                        ZStack(alignment: .leading) {
-                            Capsule()
-                                .fill(Color.white.opacity(0.3))
-                                .frame(height: 5)
-                            
-                            GeometryReader { progressGeo in
-                                Capsule()
-                                    .fill(Color.white)
-                                    .frame(width: progressGeo.size.width * CGFloat(book.progress), height: 5)
-                            }
-                        }
-                        .frame(height: 5)
-                    }
-                }
-                .padding(.vertical, 8)
-            }
-            .padding(24)
+            gradientBackground
+            cardContent
         }
         .frame(height: 180)
         .padding(.horizontal)
-        .shadow(color: gradientStart.opacity(0.3), radius: 15, x: 0, y: 10)
-        .task(id: book.id) {
-            await updateGradient()
+        .shadow(color: gradientColors.start.opacity(0.3), radius: 15, y: 10)
+        .task(id: book.id) { await updateGradient() }
+    }
+    
+    private var gradientBackground: some View {
+        GeometryReader { _ in
+            ZStack {
+                LinearGradient(
+                    colors: [gradientColors.start, gradientColors.end],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .animation(.easeInOut(duration: 0.5), value: gradientColors.start)
+                
+                Circle()
+                    .fill(gradientColors.start.opacity(0.4))
+                    .frame(width: 200, height: 200)
+                    .blur(radius: 60)
+                    .offset(x: -50, y: -50)
+                
+                Circle()
+                    .fill(gradientColors.end.opacity(0.4))
+                    .frame(width: 180, height: 180)
+                    .blur(radius: 60)
+                    .offset(x: 100, y: 80)
+            }
+            .mask(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        }
+    }
+    
+    private var cardContent: some View {
+        HStack(spacing: 24) {
+            BookCoverView(book: book, size: CGSize(width: 90, height: 135))
+                .shadow(color: .black.opacity(0.25), radius: 12, y: 8)
+            
+            VStack(alignment: .leading, spacing: 6) {
+                Text(book.title)
+                    .font(.title3)
+                    .fontWeight(.bold)
+                    .foregroundColor(.white)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .shadow(radius: 2)
+                
+                Text(book.author)
+                    .font(.subheadline)
+                    .fontWeight(.medium)
+                    .foregroundColor(.white.opacity(0.9))
+                    .lineLimit(1)
+                
+                Spacer()
+                
+                progressSection
+            }
+            .padding(.vertical, 8)
+        }
+        .padding(24)
+    }
+    
+    private var progressSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("\(Int(book.progress * 100))%")
+                .font(.caption.bold())
+                .foregroundColor(.white)
+            
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.white.opacity(0.3))
+                    
+                    Capsule()
+                        .fill(Color.white)
+                        .frame(width: geo.size.width * book.progress)
+                }
+            }
+            .frame(height: 5)
         }
     }
     
@@ -613,27 +615,21 @@ struct HeroBookCard: View {
         if let image = bookManager.loadCover(for: book),
            let avgColor = image.averageColor() {
             withAnimation(.easeInOut(duration: 0.5)) {
-                self.gradientStart = avgColor.opacity(0.8)
-                self.gradientEnd = avgColor.opacity(0.4)
+                gradientColors = (avgColor.opacity(0.8), avgColor.opacity(0.4))
             }
         } else {
-            // Fallback to default generated gradient
             let gradient = CoverGradient.generate(for: book)
             withAnimation {
-                self.gradientStart = gradient.start
-                self.gradientEnd = gradient.end
+                gradientColors = (gradient.start, gradient.end)
             }
         }
     }
-    
-    private func calculatePercent(_ book: Book) -> Int {
-        return Int(book.progress * 100)
-    }
 }
+
+// MARK: - BookGridItem
 
 struct BookGridItem: View {
     let book: Book
-    @EnvironmentObject var bookManager: BookManager
     
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -644,118 +640,148 @@ struct BookGridItem: View {
                     .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
                 
                 if book.isFinished {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.title2)
-                        .foregroundColor(.green)
-                        .background(Circle().fill(Color.white).padding(2))
-                        .padding(8)
+                    finishedBadge
                 }
             }
             
-            VStack(alignment: .leading, spacing: 4) {
-                Text(book.title)
-                    .font(.system(.subheadline, design: .rounded))
-                    .fontWeight(.bold)
-                    .foregroundColor(.primary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .frame(height: 40, alignment: .topLeading)
-                
-                Text(book.author)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                
-                if book.progress > 0 && !book.isFinished {
-                     ProgressView(value: book.progress)
-                        .progressViewStyle(LinearProgressViewStyle())
-                        .tint(.blue)
-                        .scaleEffect(x: 1, y: 2, anchor: .center) // Make it slightly thicker
-                        .frame(height: 4)
-                        .padding(.top, 4)
-                }
-            }
-            .padding(.horizontal, 4)
+            bookInfo
         }
+    }
+    
+    private var finishedBadge: some View {
+        Image(systemName: "checkmark.circle.fill")
+            .font(.title2)
+            .foregroundColor(.green)
+            .background(Circle().fill(Color.white).padding(2))
+            .padding(8)
+    }
+    
+    private var bookInfo: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(book.title)
+                .font(.system(.subheadline, design: .rounded))
+                .fontWeight(.bold)
+                .foregroundColor(.primary)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .frame(height: 40, alignment: .topLeading)
+            
+            Text(book.author)
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+            
+            if book.progress > 0 && !book.isFinished {
+                ProgressView(value: book.progress)
+                    .progressViewStyle(LinearProgressViewStyle())
+                    .tint(.blue)
+                    .scaleEffect(x: 1, y: 2, anchor: .center)
+                    .frame(height: 4)
+                    .padding(.top, 4)
+            }
+        }
+        .padding(.horizontal, 4)
     }
 }
 
+// MARK: - BookListItem
+
 struct BookListItem: View {
     let book: Book
-    @EnvironmentObject var bookManager: BookManager
     
     var body: some View {
         HStack(spacing: 16) {
-            // Cover
             BookCoverView(book: book, size: CGSize(width: 60, height: 90))
                 .shadow(color: .black.opacity(0.1), radius: 4, y: 2)
             
-            // Info
-            VStack(alignment: .leading, spacing: 6) {
-                Text(book.title)
-                    .font(.system(.body, design: .rounded))
-                    .fontWeight(.semibold)
-                    .foregroundColor(.primary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                
-                Text(book.author)
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                
-                if book.progress > 0 {
-                    HStack(spacing: 8) {
-                        ProgressView(value: book.progress)
-                            .progressViewStyle(LinearProgressViewStyle())
-                            .tint(.blue)
-                            .frame(maxWidth: 120)
-                        
-                        Text("\(Int(book.progress * 100))%")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                }
-            }
+            bookInfo
             
             Spacer()
             
-            // Status indicator
-            if book.isFinished {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title3)
-                    .foregroundColor(.green)
-            } else {
-                Image(systemName: "chevron.right")
-                    .font(.caption)
-                    .foregroundColor(.gray.opacity(0.5))
-            }
+            statusIndicator
         }
         .padding(12)
         .background(Color(uiColor: .secondarySystemGroupedBackground))
         .cornerRadius(16)
     }
+    
+    private var bookInfo: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(book.title)
+                .font(.system(.body, design: .rounded))
+                .fontWeight(.semibold)
+                .foregroundColor(.primary)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+            
+            Text(book.author)
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+            
+            if book.progress > 0 {
+                HStack(spacing: 8) {
+                    ProgressView(value: book.progress)
+                        .progressViewStyle(LinearProgressViewStyle())
+                        .tint(.blue)
+                        .frame(maxWidth: 120)
+                    
+                    Text("\(Int(book.progress * 100))%")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private var statusIndicator: some View {
+        if book.isFinished {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.title3)
+                .foregroundColor(.green)
+        } else {
+            Image(systemName: "chevron.right")
+                .font(.caption)
+                .foregroundColor(.gray.opacity(0.5))
+        }
+    }
 }
+
+// MARK: - BookCoverView
+
 struct BookCoverView: View {
     let book: Book
     let size: CGSize
-    @EnvironmentObject var bookManager: BookManager
+    @EnvironmentObject private var bookManager: BookManager
     @State private var coverImage: UIImage?
     
     var body: some View {
         ZStack {
-            if let coverImage = coverImage {
-                Image(uiImage: coverImage)
+            if let image = coverImage {
+                Image(uiImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
                     .frame(width: size.width, height: size.height)
                     .clipped()
             } else {
-                // Premium Fallback Cover
-                fallbackCover
+                FallbackCoverView(book: book, size: size)
             }
             
-            // Premium Texture / Glare
+            coverOverlay
+        }
+        .frame(width: size.width, height: size.height)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .task(id: book.id) {
+            coverImage = nil
+            let image = bookManager.loadCover(for: book)
+            await MainActor.run { coverImage = image }
+        }
+    }
+    
+    private var coverOverlay: some View {
+        ZStack {
+            // Glare effect
             LinearGradient(
                 colors: [.white.opacity(0.15), .clear, .black.opacity(0.08)],
                 startPoint: .topLeading,
@@ -774,27 +800,34 @@ struct BookCoverView: View {
                 Spacer()
             }
         }
-        .frame(width: size.width, height: size.height)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .task(id: book.id) {
-            coverImage = nil
-            let image = bookManager.loadCover(for: book)
-            await MainActor.run { self.coverImage = image }
-        }
+    }
+}
+
+// MARK: - FallbackCoverView
+
+private struct FallbackCoverView: View {
+    let book: Book
+    let size: CGSize
+    
+    private var palette: (primary: Color, secondary: Color, accent: Color) {
+        CoverGradient.getPalette(for: book)
     }
     
-    private var fallbackCover: some View {
-        let palette = CoverGradient.getPalette(for: book)
-        
-        return ZStack {
-            // Base gradient
+    var body: some View {
+        ZStack {
             LinearGradient(
                 colors: [palette.primary, palette.secondary],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
             
-            // Decorative circles
+            decorativeCircles
+            titleContent
+        }
+    }
+    
+    private var decorativeCircles: some View {
+        ZStack {
             Circle()
                 .fill(palette.accent.opacity(0.15))
                 .frame(width: size.width * 0.8)
@@ -806,44 +839,45 @@ struct BookCoverView: View {
                 .frame(width: size.width * 0.6)
                 .offset(x: -size.width * 0.2, y: size.height * 0.3)
                 .blur(radius: 15)
-            
-            // Title initial with decorative frame
-            VStack(spacing: 8) {
-                Spacer()
-                
-                // Decorative top line
-                RoundedRectangle(cornerRadius: 1)
-                    .fill(.white.opacity(0.3))
-                    .frame(width: size.width * 0.4, height: 2)
-                
-                // Large initial
-                Text(book.title.prefix(1).uppercased())
-                    .font(.system(size: size.width * 0.35, weight: .bold, design: .serif))
-                    .foregroundStyle(
-                        .linearGradient(
-                            colors: [.white.opacity(0.9), .white.opacity(0.6)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
-                
-                // Decorative bottom line
-                RoundedRectangle(cornerRadius: 1)
-                    .fill(.white.opacity(0.3))
-                    .frame(width: size.width * 0.4, height: 2)
-                
-                Spacer()
-                
-                // Author initial at bottom
-                Text(book.author.prefix(1).uppercased())
-                    .font(.system(size: size.width * 0.12, weight: .medium, design: .serif))
-                    .foregroundColor(.white.opacity(0.5))
-                    .padding(.bottom, 12)
-            }
         }
     }
+    
+    private var titleContent: some View {
+        VStack(spacing: 8) {
+            Spacer()
+            
+            decorativeLine
+            
+            Text(book.title.prefix(1).uppercased())
+                .font(.system(size: size.width * 0.35, weight: .bold, design: .serif))
+                .foregroundStyle(
+                    .linearGradient(
+                        colors: [.white.opacity(0.9), .white.opacity(0.6)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
+            
+            decorativeLine
+            
+            Spacer()
+            
+            Text(book.author.prefix(1).uppercased())
+                .font(.system(size: size.width * 0.12, weight: .medium, design: .serif))
+                .foregroundColor(.white.opacity(0.5))
+                .padding(.bottom, 12)
+        }
+    }
+    
+    private var decorativeLine: some View {
+        RoundedRectangle(cornerRadius: 1)
+            .fill(.white.opacity(0.3))
+            .frame(width: size.width * 0.4, height: 2)
+    }
 }
+
+// MARK: - ScaleButtonStyle
 
 struct ScaleButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -852,6 +886,8 @@ struct ScaleButtonStyle: ButtonStyle {
             .animation(.spring(response: 0.3, dampingFraction: 0.6), value: configuration.isPressed)
     }
 }
+
+// MARK: - Preview
 
 #Preview {
     LibraryView()
