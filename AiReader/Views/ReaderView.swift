@@ -120,6 +120,12 @@ struct ReaderView: View {
         }
         .onChange(of: viewModel.showTranslationMode) { _, isTranslation in
             if isTranslation {
+                if !LicenseService.shared.isPro {
+                    // Block immediately if no license
+                    translationManager.showAccessRequired = true
+                    viewModel.showTranslationMode = false
+                    return
+                }
                 translationManager.ensureTranslation(for: viewModel.currentVisibleIndex)
             }
             triggerRecalculate(forceRebuild: true)
@@ -208,6 +214,17 @@ struct ReaderView: View {
         }
         .sheet(isPresented: $translationManager.showAccessRequired) {
              PaywallView()
+        }
+        .onChange(of: translationManager.showAccessRequired) { _, isRequired in
+            if isRequired {
+                // If paywall is triggered, immediately disable translation mode
+                // so that when paywall is dismissed (cancelled), text is not translated.
+                if viewModel.showTranslationMode {
+                    withAnimation {
+                         viewModel.showTranslationMode = false
+                    }
+                }
+            }
         }
     }
     
