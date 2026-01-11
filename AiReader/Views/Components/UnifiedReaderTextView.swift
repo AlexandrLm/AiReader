@@ -54,9 +54,11 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         }
         
         let newLength = attributedText.length
-        let textChanged = newLength != context.coordinator.lastTextLength
+        // Check if text object changed (new instance) or length changed
+        let textChanged = attributedText !== context.coordinator.lastAttributedText || newLength != context.coordinator.lastTextLength
         
         if textChanged {
+            context.coordinator.lastAttributedText = attributedText
             context.coordinator.lastTextLength = newLength
             
             let textToUpdate = attributedText
@@ -132,6 +134,7 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         var parent: UnifiedReaderTextView
         var lastReportedIndex: Int = -1
         var lastTextLength: Int = 0
+        weak var lastAttributedText: NSAttributedString?
         var lastNavigationTarget: Int = -1
         
         private var scrollReportWorkItem: DispatchWorkItem?

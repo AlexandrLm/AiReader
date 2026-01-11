@@ -136,60 +136,48 @@ struct AppearanceSettingsView: View {
                 }
             }
             
-            SettingsCard(title: "Размер шрифта", icon: "textformat.size") {
-                HStack {
-                    Text("A")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    
-                    Slider(value: $fontSize, in: 14...36, step: 1) { _ in
-                        Haptics.light()
-                    }
-                    
-                    Text("A")
-                        .font(.title2)
-                        .foregroundStyle(.secondary)
-                    
-                    Text("\(Int(fontSize))")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .frame(width: 24)
-                }
-            }
-            
             SettingsCard(title: "Шрифт", icon: "textformat") {
-                Picker("Шрифт", selection: $fontDesign) {
-                    ForEach(ReaderFont.allCases) { font in
-                        Text(font.rawValue).tag(font)
+                VStack(spacing: 16) {
+                    Picker("Шрифт", selection: $fontDesign) {
+                        ForEach(ReaderFont.allCases) { font in
+                            Text(font.rawValue).tag(font)
+                        }
                     }
-                }
-                .pickerStyle(.segmented)
-                .onChange(of: fontDesign) { _, _ in
-                    Haptics.selection()
+                    .pickerStyle(.segmented)
+                    .onChange(of: fontDesign) { _, _ in
+                        Haptics.selection()
+                    }
+                    
+                    Divider()
+                    
+                    SettingsStepper(
+                        title: "Размер",
+                        value: $fontSize,
+                        range: 12...48,
+                        step: 1
+                    )
                 }
             }
             
             SettingsCard(title: "Отступы", icon: "text.alignleft") {
-                VStack(spacing: 12) {
-                    HStack {
-                        Image(systemName: "arrow.up.and.down.text.horizontal")
-                            .foregroundStyle(.secondary)
-                            .frame(width: 24)
-                        Text("Строки")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Slider(value: $lineSpacing, in: 0...16, step: 1)
-                    }
+                VStack(spacing: 16) {
+                    SettingsStepper(
+                        title: "Строки",
+                        value: $lineSpacing,
+                        range: 0...20,
+                        step: 1,
+                        icon: "arrow.up.and.down.text.horizontal"
+                    )
                     
-                    HStack {
-                        Image(systemName: "paragraphsign")
-                            .foregroundStyle(.secondary)
-                            .frame(width: 24)
-                        Text("Абзацы")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Slider(value: $paragraphSpacing, in: 4...40, step: 2)
-                    }
+                    Divider()
+                    
+                    SettingsStepper(
+                        title: "Абзацы",
+                        value: $paragraphSpacing,
+                        range: 0...50,
+                        step: 2,
+                        icon: "paragraphsign"
+                    )
                 }
             }
         }
@@ -228,6 +216,66 @@ struct AppearanceSettingsView: View {
         }
         .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
                                  removal: .move(edge: .leading).combined(with: .opacity)))
+    }
+
+    struct SettingsStepper: View {
+        let title: String
+        @Binding var value: Double
+        var range: ClosedRange<Double>
+        var step: Double
+        var icon: String? = nil
+        
+        var body: some View {
+            HStack {
+                if let icon = icon {
+                    Image(systemName: icon)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24)
+                }
+                
+                Text(title)
+                    .font(.subheadline)
+                    .foregroundStyle(.primary)
+                
+                Spacer()
+                
+                HStack(spacing: 0) {
+                    Button {
+                        updateValue(-step)
+                    } label: {
+                        Image(systemName: "minus")
+                            .frame(width: 40, height: 32)
+                            .background(Color(uiColor: .tertiarySystemFill))
+                    }
+                    .disabled(value <= range.lowerBound)
+                    
+                    Text("\(Int(value))")
+                        .font(.subheadline.monospacedDigit())
+                        .frame(width: 44)
+                        .background(Color(uiColor: .tertiarySystemFill))
+                        .frame(maxHeight: 32)
+                    
+                    Button {
+                        updateValue(step)
+                    } label: {
+                        Image(systemName: "plus")
+                            .frame(width: 40, height: 32)
+                            .background(Color(uiColor: .tertiarySystemFill))
+                    }
+                    .disabled(value >= range.upperBound)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .foregroundColor(.primary)
+            }
+        }
+        
+        private func updateValue(_ delta: Double) {
+            let newValue = value + delta
+            if range.contains(newValue) {
+                value = newValue
+                Haptics.selection()
+            }
+        }
     }
     
     private func themeButton(_ theme: ReaderTheme) -> some View {

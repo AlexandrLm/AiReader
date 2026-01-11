@@ -40,6 +40,22 @@ struct PageViewController: UIViewControllerRepresentable {
         
         guard !pages.isEmpty else { return }
         
+        // Check if the current page content needs updating (e.g. font size changed)
+        if let currentVC = pageViewController.viewControllers?.first as? SinglePageViewController,
+           let currentPage = currentVC.page {
+            
+            let currentIndex = currentPage.id
+            if currentIndex < pages.count {
+                // Always update the current visible page with the latest data from 'pages'
+                // This ensures settings changes (font, etc.) are applied immediately
+                let updatedPage = pages[currentIndex]
+                currentVC.configure(page: updatedPage, theme: theme)
+            }
+        }
+        
+        // Update all cached view controllers to ensure consistency (e.g. adjacent preloaded pages)
+        context.coordinator.updateCachedPages(with: pages, theme: theme)
+        
         guard let currentVC = pageViewController.viewControllers?.first as? SinglePageViewController,
               let currentPage = currentVC.page else {
             if currentPageIndex < pages.count {
@@ -93,6 +109,14 @@ struct PageViewController: UIViewControllerRepresentable {
         func updatePagesIfNeeded() {
             let validIndices = Set(0..<parent.pages.count)
             vcCache = vcCache.filter { validIndices.contains($0.key) }
+        }
+        
+        func updateCachedPages(with newPages: [RenderPage], theme: ReaderTheme) {
+            for (index, vc) in vcCache {
+                if index < newPages.count {
+                    vc.configure(page: newPages[index], theme: theme)
+                }
+            }
         }
         
         func viewController(for index: Int) -> UIViewController {
@@ -252,6 +276,23 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
         if let theme = theme {
             view.backgroundColor = UIColor(theme.backgroundColor)
             textView?.backgroundColor = UIColor(theme.backgroundColor)
+        }
+    }
+    
+    func configure(page: RenderPage, theme: ReaderTheme) {
+        self.page = page
+        self.theme = theme
+        
+        guard let textView = textView else { return }
+        
+        view.backgroundColor = UIColor(theme.backgroundColor)
+        textView.backgroundColor = UIColor(theme.backgroundColor)
+        
+        textView.textContainerInset = page.contentInsets
+        let charRange = page.range
+        // Ensure we don't crash if range is somehow out of bounds (though it shouldn't be with correct logic)
+        if charRange.location + charRange.length <= page.textStorage.length {
+            textView.attributedText = page.textStorage.attributedSubstring(from: charRange)
         }
     }
     
