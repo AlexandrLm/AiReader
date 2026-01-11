@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import os
 
 @MainActor
 class DatabaseService {
@@ -81,7 +82,7 @@ class DatabaseService {
             try modelContext.delete(model: SDBook.self, where: #Predicate { $0.id == id })
              try modelContext.save()
         } catch {
-            print("Database delete error: \(error)")
+            Log.database.error("Delete error: \(error.localizedDescription)")
         }
     }
     

@@ -1,5 +1,6 @@
 import UIKit
 import SwiftUI
+import os
 
 enum ParagraphUpdateAction {
     case translate(String)
@@ -70,11 +71,11 @@ actor TextLayoutEngine {
         )
         
         if let cached = layoutCache[cacheKey] {
-            print("📦 TextLayoutEngine: Using cached layout (\(cached.pages.count) pages)")
+            Log.layout.debug("Using cached layout (\(cached.pages.count) pages)")
             return cached
         }
         
-        print("⚙️ TextLayoutEngine: Computing layout for \(content.paragraphs.count) paragraphs...")
+        Log.layout.debug("Computing layout for \(content.paragraphs.count) paragraphs...")
         let startTime = CFAbsoluteTimeGetCurrent()
         
         let (fullText, paragraphIndexMap, paragraphRanges) = constructAttributedText(from: content, settings: settings, theme: theme, translations: translations)
@@ -175,7 +176,7 @@ actor TextLayoutEngine {
         }
         
         let elapsed = CFAbsoluteTimeGetCurrent() - startTime
-        print("✅ TextLayoutEngine: Layout complete - \(pages.count) pages in \(String(format: "%.2f", elapsed))s")
+        Log.layout.info("Layout complete - \(pages.count) pages in \(String(format: "%.2f", elapsed))s")
         
         return result
     }
@@ -241,7 +242,7 @@ actor TextLayoutEngine {
             let currentRange = mutableRanges[index]
             
             if NSMaxRange(currentRange) > textStorage.length {
-                print("TextLayoutEngine: Range out of bounds for paragraph \(index)")
+                Log.layout.error("Range out of bounds for paragraph \(index)")
                 continue
             }
             

@@ -1,6 +1,7 @@
 import Foundation
 import Security
 import Combine
+import os
 
 /// Service responsible for managing the Pro access license key.
 /// Handles storage in Keychain (secure local) and iCloud (sync).
@@ -48,9 +49,9 @@ class LicenseService: ObservableObject {
                 object: NSUbiquitousKeyValueStore.default
             )
             self.checkForCloudKey()
-            print("LicenseService: iCloud sync enabled")
+            Log.license.info("iCloud sync enabled")
         } else {
-            print("LicenseService: iCloud sync unavailable (entitlement missing or iCloud disabled)")
+            Log.license.info("iCloud sync unavailable (entitlement missing or iCloud disabled)")
         }
     }
     
@@ -167,12 +168,12 @@ class LicenseService: ObservableObject {
            !cloudKey.isEmpty,
            cloudKey != self.licenseKey {
             // Found a new/different key in cloud, adopt it
-            print("LicenseService: Found key in iCloud: \(cloudKey)")
+            Log.license.info("Found key in iCloud")
             Task {
                 do {
                     _ = try await self.activate(key: cloudKey)
                 } catch {
-                    print("LicenseService: Failed to activate cloud key: \(error)")
+                    Log.license.error("Failed to activate cloud key: \(error.localizedDescription)")
                 }
             }
         }
@@ -209,7 +210,7 @@ class LicenseService: ObservableObject {
         // Add new item
         let status = SecItemAdd(query as CFDictionary, nil)
         if status != errSecSuccess {
-            print("LicenseService: Error saving to Keychain: \(status)")
+            Log.license.error("Error saving to Keychain: \(status)")
         }
     }
     

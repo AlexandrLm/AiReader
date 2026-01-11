@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 enum TranslationError: Error, LocalizedError {
     case invalidURL
@@ -52,11 +53,12 @@ actor TranslationService {
         segments: [TranslationSegment],
         context: String,
         licenseKey: String,
-        deviceId: String
+        deviceId: String,
+        targetLanguage: String = AppConfiguration.API.defaultTargetLanguage
     ) async throws -> [TranslationSegment] {
         
         return try await withRetry(attempts: maxRetries) {
-            try await self.performTranslation(segments: segments, context: context, licenseKey: licenseKey, deviceId: deviceId)
+            try await self.performTranslation(segments: segments, context: context, licenseKey: licenseKey, deviceId: deviceId, targetLanguage: targetLanguage)
         }
     }
     
@@ -64,7 +66,8 @@ actor TranslationService {
         segments: [TranslationSegment],
         context: String,
         licenseKey: String,
-        deviceId: String
+        deviceId: String,
+        targetLanguage: String
     ) async throws -> [TranslationSegment] {
         
         guard let url = URL(string: translateURL) else { throw TranslationError.invalidURL }
@@ -72,7 +75,7 @@ actor TranslationService {
         let body = ProxyTranslateRequest(
             segments: segments,
             context: context,
-            target_lang: AppConfiguration.API.defaultTargetLanguage
+            target_lang: targetLanguage
         )
         
         var request = URLRequest(url: url)
@@ -140,7 +143,7 @@ actor TranslationService {
                 if attempt < attempts {
                     let delay = Double(attempt) * 1.0 // Exponential backoff: 1s, 2s, 3s...
                     try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-                    print("Retrying translation... Attempt \(attempt + 1)")
+                    Log.translation.info("Retrying translation... Attempt \(attempt + 1)")
                 }
             }
         }
