@@ -1,22 +1,6 @@
 import Foundation
 import UIKit
 
-enum EPUBParserError: Error, LocalizedError {
-    case unzipFailed
-    case opfNotFound
-    case parsingFailed
-    case missingContent
-    
-    var errorDescription: String? {
-        switch self {
-        case .unzipFailed: return "Failed to unzip EPUB file"
-        case .opfNotFound: return "Could not find content.opf"
-        case .parsingFailed: return "Failed to parse XML content"
-        case .missingContent: return "Book content is empty or invalid"
-        }
-    }
-}
-
 class EPUBParser: NSObject, XMLParserDelegate {
     private var currentElement: String = ""
     private var currentText: String = ""
@@ -36,90 +20,67 @@ class EPUBParser: NSObject, XMLParserDelegate {
     
     private var tempDir: URL?
     
-    func parseFile(at url: URL) async throws -> (Book, BookContent) {
-        return try await Task.detached(priority: .userInitiated) {
-            let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            // Can't assign to self.tempDir in a detached task easily if we want to be thread safe, 
-            // but we are creating a new instance for each parse usually? 
-            // Actually BookManager creates `let parser = EPUBParser()`.
-            // However, `self` is captured. `EPUBParser` is a class.
-            // Since `parseFile` is the only public entry point and we make a new parser instance per file in BookManager,
-            // capture is fine, but we need to be careful about mutable state on `self` if we were reusing it.
-            // Since we use a new instance per parse in BookManager, explicit thread safety isn't strictly required 
-            // BUT proper design suggests avoiding shared mutable state across threads if possible.
-            // For now, we will just use the logic as is but running on background.
-            
-            // We can't mutate `self.tempDir` safely if we access it from elsewhere. 
-            // But `tempDir` is only used for cleanup in `defer` here locally mostly.
-            // Actually line 25 `self.tempDir = tempDir` suggests it might be used elsewhere? 
-            // No, it's private and only used in this function scope in the original code?
-            // Actually line 21 defines it.
-            // Let's rely on local variable for the task to be safe.
-            
-            defer {
-                try? FileManager.default.removeItem(at: tempDir)
+    func parseFile(at url: URL) -> (Book, BookContent)? {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        self.tempDir = tempDir
+        
+        defer {
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+        
+        guard ZipUtils.unzip(sourceURL: url, destinationURL: tempDir) else {
+            print("Failed to unzip EPUB")
+            return nil
+        }
+        
+        var opfPath = tempDir.appendingPathComponent("OEBPS/content.opf")
+        if !FileManager.default.fileExists(atPath: opfPath.path) {
+             opfPath = tempDir.appendingPathComponent("content.opf")
+        }
+        if !FileManager.default.fileExists(atPath: opfPath.path) {
+            if let rootPath = parseContainer(at: tempDir) {
+                opfPath = tempDir.appendingPathComponent(rootPath)
             }
+        }
+        
+        guard FileManager.default.fileExists(atPath: opfPath.path) else {
+            print("Could not find content.opf")
+            return nil
+        }
+        
+        guard parseOPF(at: opfPath) else { return nil }
+        
+        let opfDir = opfPath.deletingLastPathComponent()
+        
+        for id in spine {
+            guard let href = manifest[id] else { continue }
+            let fileURL = opfDir.appendingPathComponent(href)
             
-            guard ZipUtils.unzip(sourceURL: url, destinationURL: tempDir) else {
-                throw EPUBParserError.unzipFailed
-            }
+            let startCount = paragraphs.count
+            parseContentFile(at: fileURL)
             
-            var opfPath = tempDir.appendingPathComponent("OEBPS/content.opf")
-            if !FileManager.default.fileExists(atPath: opfPath.path) {
-                 opfPath = tempDir.appendingPathComponent("content.opf")
-            }
-            if !FileManager.default.fileExists(atPath: opfPath.path) {
-                // We need to access `self` to call `parseContainer`, which uses `XMLParser`.
-                // XMLParser delegate is `self`? No, `ContainerDelegate` is a nested class instance.
-                // Wait, `parseContainer` uses a local `ContainerDelegate` instance. Safe.
-                if let rootPath = self.parseContainer(at: tempDir) {
-                    opfPath = tempDir.appendingPathComponent(rootPath)
+            if paragraphs.count > startCount {
+                var title = "Chapter"
+                if let first = paragraphs[startCount...].first, first.type == .header {
+                    title = first.content
                 }
-            }
-            
-            guard FileManager.default.fileExists(atPath: opfPath.path) else {
-                throw EPUBParserError.opfNotFound
-            }
-            
-            // parseOPF mutates `self` state (metadata, manifest, spine).
-            // This is "okay" because we are in a detached task and no other thread should be touching this instance.
-            guard self.parseOPF(at: opfPath) else { 
-                throw EPUBParserError.parsingFailed 
-            }
-            
-            let opfDir = opfPath.deletingLastPathComponent()
-            
-            for id in self.spine {
-                guard let href = self.manifest[id] else { continue }
-                let fileURL = opfDir.appendingPathComponent(href)
                 
-                let startCount = self.paragraphs.count
-                // parseContentFile mutates `self.paragraphs`
-                self.parseContentFile(at: fileURL)
-                
-                if self.paragraphs.count > startCount {
-                    var title = "Chapter"
-                    if let first = self.paragraphs[startCount...].first, first.type == .header {
-                        title = first.content
-                    }
-                    
-                    self.chapters.append(Chapter(title: title, startIndex: startCount))
-                }
+                chapters.append(Chapter(title: title, startIndex: startCount))
             }
-            
-            let book = Book(
-                title: self.metadataTitle.isEmpty ? "Unknown Title" : self.metadataTitle,
-                author: self.metadataAuthor.isEmpty ? "Unknown Author" : self.metadataAuthor,
-                fileName: url.lastPathComponent
-            )
-            var bookWithCount = book
-            bookWithCount.totalParagraphs = self.paragraphs.count
-            
-            var content = BookContent(paragraphs: self.paragraphs)
-            content.chapters = self.chapters
-            
-            return (bookWithCount, content)
-        }.value
+        }
+        
+        let book = Book(
+            title: metadataTitle.isEmpty ? "Unknown Title" : metadataTitle,
+            author: metadataAuthor.isEmpty ? "Unknown Author" : metadataAuthor,
+            fileName: url.lastPathComponent
+        )
+        var bookWithCount = book
+        bookWithCount.totalParagraphs = paragraphs.count
+        
+        var content = BookContent(paragraphs: paragraphs)
+        content.chapters = chapters
+        
+        return (bookWithCount, content)
     }
     
     private func parseContainer(at dir: URL) -> String? {
