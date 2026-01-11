@@ -115,32 +115,66 @@ class BookManager: ObservableObject {
     private func parseImportedBook(at url: URL, fileName: String) async -> Result<(Book, BookContent), Error> {
         let ext = url.pathExtension.lowercased()
         
-        return await MainActor.run {
-            var parseResult: (Book, BookContent)?
-            
-            if ext == "fb2" {
-                let parser = FB2Parser()
-                parseResult = parser.parseFile(at: url, loadImages: false)
+        // Parsing is heavy, ensure it runs off the MainActor
+        let parseTask = Task.detached(priority: .userInitiated) { () -> Result<(Book, BookContent), Error> in
+            do {
+                var parseResult: (Book, BookContent)?
                 
-                if let coverData = parser.parseCover(at: url) {
-                    self.saveCover(data: coverData, fileName: fileName)
+                if ext == "fb2" {
+                    let parser = FB2Parser()
+                    parseResult = parser.parseFile(at: url, loadImages: false)
+                    
+                    if let coverData = parser.parseCover(at: url) {
+                        // Saving cover needs to be done on main thread or careful with file system?
+                        // saveCover uses FileManager which is thread-safe.
+                        // But we can just return the cover data and save it later?
+                        // Or just call it here (safe).
+                        // However, BookManager methods (saveCover) might be MainActor isolated.
+                        // Let's check saveCover isolation. It is private, on BookManager (@MainActor).
+                        // So we CANNOT call `self.saveCover` from detached task easily if we capture `self`.
+                        // Better: Return the cover data from this task or handle saving separately.
+                        // Ideally, we shouldn't access `self` inside this detached task to avoid actor isolation issues.
+                        
+                        // We will handle cover saving *after* this task returns, or just use a separate mechanism.
+                        // Actually, let's keep it simple: Parse everything here, return content.
+                        // For cover, we might need a workaround.
+                        // Let's look at `saveCover`. It writes to disk.
+                        // We can duplicate the simple write logic here or make `saveCover` nonisolated.
+                        
+                        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                        let coverName = (fileName as NSString).deletingPathExtension + ".jpg"
+                        let coverUrl = docs.appendingPathComponent("Covers").appendingPathComponent(coverName)
+                        try? coverData.write(to: coverUrl)
+                    }
+                } else if ext == "epub" {
+                    let parser = EPUBParser()
+                    // EPUBParser.parseFile is now async throws
+                    return .success(try await parser.parseFile(at: url))
+                } else if ext == "txt" {
+                    let parser = TXTParser()
+                    parseResult = parser.parseFile(at: url)
                 }
-            } else if ext == "epub" {
-                let parser = EPUBParser()
-                parseResult = parser.parseFile(at: url)
-            } else if ext == "txt" {
-                let parser = TXTParser()
-                parseResult = parser.parseFile(at: url)
+                
+                guard let (book, content) = parseResult else {
+                    return .failure(BookManagerError.parseFailed)
+                }
+                return .success((book, content))
+                
+            } catch {
+                return .failure(error)
             }
-            
-            guard let (book, content) = parseResult else {
-                return .failure(BookManagerError.parseFailed)
-            }
+        }
+        
+        let result = await parseTask.value
+        
+        switch result {
+        case .success(let (book, content)):
             var newBook = book
             newBook.fileName = fileName
             newBook.totalParagraphs = content.paragraphs.count
-            
             return .success((newBook, content))
+        case .failure(let error):
+            return .failure(error)
         }
     }
 
@@ -229,20 +263,23 @@ class BookManager: ObservableObject {
         let bookUrl = book.url
         let ext = bookUrl.pathExtension.lowercased()
         
-        if ext == "fb2" {
-            let parser = FB2Parser()
-            guard let (_, content) = parser.parseFile(at: bookUrl, loadImages: false) else { return nil }
-            return content
-        } else if ext == "epub" {
-            let parser = EPUBParser()
-            guard let (_, content) = parser.parseFile(at: bookUrl) else { return nil }
-            return content
-        } else if ext == "txt" {
-            let parser = TXTParser()
-            guard let (_, content) = parser.parseFile(at: bookUrl) else { return nil }
-            return content
-        }
-        return nil
+        // Offload loading to background thread
+        return await Task.detached(priority: .userInitiated) {
+            if ext == "fb2" {
+                let parser = FB2Parser()
+                guard let (_, content) = parser.parseFile(at: bookUrl, loadImages: false) else { return nil }
+                return content
+            } else if ext == "epub" {
+                let parser = EPUBParser()
+                // Handle new throwing async API
+                return try? await parser.parseFile(at: bookUrl).1
+            } else if ext == "txt" {
+                let parser = TXTParser()
+                guard let (_, content) = parser.parseFile(at: bookUrl) else { return nil }
+                return content
+            }
+            return nil
+        }.value
     }
     
     @MainActor
