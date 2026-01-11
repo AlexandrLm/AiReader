@@ -108,11 +108,11 @@ actor TranslationService {
         return decoded.translations
     }
     
-    private func encodeRequest(_ request: ProxyTranslateRequest) throws -> Data {
+    private nonisolated func encodeRequest(_ request: ProxyTranslateRequest) throws -> Data {
         return try JSONEncoder().encode(request)
     }
     
-    private func decodeResponse(_ data: Data) throws -> ProxyTranslateResponse {
+    private nonisolated func decodeResponse(_ data: Data) throws -> ProxyTranslateResponse {
         return try JSONDecoder().decode(ProxyTranslateResponse.self, from: data)
     }
     

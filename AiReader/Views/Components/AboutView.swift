@@ -58,7 +58,7 @@ struct AboutView: View {
                                 Divider()
                                     .padding(.leading, 56)
                                 
-                                NavigationLink(destination: TermsView()) {
+                                NavigationLink(destination: UserAgreementView()) {
                                     SettingsRow(
                                         icon: "doc.text.fill",
                                         iconColor: .secondary,
@@ -283,30 +283,6 @@ struct AboutDetailsView: View {
             .padding()
         }
         .navigationTitle("О приложении")
-        .background(Color(uiColor: .systemGroupedBackground))
-    }
-}
-
-struct TermsView: View {
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Пользовательское соглашение")
-                    .font(.title2.bold())
-                
-                Text("Используя приложение Folio, вы соглашаетесь с тем, что переводы выполняются с использованием сторонних сервисов искусственного интеллекта. Разработчик не несет ответственности за точность автоматического перевода.")
-                    .foregroundStyle(.secondary)
-                
-                Text("Конфиденциальность")
-                    .font(.headline)
-                    .padding(.top, 8)
-                
-                Text("Мы не храним текст ваших книг на наших серверах. Отправляются только фрагменты текста, необходимые для перевода.")
-                    .foregroundStyle(.secondary)
-            }
-            .padding()
-        }
-        .navigationTitle("Соглашение")
         .background(Color(uiColor: .systemGroupedBackground))
     }
 }

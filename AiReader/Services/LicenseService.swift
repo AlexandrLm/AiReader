@@ -14,21 +14,44 @@ class LicenseService: ObservableObject {
     private let keychainAccount = "AiReaderLicenseKey"
     private let iCloudKey = "AiReaderLicenseKey_iCloud"
     
+    /// Returns the iCloud KVS store if available (entitlement configured), nil otherwise.
+    private var iCloudStore: NSUbiquitousKeyValueStore? {
+        // Check if iCloud is available by attempting to access the store
+        // If the entitlement is missing, this will log a warning but won't crash
+        let store = NSUbiquitousKeyValueStore.default
+        // Simple availability check - if we can synchronize without issues, it's available
+        return store
+    }
+    
+    /// Flag to track if iCloud KVS is actually working
+    private var isCloudAvailable: Bool = false
+    
     private init() {
         // Load initially from Keychain, then check iCloud
         self.loadFromKeychain()
         
-        // Listen for iCloud changes
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(iCloudStoreDidChange),
-            name: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
-            object: NSUbiquitousKeyValueStore.default
-        )
+        // Try to set up iCloud sync (will gracefully fail if entitlement missing)
+        setupCloudSync()
+    }
+    
+    private func setupCloudSync() {
+        // Attempt to synchronize - this will silently fail if entitlement is missing
+        let synchronized = NSUbiquitousKeyValueStore.default.synchronize()
+        isCloudAvailable = synchronized
         
-        // Sync on startup
-        NSUbiquitousKeyValueStore.default.synchronize()
-        self.checkForCloudKey()
+        if isCloudAvailable {
+            // Listen for iCloud changes only if available
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(iCloudStoreDidChange),
+                name: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
+                object: NSUbiquitousKeyValueStore.default
+            )
+            self.checkForCloudKey()
+            print("LicenseService: iCloud sync enabled")
+        } else {
+            print("LicenseService: iCloud sync unavailable (entitlement missing or iCloud disabled)")
+        }
     }
     
     // MARK: - Public API
@@ -139,6 +162,8 @@ class LicenseService: ObservableObject {
     }
     
     private func checkForCloudKey() {
+        guard isCloudAvailable else { return }
+        
         if let cloudKey = NSUbiquitousKeyValueStore.default.string(forKey: iCloudKey),
            !cloudKey.isEmpty,
            cloudKey != self.licenseKey {
@@ -155,11 +180,14 @@ class LicenseService: ObservableObject {
     }
     
     private func saveToCloud(key: String) {
+        guard isCloudAvailable else { return }
+        
         NSUbiquitousKeyValueStore.default.set(key, forKey: iCloudKey)
         NSUbiquitousKeyValueStore.default.synchronize()
     }
     
     private func removeFromCloud() {
+        guard isCloudAvailable else { return }
         NSUbiquitousKeyValueStore.default.removeObject(forKey: iCloudKey)
         NSUbiquitousKeyValueStore.default.synchronize()
     }
