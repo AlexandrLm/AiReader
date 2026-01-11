@@ -139,6 +139,9 @@ class ReaderViewModel: ObservableObject {
         
         self.textStorage = result.textStorage
         self.pages = result.pages
+        self.paragraphRanges = result.paragraphRanges
+        self.paragraphIndexMap = result.paragraphIndexMap
+        self.appliedTranslations = Set(translations.keys)
         self.paginationStatusMessage = ""
         self.isPaginationCalculating = false
         
@@ -176,14 +179,32 @@ class ReaderViewModel: ObservableObject {
         self.appliedTranslations = Set(translations.keys)
     }
     
+    /// Applies translation updates incrementally - works for BOTH paged and scroll modes.
+    /// This avoids expensive full re-layout when only translations change.
     func applyTranslationUpdates(newTranslations: [UUID: String], settings: ReaderSettings, theme: ReaderTheme) async {
-        guard let content = bookContent, let textStorage = unifiedTextStorage else { return }
+        guard let content = bookContent else { return }
+        
+        // Determine which storage to update
+        let storage: NSTextStorage?
+        if settings.isPagedMode {
+            storage = textStorage
+        } else {
+            storage = unifiedTextStorage
+        }
+        
+        guard let textStorage = storage else { return }
+        guard !paragraphRanges.isEmpty else { 
+            print("ReaderViewModel: No paragraphRanges available for incremental update")
+            return 
+        }
         
         let targetIDs = Set(newTranslations.keys)
         let toAdd = targetIDs.subtracting(appliedTranslations)
         let toRemove = appliedTranslations.subtracting(targetIDs)
         
         if toAdd.isEmpty && toRemove.isEmpty { return }
+        
+        print("ReaderViewModel: Applying \(toAdd.count) translations, reverting \(toRemove.count)")
         
         var updates: [(Int, Paragraph, ParagraphUpdateAction)] = []
         
@@ -207,7 +228,7 @@ class ReaderViewModel: ObservableObject {
         
         guard !updates.isEmpty else { return }
         
-        // Apply updates
+        // Apply updates (this modifies the shared textStorage in-place)
         let newRanges = await textLayoutEngine.updateParagraphs(
             in: textStorage,
             updates: updates,
@@ -218,6 +239,12 @@ class ReaderViewModel: ObservableObject {
         
         self.paragraphRanges = newRanges
         self.appliedTranslations = targetIDs
+        
+        // Force UI refresh for paged mode by updating pages array reference
+        if settings.isPagedMode {
+            // Create new page array with same content to trigger SwiftUI update
+            self.pages = Array(self.pages)
+        }
     }
     
     private func restorePageIndex() {

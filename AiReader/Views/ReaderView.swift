@@ -207,9 +207,15 @@ struct ReaderView: View {
         .onDisappear {
             viewModel.onDisappear()
         }
-        .onChange(of: scenePhase) { _, newPhase in
+        .onChange(of: scenePhase) { oldPhase, newPhase in
             if newPhase == .background || newPhase == .inactive {
                 viewModel.onDisappear()
+            } else if newPhase == .active && oldPhase != .active {
+                // Returning from background - ensure content is ready
+                // This handles the case where paged mode didn't have layout on return
+                if !viewModel.isLoading && viewSize != .zero {
+                    triggerRecalculate(showLoading: false, forceRebuild: false)
+                }
             }
         }
         .sheet(isPresented: $viewModel.showSettings) {

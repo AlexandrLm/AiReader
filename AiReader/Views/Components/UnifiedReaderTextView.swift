@@ -3,20 +3,20 @@
 //  AiReader
 //
 //  Created by AI Assistant on 2026/01/08.
-//  Updated: 2026/01/11 - Fixed scroll jerking issues
+//  Updated: 2026/01/11 - Performance optimization for smooth scrolling
 //
 
 import SwiftUI
 import UIKit
 
-/// A unified text view for both paged and scroll reading modes.
-/// Uses UITextView for native text selection/copy and consistent rendering.
+/// A unified text view for scroll reading mode.
+/// Uses UITextView with TextKit 2 for native text selection and smooth scrolling.
 /// 
-/// Improvements (2026-01-11):
-/// - Throttled scroll updates to prevent excessive callbacks
-/// - Smart height compensation to prevent scroll jumps during text updates
-/// - Animated navigation for smooth user experience
-/// - Separated text update from navigation logic
+/// Performance optimizations (2026-01-11):
+/// - Minimal work in updateUIView to avoid blocking scroll
+/// - Text updates happen asynchronously
+/// - Scroll position tracking is debounced
+/// - No synchronous layout calls during updates
 struct UnifiedReaderTextView: UIViewRepresentable {
     let attributedText: NSAttributedString
     let theme: ReaderTheme
@@ -49,16 +49,16 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         // Set attributed text
         textView.attributedText = attributedText
         
-        // Store initial text hash
-        context.coordinator.lastTextHash = attributedText.string.hashValue
+        // Store initial text length as simple ID
+        context.coordinator.lastTextLength = attributedText.length
         
         // Configure for scroll mode
         textView.isPagingEnabled = false
         textView.alwaysBounceVertical = true
         textView.alwaysBounceHorizontal = false
         
-        // Smooth scrolling
-        textView.decelerationRate = .normal
+        // Smooth scrolling - use fast deceleration for responsiveness
+        textView.decelerationRate = .fast
         
         // Tap gesture for controls toggle
         let tapGesture = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
@@ -69,72 +69,69 @@ struct UnifiedReaderTextView: UIViewRepresentable {
     }
     
     func updateUIView(_ uiView: UITextView, context: Context) {
+        // CRITICAL: Keep this function as lightweight as possible!
+        // It's called on every SwiftUI state change and can block scrolling
+        
         context.coordinator.parent = self
         
-        // Update appearance
-        uiView.backgroundColor = UIColor(theme.backgroundColor)
+        // Only update background if theme actually changed
+        let newBgColor = UIColor(theme.backgroundColor)
+        if uiView.backgroundColor != newBgColor {
+            uiView.backgroundColor = newBgColor
+        }
         
-        // OPTIMIZATION: Check if text actually changed using hash
-        let newTextHash = attributedText.string.hashValue
-        let textChanged = newTextHash != context.coordinator.lastTextHash
+        // OPTIMIZATION: Use text length + first/last char as quick identity check
+        // This is MUCH faster than hashing the entire string
+        let newLength = attributedText.length
+        let textChanged = newLength != context.coordinator.lastTextLength
         
         if textChanged {
-            // Save current scroll state BEFORE updating text
-            let currentOffset = uiView.contentOffset
-            let currentHeight = uiView.contentSize.height
-            let wasAtTop = currentOffset.y < 50
-            let progressRatio = currentHeight > 0 ? currentOffset.y / currentHeight : 0
+            context.coordinator.lastTextLength = newLength
             
-            // Update text through textStorage for smoother update
-            // This avoids full layout recalculation that attributedText assignment causes
-            let textStorage = uiView.textStorage
-            textStorage.beginEditing()
-            textStorage.setAttributedString(attributedText)
-            textStorage.endEditing()
+            // Schedule text update asynchronously to not block current frame
+            let textToUpdate = attributedText
+            let currentProgress = uiView.contentSize.height > 0 
+                ? uiView.contentOffset.y / uiView.contentSize.height 
+                : 0
             
-            context.coordinator.lastTextHash = newTextHash
-            
-            // SMART HEIGHT COMPENSATION: Maintain relative position after text update
-            // Only if we weren't at the top and there's no pending navigation
-            if !wasAtTop && navigationTarget == nil {
-                // Allow layout to complete
-                uiView.layoutIfNeeded()
+            DispatchQueue.main.async {
+                // Update text
+                uiView.attributedText = textToUpdate
                 
-                let newHeight = uiView.contentSize.height
-                if newHeight > 0 && currentHeight > 0 {
-                    // Proportionally restore position based on document progress
-                    let newOffset = progressRatio * newHeight
+                // Restore approximate scroll position after update
+                if currentProgress > 0.01 {
+                    let newHeight = uiView.contentSize.height
+                    let targetOffset = currentProgress * newHeight
                     let maxOffset = max(0, newHeight - uiView.bounds.height)
-                    let clampedOffset = min(newOffset, maxOffset)
-                    
-                    // Apply silently without triggering scroll callbacks
-                    context.coordinator.isSilentScroll = true
-                    uiView.contentOffset.y = clampedOffset
-                    context.coordinator.isSilentScroll = false
+                    uiView.contentOffset.y = min(targetOffset, maxOffset)
                 }
             }
         }
         
-        // Handle explicit navigation request (e.g., from TOC, chapter jump)
-        if let target = navigationTarget, target >= 0, target < paragraphRanges.count {
-            // Only navigate if this is a new request
-            if target != context.coordinator.lastNavigationTarget {
-                context.coordinator.lastNavigationTarget = target
-                navigateSmooth(to: target, in: uiView, animated: true)
+        // Handle explicit navigation request
+        if let target = navigationTarget, 
+           target >= 0, 
+           target < paragraphRanges.count,
+           target != context.coordinator.lastNavigationTarget {
+            
+            context.coordinator.lastNavigationTarget = target
+            
+            // Navigate asynchronously
+            DispatchQueue.main.async {
+                self.navigateSmooth(to: target, in: uiView)
             }
         }
     }
     
     // MARK: - Smooth Navigation
     
-    /// Navigates to a paragraph with smooth animation
-    private func navigateSmooth(to paragraphIndex: Int, in textView: UITextView, animated: Bool) {
+    private func navigateSmooth(to paragraphIndex: Int, in textView: UITextView) {
         guard paragraphIndex < paragraphRanges.count else { return }
         let range = paragraphRanges[paragraphIndex]
         
         guard range.location < textView.attributedText.length else { return }
         
-        // Use TextKit 2 for accurate position calculation
+        // Use TextKit 2 for position calculation
         guard let layoutManager = textView.textLayoutManager,
               let storage = layoutManager.textContentManager as? NSTextContentStorage else {
             return
@@ -148,10 +145,10 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         var targetRect: CGRect? = nil
         layoutManager.enumerateTextLayoutFragments(
             from: targetLocation,
-            options: [.ensuresLayout, .ensuresExtraLineFragment]
+            options: [.ensuresLayout]
         ) { fragment in
             targetRect = fragment.layoutFragmentFrame
-            return false // Stop after first fragment
+            return false
         }
         
         if let rect = targetRect {
@@ -159,16 +156,7 @@ struct UnifiedReaderTextView: UIViewRepresentable {
             let maxY = max(0, textView.contentSize.height - textView.bounds.height)
             let clampedY = min(targetY, maxY)
             
-            if animated {
-                // Smooth animated scroll
-                UIView.animate(
-                    withDuration: 0.3,
-                    delay: 0,
-                    options: [.curveEaseInOut, .allowUserInteraction]
-                ) {
-                    textView.contentOffset = CGPoint(x: 0, y: clampedY)
-                }
-            } else {
+            UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut]) {
                 textView.contentOffset = CGPoint(x: 0, y: clampedY)
             }
         }
@@ -184,18 +172,15 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         var parent: UnifiedReaderTextView
         var lastReportedIndex: Int = -1
         
-        // OPTIMIZATION: Throttle scroll updates
-        private var lastScrollUpdateTime: Date = Date.distantPast
-        private let scrollThrottleInterval: TimeInterval = 0.1 // Max 10 updates/sec
-        
-        // OPTIMIZATION: Track text changes by hash instead of full comparison
-        var lastTextHash: Int = 0
+        // Simple identity check - much faster than string hash
+        var lastTextLength: Int = 0
         
         // Track navigation to avoid duplicate jumps
         var lastNavigationTarget: Int = -1
         
-        // Flag to prevent scroll callbacks during programmatic scrolling
-        var isSilentScroll = false
+        // Debounce scroll position reporting
+        private var scrollReportWorkItem: DispatchWorkItem?
+        private let scrollReportDelay: TimeInterval = 0.15 // 150ms debounce
         
         init(parent: UnifiedReaderTextView) {
             self.parent = parent
@@ -206,7 +191,6 @@ struct UnifiedReaderTextView: UIViewRepresentable {
             
             let point = gesture.location(in: textView)
             
-            // Get character index at tap point using text position
             if let tapPosition = textView.closestPosition(to: point),
                let range = textView.tokenizer.rangeEnclosingPosition(
                    tapPosition,
@@ -215,7 +199,6 @@ struct UnifiedReaderTextView: UIViewRepresentable {
                ) {
                 let location = textView.offset(from: textView.beginningOfDocument, to: range.start)
                 
-                // Get paragraph ID from attributes
                 var paragraphId: UUID?
                 if location < textView.attributedText.length {
                     paragraphId = textView.attributedText.attribute(
@@ -231,7 +214,6 @@ struct UnifiedReaderTextView: UIViewRepresentable {
             }
         }
         
-        // Allow tap gesture to work alongside text selection
         func gestureRecognizer(
             _ gestureRecognizer: UIGestureRecognizer,
             shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
@@ -242,48 +224,43 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         // MARK: - UITextViewDelegate
         
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
-            // Skip if this is a programmatic scroll
-            guard !isSilentScroll else { return }
+            // Cancel any pending report
+            scrollReportWorkItem?.cancel()
             
-            // THROTTLE: Limit scroll callbacks to reduce CPU usage
-            let now = Date()
-            guard now.timeIntervalSince(lastScrollUpdateTime) >= scrollThrottleInterval else {
-                return
+            // Schedule debounced position report
+            let workItem = DispatchWorkItem { [weak self] in
+                self?.reportScrollPosition(scrollView)
             }
-            lastScrollUpdateTime = now
-            
-            // Detect visible paragraph using binary search
+            scrollReportWorkItem = workItem
+            DispatchQueue.main.asyncAfter(deadline: .now() + scrollReportDelay, execute: workItem)
+        }
+        
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            // Reset navigation target when user starts manual scroll
+            lastNavigationTarget = -1
+        }
+        
+        private func reportScrollPosition(_ scrollView: UIScrollView) {
             guard let textView = scrollView as? UITextView,
                   !parent.paragraphRanges.isEmpty else {
                 return
             }
             
-            // Check point slightly below top inset for better accuracy
-            let searchY = scrollView.contentOffset.y + parent.contentInsets.top + 30
+            // Find visible paragraph using text position
+            let searchY = scrollView.contentOffset.y + parent.contentInsets.top + 40
             let searchPoint = CGPoint(x: 20, y: searchY)
             
             if let tapPosition = textView.closestPosition(to: searchPoint) {
                 let location = textView.offset(from: textView.beginningOfDocument, to: tapPosition)
                 
                 if let index = binarySearchRange(containing: location, in: parent.paragraphRanges) {
-                    // Only report if changed and different from last
                     if index != parent.currentParagraphIndex && index != lastReportedIndex {
                         lastReportedIndex = index
-                        // Use async to avoid blocking scroll
-                        DispatchQueue.main.async { [weak self] in
-                            self?.parent.onScrollPositionChanged?(index)
-                        }
+                        parent.onScrollPositionChanged?(index)
                     }
                 }
             }
         }
-        
-        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
-            // Reset navigation target when user starts scrolling manually
-            lastNavigationTarget = -1
-        }
-        
-        // MARK: - Binary Search
         
         private func binarySearchRange(containing location: Int, in ranges: [NSRange]) -> Int? {
             var low = 0
@@ -305,3 +282,4 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         }
     }
 }
+

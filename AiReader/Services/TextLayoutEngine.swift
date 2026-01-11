@@ -22,10 +22,12 @@ enum ParagraphUpdateAction {
 
 actor TextLayoutEngine {
     
-    // MARK: - Layout Result (Legacy for PageViewController)
+    // MARK: - Layout Result (For PageViewController)
     struct LayoutResult {
         let textStorage: NSTextStorage
         let pages: [RenderPage]
+        let paragraphRanges: [NSRange]
+        let paragraphIndexMap: [UUID: Int]
     }
     
     // MARK: - Layout Result V2 (For UnifiedReaderTextView)
@@ -101,7 +103,7 @@ actor TextLayoutEngine {
         let startTime = CFAbsoluteTimeGetCurrent()
         
         // 1. Construct the complete attributed string
-        let (fullText, paragraphIndexMap) = constructAttributedText(from: content, settings: settings, theme: theme, translations: translations)
+        let (fullText, paragraphIndexMap, paragraphRanges) = constructAttributedText(from: content, settings: settings, theme: theme, translations: translations)
         let textStorage = NSTextStorage(attributedString: fullText)
         
         // 2. Setup LayoutManager
@@ -197,7 +199,12 @@ actor TextLayoutEngine {
             pageIndex += 1
         }
         
-        let result = LayoutResult(textStorage: textStorage, pages: pages)
+        let result = LayoutResult(
+            textStorage: textStorage, 
+            pages: pages,
+            paragraphRanges: paragraphRanges,
+            paragraphIndexMap: paragraphIndexMap
+        )
         
         // Store in cache
         layoutCache[cacheKey] = result
@@ -339,12 +346,17 @@ actor TextLayoutEngine {
     
     // MARK: - Helper Construction
     
-    private func constructAttributedText(from content: BookContent, settings: ReaderSettings, theme: ReaderTheme, translations: [UUID: String]) -> (NSAttributedString, [UUID: Int]) {
+    /// Builds the full attributed text for the book.
+    /// Returns: (attributedText, paragraphIndexMap, paragraphRanges)
+    private func constructAttributedText(from content: BookContent, settings: ReaderSettings, theme: ReaderTheme, translations: [UUID: String]) -> (NSAttributedString, [UUID: Int], [NSRange]) {
         let result = NSMutableAttributedString()
         var indexMap: [UUID: Int] = [:]
+        var paragraphRanges: [NSRange] = []
         
         for (index, paragraph) in content.paragraphs.enumerated() {
             indexMap[paragraph.id] = index
+            
+            let startLocation = result.length
             
             let paraString = createStyledParagraph(
                 paragraph: paragraph,
@@ -355,12 +367,15 @@ actor TextLayoutEngine {
             
             result.append(paraString)
             
+            // Record paragraph range (without separator)
+            paragraphRanges.append(NSRange(location: startLocation, length: paraString.length))
+            
             let attributes = paraString.length > 0 ? paraString.attributes(at: 0, effectiveRange: nil) : [:]
             let separator = NSAttributedString(string: "\n", attributes: attributes)
             result.append(separator)
         }
         
-        return (result, indexMap)
+        return (result, indexMap, paragraphRanges)
     }
     
     nonisolated func createStyledParagraph(
