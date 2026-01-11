@@ -11,6 +11,7 @@ import SwiftUI
 // MARK: - Custom Attributes
 extension NSAttributedString.Key {
     nonisolated(unsafe) static let paragraphId = NSAttributedString.Key("AiReader.ParagraphId")
+    nonisolated(unsafe) static let isTranslated = NSAttributedString.Key("AiReader.IsTranslated")
 }
 
 // MARK: - Update Action
@@ -296,25 +297,32 @@ actor TextLayoutEngine {
     }
     
     nonisolated func createStyledParagraph(
-        paragraph: Paragraph, // Fixed type from BookParagraph to Paragraph
+        paragraph: Paragraph,
         translation: String?,
         settings: ReaderSettings,
         theme: ReaderTheme
     ) -> NSMutableAttributedString {
+        let isTranslated = translation != nil
         let displayText = translation ?? paragraph.content
         var paraString: NSMutableAttributedString
         
         switch paragraph.type {
         case .header:
-            paraString = makeHeaderAttrString(displayText, settings: settings, theme: theme)
+            paraString = makeHeaderAttrString(displayText, settings: settings, theme: theme, isTranslated: isTranslated)
         case .subtitle:
-            paraString = makeSubtitleAttrString(displayText, settings: settings, theme: theme)
+            paraString = makeSubtitleAttrString(displayText, settings: settings, theme: theme, isTranslated: isTranslated)
         case .text:
-            paraString = makeBodyAttrString(displayText, settings: settings, theme: theme)
+            paraString = makeBodyAttrString(displayText, settings: settings, theme: theme, isTranslated: isTranslated)
         }
         
         // Add paragraph ID attribute
-        paraString.addAttribute(.paragraphId, value: paragraph.id, range: NSRange(location: 0, length: paraString.length))
+        let fullRange = NSRange(location: 0, length: paraString.length)
+        paraString.addAttribute(.paragraphId, value: paragraph.id, range: fullRange)
+        
+        // Mark as translated for animation
+        if isTranslated {
+            paraString.addAttribute(.isTranslated, value: true, range: fullRange)
+        }
         
         return paraString
     }
@@ -379,39 +387,49 @@ actor TextLayoutEngine {
         return font
     }
     
-    private nonisolated func makeHeaderAttrString(_ text: String, settings: ReaderSettings, theme: ReaderTheme) -> NSMutableAttributedString {
+    private nonisolated func makeHeaderAttrString(_ text: String, settings: ReaderSettings, theme: ReaderTheme, isTranslated: Bool = false) -> NSMutableAttributedString {
         let font = getFont(settings: settings, size: settings.fontSize * 1.5, bold: true)
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.alignment = .center
         paragraphStyle.paragraphSpacing = settings.paragraphSpacing
         paragraphStyle.lineHeightMultiple = 1.2
         
+        // Subtle tint for translated text
+        let textColor = isTranslated 
+            ? UIColor(theme.tintColor).withAlphaComponent(0.9)
+            : UIColor(theme.textColor)
+        
         let attrs: [NSAttributedString.Key: Any] = [
             .font: font,
-            .foregroundColor: UIColor(theme.textColor),
+            .foregroundColor: textColor,
             .paragraphStyle: paragraphStyle
         ]
         
         return NSMutableAttributedString(string: text, attributes: attrs)
     }
     
-    private nonisolated func makeSubtitleAttrString(_ text: String, settings: ReaderSettings, theme: ReaderTheme) -> NSMutableAttributedString {
+    private nonisolated func makeSubtitleAttrString(_ text: String, settings: ReaderSettings, theme: ReaderTheme, isTranslated: Bool = false) -> NSMutableAttributedString {
         let font = getFont(settings: settings, size: settings.fontSize * 1.2, bold: true)
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.alignment = .center
         paragraphStyle.paragraphSpacing = settings.paragraphSpacing
         paragraphStyle.lineHeightMultiple = 1.1
         
+        // Subtle tint for translated text
+        let textColor = isTranslated 
+            ? UIColor(theme.tintColor).withAlphaComponent(0.8)
+            : UIColor(theme.textColor).withAlphaComponent(0.8)
+        
         let attrs: [NSAttributedString.Key: Any] = [
             .font: font,
-            .foregroundColor: UIColor(theme.textColor).withAlphaComponent(0.8),
+            .foregroundColor: textColor,
             .paragraphStyle: paragraphStyle
         ]
         
         return NSMutableAttributedString(string: text, attributes: attrs)
     }
     
-    private nonisolated func makeBodyAttrString(_ text: String, settings: ReaderSettings, theme: ReaderTheme) -> NSMutableAttributedString {
+    private nonisolated func makeBodyAttrString(_ text: String, settings: ReaderSettings, theme: ReaderTheme, isTranslated: Bool = false) -> NSMutableAttributedString {
         let font = getFont(settings: settings, size: settings.fontSize, bold: false)
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.alignment = .justified
@@ -421,12 +439,39 @@ actor TextLayoutEngine {
         paragraphStyle.lineSpacing = settings.lineSpacing
         paragraphStyle.hyphenationFactor = 1.0 // Enable hyphenation
         
+        // Subtle tint for translated text — slightly different shade to indicate it's a translation
+        let textColor: UIColor
+        if isTranslated {
+            // Mix the text color with a hint of tint for visual feedback
+            let tint = UIColor(theme.tintColor)
+            let original = UIColor(theme.textColor)
+            textColor = blendColors(original, with: tint, ratio: 0.15)
+        } else {
+            textColor = UIColor(theme.textColor)
+        }
+        
         let attrs: [NSAttributedString.Key: Any] = [
             .font: font,
-            .foregroundColor: UIColor(theme.textColor),
+            .foregroundColor: textColor,
             .paragraphStyle: paragraphStyle
         ]
         
         return NSMutableAttributedString(string: text, attributes: attrs)
+    }
+    
+    /// Blends two colors together with a given ratio (0.0 = color1, 1.0 = color2)
+    private nonisolated func blendColors(_ color1: UIColor, with color2: UIColor, ratio: CGFloat) -> UIColor {
+        var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0
+        var r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0, a2: CGFloat = 0
+        
+        color1.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
+        color2.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
+        
+        return UIColor(
+            red: r1 + (r2 - r1) * ratio,
+            green: g1 + (g2 - g1) * ratio,
+            blue: b1 + (b2 - b1) * ratio,
+            alpha: a1
+        )
     }
 }
