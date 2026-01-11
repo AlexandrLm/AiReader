@@ -45,8 +45,8 @@ struct TranslationSegment: Codable, Sendable {
 }
 
 actor TranslationService {
-    private let baseURL = "https://35d95fbbcebd.ngrok-free.app/api/v1/translate"
-    private let maxRetries = 3
+    private var translateURL: String { AppConfiguration.API.translateEndpoint }
+    private let maxRetries = AppConfiguration.Translation.maxRetries
     
     func translateBatch(
         segments: [TranslationSegment],
@@ -67,12 +67,12 @@ actor TranslationService {
         deviceId: String
     ) async throws -> [TranslationSegment] {
         
-        guard let url = URL(string: baseURL) else { throw TranslationError.invalidURL }
+        guard let url = URL(string: translateURL) else { throw TranslationError.invalidURL }
         
         let body = ProxyTranslateRequest(
             segments: segments,
             context: context,
-            target_lang: "ru"
+            target_lang: AppConfiguration.API.defaultTargetLanguage
         )
         
         var request = URLRequest(url: url)

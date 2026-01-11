@@ -1,8 +1,6 @@
 import UIKit
 import SwiftUI
 
-import SwiftUI
-
 enum ParagraphUpdateAction {
     case translate(String)
     case revert

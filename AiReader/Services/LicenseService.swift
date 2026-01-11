@@ -91,14 +91,13 @@ class LicenseService: ObservableObject {
         let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedKey.isEmpty else { throw ActivationError.invalidFormat }
         
-        let url = URL(string: "https://35d95fbbcebd.ngrok-free.app/api/v1/activate")!
+        guard let url = URL(string: AppConfiguration.API.activateEndpoint) else {
+            throw ActivationError.networkError("Invalid URL configuration")
+        }
+        
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        // Basic auth or just body? API docs say body.
-        
-        // Headers required by API for protected routes, but /activate is likely public or uses key in body?
-        // API docs say for /activate: Body: { key, device_id }
         
         let body: [String: String] = [
             "key": trimmedKey,

@@ -50,4 +50,56 @@ enum AppConfiguration {
         static let supportedExtensions = ["fb2", "epub", "txt"]
         static let unsupportedErrorMessage = "Поддерживаются файлы .fb2, .epub, .txt"
     }
+    
+    // MARK: - API Configuration
+    
+    enum API {
+        /// Base URL for the translation/license proxy server
+        /// Change this to your production URL before release
+        static let baseURL = "https://35d95fbbcebd.ngrok-free.app"
+        
+        static var translateEndpoint: String { "\(baseURL)/api/v1/translate" }
+        static var activateEndpoint: String { "\(baseURL)/api/v1/activate" }
+        
+        /// Default target language for translations
+        static let defaultTargetLanguage = "ru"
+    }
+    
+    // MARK: - Supported Languages
+    
+    enum Language: String, CaseIterable, Identifiable {
+        case russian = "ru"
+        case english = "en"
+        case german = "de"
+        case french = "fr"
+        case spanish = "es"
+        case chinese = "zh"
+        case japanese = "ja"
+        
+        var id: String { rawValue }
+        
+        var displayName: String {
+            switch self {
+            case .russian: return "Русский"
+            case .english: return "English"
+            case .german: return "Deutsch"
+            case .french: return "Français"
+            case .spanish: return "Español"
+            case .chinese: return "中文"
+            case .japanese: return "日本語"
+            }
+        }
+        
+        var flag: String {
+            switch self {
+            case .russian: return "🇷🇺"
+            case .english: return "🇬🇧"
+            case .german: return "🇩🇪"
+            case .french: return "🇫🇷"
+            case .spanish: return "🇪🇸"
+            case .chinese: return "🇨🇳"
+            case .japanese: return "🇯🇵"
+            }
+        }
+    }
 }
