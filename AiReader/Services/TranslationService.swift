@@ -51,19 +51,19 @@ actor TranslationService {
     func translateBatch(
         segments: [TranslationSegment],
         context: String,
-        apiKey: String,
+        licenseKey: String,
         deviceId: String
     ) async throws -> [TranslationSegment] {
         
         return try await withRetry(attempts: maxRetries) {
-            try await self.performTranslation(segments: segments, context: context, apiKey: apiKey, deviceId: deviceId)
+            try await self.performTranslation(segments: segments, context: context, licenseKey: licenseKey, deviceId: deviceId)
         }
     }
     
     private func performTranslation(
         segments: [TranslationSegment],
         context: String,
-        apiKey: String,
+        licenseKey: String,
         deviceId: String
     ) async throws -> [TranslationSegment] {
         
@@ -77,7 +77,7 @@ actor TranslationService {
         
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.addValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        request.addValue("Bearer \(licenseKey)", forHTTPHeaderField: "Authorization")
         request.addValue(deviceId, forHTTPHeaderField: "X-Device-Id")
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try encodeRequest(body)

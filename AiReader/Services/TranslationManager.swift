@@ -132,7 +132,7 @@ class TranslationManager: ObservableObject {
                 let translatedSegments = try await service.translateBatch(
                     segments: segments.map { TranslationSegment(id: $0.id.uuidString, text: $0.content) },
                     context: context,
-                    apiKey: activeKey,
+                    licenseKey: activeKey,
                     deviceId: deviceId
                 )
                 

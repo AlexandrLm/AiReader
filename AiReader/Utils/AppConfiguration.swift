@@ -11,7 +11,6 @@ enum AppConfiguration {
         static let maxRetries = 3
         static let minBatchSize = 1
         static let maxBatchSize = 20
-        static let defaultModelId = "xiaomi/mimo-v2-flash:free"
     }
     
     enum UI {
@@ -37,7 +36,6 @@ enum AppConfiguration {
         static let booksDirectory = "Books"
         static let coversDirectory = "Covers"
         static let keychainService = "ai-reader-settings"
-        static let apiKeyAccount = "openRouterApiKey"
     }
     
     enum ReaderDefaults {
