@@ -17,8 +17,9 @@ struct UnifiedReaderTextView: UIViewRepresentable {
     var navigationTarget: Int?
     var onTap: ((Int, UUID?) -> Void)?
     
-    func makeUIView(context: Context) -> UITextView {
-        let textView = UITextView(usingTextLayoutManager: true)
+    func makeUIView(context: Context) -> ReaderUITextView {
+        let textView = ReaderUITextView(usingTextLayoutManager: true)
+        textView.isHidden = false // Ensure visibility
         textView.isEditable = false
         textView.isSelectable = true
         textView.showsVerticalScrollIndicator = true
@@ -37,6 +38,11 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         textView.alwaysBounceHorizontal = false
         textView.decelerationRate = .fast
         
+        // Custom Interaction
+        textView.onCustomTranslate = { text in
+             context.coordinator.parent.onTranslateSelection?(text)
+        }
+        
         let tapGesture = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
         tapGesture.delegate = context.coordinator
         textView.addGestureRecognizer(tapGesture)
@@ -44,7 +50,10 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         return textView
     }
     
-    func updateUIView(_ uiView: UITextView, context: Context) {
+    // Add callback for custom translation
+    var onTranslateSelection: ((String) -> Void)?
+    
+    func updateUIView(_ uiView: ReaderUITextView, context: Context) {
         // CRITICAL: Keep this function as lightweight as possible to avoid blocking scrolling!
         context.coordinator.parent = self
         
@@ -232,6 +241,47 @@ struct UnifiedReaderTextView: UIViewRepresentable {
             }
             return nil
         }
+    }
+}
+
+class ReaderUITextView: UITextView {
+    var onCustomTranslate: ((String) -> Void)?
+    
+    override func buildMenu(with builder: UIMenuBuilder) {
+        // Remove standard "Translate" action to block Apple's translation
+        builder.remove(menu: .lookup) // "Look Up" often contains Translate
+        
+        // Remove specific actions via raw identifiers if necessary,
+        // but 'remove(menu: .lookup)' handles the group properly.
+        // Direct .translate action identifier is not public in UIAction.Identifier on iOS 16.
+        // We rely on 'canPerformAction' to block specific selectors.
+        
+        // Add our custom "AI Translate" action
+        let translateAction = UIAction(title: "AI Translate") { [weak self] action in
+            guard let self = self,
+                  let range = self.selectedTextRange,
+                  let text = self.text(in: range),
+                  !text.isEmpty else { return }
+            
+            self.onCustomTranslate?(text)
+        }
+        
+        let menu = UIMenu(options: .displayInline, children: [translateAction])
+        
+        // Insert at the top of the root menu for visibility
+        builder.insertChild(menu, atStartOfMenu: .root) 
+        
+        super.buildMenu(with: builder)
+    }
+    
+    // For older iOS versions or valid action checking
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        // Explicitly block known translation selectors if needed
+        let selectorString = NSStringFromSelector(action)
+        if selectorString.contains("translate") {
+            return false
+        }
+        return super.canPerformAction(action, withSender: sender)
     }
 }
 

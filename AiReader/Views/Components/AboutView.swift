@@ -3,6 +3,8 @@ import SwiftUI
 struct AboutView: View {
     @Environment(\.dismiss) private var dismiss
     
+    @StateObject private var licenseService = LicenseService.shared
+    
     var body: some View {
         NavigationStack {
             List {
@@ -23,6 +25,29 @@ struct AboutView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
+                }
+                
+                Section(header: Text("Лицензия")) {
+                    NavigationLink(destination: LicenseSettingsView()) {
+                        HStack {
+                            Text("Управление доступом")
+                            Spacer()
+                            if licenseService.isPro {
+                                HStack(spacing: 4) {
+                                    Text("PRO")
+                                        .font(.caption.bold())
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Color.green.opacity(0.2))
+                                        .foregroundColor(.green)
+                                        .cornerRadius(4)
+                                }
+                            } else {
+                                Image(systemName: "lock.fill")
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                    }
                 }
                 
                 Section(header: Text("О приложении")) {
