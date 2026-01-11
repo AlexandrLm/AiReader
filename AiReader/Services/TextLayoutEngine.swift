@@ -354,31 +354,7 @@ actor TextLayoutEngine {
     private static let fontCache = FontCache()
     
     private nonisolated func getFont(settings: ReaderSettings, size: CGFloat, bold: Bool = false) -> UIFont {
-        let designName: String
-        switch settings.fontDesign.uiSystemDesign {
-        case .serif: designName = "serif"
-        case .rounded: designName = "rounded"
-        case .monospaced: designName = "mono"
-        default: designName = "default"
-        }
-        let cacheKey = "\(Int(size * 10))-\(designName)-\(bold)" 
-        
-        if let cachedFont = Self.fontCache.get(cacheKey) {
-            return cachedFont
-        }
-        
-        let systemDesign = settings.fontDesign.uiSystemDesign
-        
-        var descriptor = UIFont.systemFont(ofSize: size).fontDescriptor.withDesign(systemDesign) ?? UIFont.systemFont(ofSize: size).fontDescriptor
-        
-        if bold {
-            descriptor = descriptor.withSymbolicTraits(.traitBold) ?? descriptor
-        }
-        
-        let font = UIFont(descriptor: descriptor, size: size)
-        Self.fontCache.set(cacheKey, font: font)
-        
-        return font
+        return settings.fontDesign.uiFont(size: size, bold: bold)
     }
     
     private nonisolated func makeHeaderAttrString(_ text: String, settings: ReaderSettings, theme: ReaderTheme, isTranslated: Bool = false) -> NSMutableAttributedString {

@@ -15,7 +15,7 @@ struct ReaderView: View {
     @StateObject private var translationManager = TranslationManager()
     
     @AppStorage("readerFontSize") private var fontSize: Double = 18
-    @AppStorage("readerFontDesign") private var fontDesign: ReaderFont = .serif
+    @AppStorage("readerFontDesign") private var fontDesign: ReaderFont = .newYork
     @AppStorage("readerThemeName") private var themeName: String = "paper"
     @AppStorage("readerLineSpacing") private var lineSpacing: Double = 6
     @AppStorage("readerParagraphSpacing") private var paragraphSpacing: Double = 16

@@ -15,6 +15,9 @@ struct AppearanceSettingsView: View {
     
     let themes = ReaderTheme.allCases
     
+    @State private var fontPickerExpanded = false
+    @Namespace private var fontAnimation
+    
     var body: some View {
         NavigationView {
             ZStack {
@@ -22,24 +25,24 @@ struct AppearanceSettingsView: View {
                     .ignoresSafeArea()
                 
                 ScrollView {
-                    VStack(spacing: 24) {
-                        // Theme Section (Horizontal Scroll)
+                    VStack(spacing: 20) {
+                        // Theme Section
                         themeSection
                         
-                        // Mode Section (Paged/Scroll)
+                        // Mode Section
                         modeSection
                         
-                        // Typography Section (Font, Size)
+                        // Typography Section - Expanded Font Picker
                         typographySection
                         
-                        // Layout Section (Spacing)
+                        // Layout Section
                         layoutSection
                         
                         // Translation Section
                         translationSection
                     }
                     .padding(.horizontal)
-                    .padding(.top, 20)
+                    .padding(.top, 16)
                     .padding(.bottom, 40)
                 }
             }
@@ -61,67 +64,138 @@ struct AppearanceSettingsView: View {
     
     private var themeSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Тема", systemImage: "paintpalette")
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .foregroundStyle(.secondary)
-                .padding(.leading, 4)
+            sectionHeader("Тема", icon: "paintpalette")
             
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 16) {
+                LazyHStack(spacing: 12) {
                     ForEach(themes) { theme in
                         themeButton(theme)
                     }
                 }
                 .padding(.horizontal, 4)
-                .padding(.vertical, 8)
+                .padding(.vertical, 6)
             }
-            // Add a subtle background/container for the scroll view if desired,
-            // but horizontal scrolling bubbles often look better clean.
         }
     }
     
     private var modeSection: some View {
         SettingsCard {
-            Picker("Режим чтения", selection: $isPagedMode) {
-                Label("Страницы", systemImage: "rectangle.split.3x1")
-                    .tag(true)
-                Label("Свиток", systemImage: "scroll")
-                    .tag(false)
+            HStack(spacing: 0) {
+                modeButton(title: "Страницы", icon: "book.pages", isSelected: isPagedMode) {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                        isPagedMode = true
+                    }
+                    Haptics.selection()
+                }
+                
+                modeButton(title: "Свиток", icon: "scroll", isSelected: !isPagedMode) {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                        isPagedMode = false
+                    }
+                    Haptics.selection()
+                }
             }
-            .pickerStyle(.segmented)
-            .onChange(of: isPagedMode) { _, _ in
-                Haptics.selection()
+            .padding(4)
+            .background(Color(uiColor: .tertiarySystemFill))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+    }
+    
+    private func modeButton(title: String, icon: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 14, weight: .medium))
+                Text(title)
+                    .font(.subheadline)
+                    .fontWeight(.medium)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .background(isSelected ? Color(uiColor: .systemBackground) : Color.clear)
+            .foregroundStyle(isSelected ? .primary : .secondary)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .shadow(color: isSelected ? Color.black.opacity(0.06) : .clear, radius: 3, y: 1)
+        }
+        .buttonStyle(.plain)
+    }
+    
+    private var typographySection: some View {
+        VStack(spacing: 16) {
+            // Font Picker Card
+            SettingsCard(title: "Шрифт", icon: "textformat") {
+                VStack(spacing: 16) {
+                    // Font Grid - 7 beautiful fonts
+                    fontPickerGrid
+                    
+                    Divider()
+                    
+                    // Font Size
+                    SettingsStepper(
+                        title: "Размер",
+                        value: $fontSize,
+                        range: 12...48,
+                        step: 1,
+                        icon: "textformat.size"
+                    )
+                }
             }
         }
     }
     
-    private var typographySection: some View {
-        SettingsCard(title: "Шрифт", icon: "textformat") {
-            VStack(spacing: 20) {
-                // Font Family
-                Picker("Шрифт", selection: $fontDesign) {
-                    ForEach(ReaderFont.allCases) { font in
-                        Text(font.rawValue).tag(font)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .onChange(of: fontDesign) { _, _ in
-                    Haptics.selection()
-                }
-                
-                Divider()
-                
-                // Font Size
-                SettingsStepper(
-                    title: "Размер",
-                    value: $fontSize,
-                    range: 12...48,
-                    step: 1,
-                    icon: "textformat.size"
-                )
+    private var fontPickerGrid: some View {
+        LazyVGrid(columns: [
+            GridItem(.flexible()),
+            GridItem(.flexible()),
+            GridItem(.flexible())
+        ], spacing: 10) {
+            ForEach(ReaderFont.allCases) { font in
+                fontButton(font)
             }
         }
+    }
+    
+    private func fontButton(_ font: ReaderFont) -> some View {
+        let isSelected = fontDesign == font
+        
+        return Button {
+            Haptics.light()
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
+                fontDesign = font
+            }
+        } label: {
+            VStack(spacing: 6) {
+                // Font Preview
+                Text("Aa")
+                    .font(.custom(font.fontFamily ?? (font == .system ? ".AppleSystemUIFont" : "NewYork-Regular"), size: 22))
+                    .fontWeight(font == .system ? .regular : .medium)
+                    .fontDesign(font.design)
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+                    .frame(height: 30)
+                
+                // Font Name
+                Text(font.displayName)
+                    .font(.caption2)
+                    .fontWeight(isSelected ? .semibold : .regular)
+                    .foregroundStyle(isSelected ? .primary : .tertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .padding(.horizontal, 8)
+            .background {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(isSelected ? Color.blue.opacity(0.12) : Color(uiColor: .tertiarySystemFill))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(isSelected ? Color.blue.opacity(0.5) : Color.clear, lineWidth: 1.5)
+                    }
+            }
+        }
+        .buttonStyle(.plain)
+        .scaleEffect(isSelected ? 1.02 : 1.0)
+        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: isSelected)
     }
     
     private var layoutSection: some View {
@@ -189,6 +263,14 @@ struct AppearanceSettingsView: View {
     
     // MARK: - Components
     
+    private func sectionHeader(_ title: String, icon: String) -> some View {
+        Label(title, systemImage: icon)
+            .font(.subheadline)
+            .fontWeight(.semibold)
+            .foregroundStyle(.secondary)
+            .padding(.leading, 4)
+    }
+    
     private func themeButton(_ theme: ReaderTheme) -> some View {
         let isSelected = themeName == theme.rawValue
         
@@ -198,35 +280,32 @@ struct AppearanceSettingsView: View {
                 themeName = theme.rawValue
             }
         } label: {
-            VStack(spacing: 8) {
+            VStack(spacing: 6) {
                 ZStack {
                     Circle()
                         .fill(theme.backgroundColor)
-                        .frame(width: 50, height: 50)
-                        .shadow(color: Color.black.opacity(0.1), radius: 4, x: 0, y: 2)
-                        .overlay(
+                        .frame(width: 46, height: 46)
+                        .shadow(color: Color.black.opacity(0.08), radius: 3, x: 0, y: 1)
+                        .overlay {
                             Circle()
-                                .stroke(isSelected ? Color.blue : Color.gray.opacity(0.2), lineWidth: isSelected ? 3 : 1)
-                        )
+                                .strokeBorder(isSelected ? Color.blue : Color.gray.opacity(0.15), lineWidth: isSelected ? 2.5 : 1)
+                        }
                     
                     if isSelected {
                         Image(systemName: "checkmark")
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.system(size: 14, weight: .bold))
                             .foregroundColor(theme.textColor)
-                    }
-                    
-                    // "Aa" preview inside the bubble
-                    if !isSelected {
+                    } else {
                         Text("Aa")
-                            .font(.system(size: 14, weight: .medium))
+                            .font(.system(size: 13, weight: .medium))
                             .foregroundColor(theme.textColor.opacity(0.7))
                     }
                 }
                 
                 Text(theme.rawValue.capitalized)
                     .font(.caption2)
-                    .foregroundColor(isSelected ? .blue : .secondary)
-                    .fontWeight(isSelected ? .bold : .regular)
+                    .foregroundColor(isSelected ? .primary : .secondary)
+                    .fontWeight(isSelected ? .semibold : .regular)
             }
         }
         .scaleEffect(isSelected ? 1.05 : 1.0)
@@ -242,27 +321,26 @@ struct SettingsCard<Content: View>: View {
     @ViewBuilder let content: Content
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             if let title = title {
                 HStack(spacing: 8) {
                     if let icon = icon {
                         Image(systemName: icon)
                             .foregroundStyle(.blue)
-                            .font(.headline)
+                            .font(.subheadline.weight(.semibold))
                     }
                     Text(title)
-                        .font(.headline)
+                        .font(.subheadline)
+                        .fontWeight(.semibold)
                         .foregroundStyle(.primary)
                 }
-                .padding(.bottom, 4)
             }
             
             content
         }
-        .padding(20)
+        .padding(18)
         .background(Color(uiColor: .secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: Color.black.opacity(0.03), radius: 5, x: 0, y: 2)
     }
 }
 
@@ -273,14 +351,12 @@ struct SettingsStepper: View {
     var step: Double
     var icon: String? = nil
     
-
-    
     var body: some View {
         HStack {
             if let icon = icon {
                 Image(systemName: icon)
                     .foregroundStyle(.secondary)
-                    .frame(width: 24)
+                    .frame(width: 22)
             }
             
             Text(title)
@@ -289,39 +365,38 @@ struct SettingsStepper: View {
             
             Spacer()
             
-            HStack(spacing: 12) {
-                // Decrease Button
+            HStack(spacing: 10) {
                 Button {
                     updateValue(-step)
                 } label: {
                     Image(systemName: "minus")
-                        .font(.system(size: 16, weight: .medium))
-                        .frame(width: 36, height: 36)
+                        .font(.system(size: 14, weight: .semibold))
+                        .frame(width: 32, height: 32)
                         .background(Color(uiColor: .tertiarySystemFill))
                         .clipShape(Circle())
                 }
                 .buttonRepeatBehavior(.enabled)
                 .disabled(value <= range.lowerBound)
+                .opacity(value <= range.lowerBound ? 0.4 : 1)
                 
-                // Value Display
                 Text("\(Int(value))")
                     .font(.body.monospacedDigit())
                     .fontWeight(.semibold)
-                    .frame(width: 36)
+                    .frame(width: 32)
                     .multilineTextAlignment(.center)
                 
-                // Increase Button
                 Button {
                     updateValue(step)
                 } label: {
                     Image(systemName: "plus")
-                        .font(.system(size: 16, weight: .medium))
-                        .frame(width: 36, height: 36)
+                        .font(.system(size: 14, weight: .semibold))
+                        .frame(width: 32, height: 32)
                         .background(Color(uiColor: .tertiarySystemFill))
                         .clipShape(Circle())
                 }
                 .buttonRepeatBehavior(.enabled)
                 .disabled(value >= range.upperBound)
+                .opacity(value >= range.upperBound ? 0.4 : 1)
             }
             .foregroundColor(.primary)
         }

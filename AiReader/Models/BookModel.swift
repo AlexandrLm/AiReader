@@ -2,25 +2,65 @@ import Foundation
 import SwiftUI
 
 enum ReaderFont: String, CaseIterable, Identifiable, Sendable {
-    case system = "System"
-    case serif = "New York"
-    case rounded = "Rounded"
+    case system = "SF Pro"
+    case newYork = "New York"
+    case georgia = "Georgia"
+    case palatino = "Palatino"
+    case charter = "Charter"
+    case literata = "Literata"
     
     var id: String { rawValue }
+    
+    var displayName: String { rawValue }
+    
+    var isCustomFont: Bool {
+        switch self {
+        case .system, .newYork: return false
+        default: return true
+        }
+    }
+    
+    var fontFamily: String? {
+        switch self {
+        case .system, .newYork: return nil
+        case .georgia: return "Georgia"
+        case .palatino: return "Palatino"
+        case .charter: return "Charter"
+        case .literata: return "Georgia" // Fallback
+        }
+    }
     
     var design: Font.Design {
         switch self {
         case .system: return .default
-        case .serif: return .serif
-        case .rounded: return .rounded
+        case .newYork, .georgia, .palatino, .charter, .literata: return .serif
         }
     }
     
     nonisolated var uiSystemDesign: UIFontDescriptor.SystemDesign {
         switch self {
         case .system: return .default
-        case .serif: return .serif
-        case .rounded: return .rounded
+        case .newYork, .georgia, .palatino, .charter, .literata: return .serif
+        }
+    }
+    
+    nonisolated func uiFont(size: CGFloat, bold: Bool = false) -> UIFont {
+        switch self {
+        case .system:
+            let descriptor = UIFont.systemFont(ofSize: size).fontDescriptor.withDesign(.default) ?? UIFont.systemFont(ofSize: size).fontDescriptor
+            return UIFont(descriptor: bold ? (descriptor.withSymbolicTraits(.traitBold) ?? descriptor) : descriptor, size: size)
+            
+        case .newYork:
+            let descriptor = UIFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif) ?? UIFont.systemFont(ofSize: size).fontDescriptor
+            return UIFont(descriptor: bold ? (descriptor.withSymbolicTraits(.traitBold) ?? descriptor) : descriptor, size: size)
+            
+        case .georgia, .palatino, .charter, .literata:
+            if let family = fontFamily, let font = UIFont(name: bold ? "\(family)-Bold" : family, size: size) {
+                return font
+            }
+            // Fallback to system serif
+            let descriptor = UIFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif) ?? UIFont.systemFont(ofSize: size).fontDescriptor
+            return UIFont(descriptor: bold ? (descriptor.withSymbolicTraits(.traitBold) ?? descriptor) : descriptor, size: size)
         }
     }
 }

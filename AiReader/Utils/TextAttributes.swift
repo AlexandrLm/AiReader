@@ -81,30 +81,17 @@ struct TextAttributes {
     
     nonisolated static func getUIFont(size: Double, design: ReaderFont, type: ParagraphType) -> UIFont {
         var baseSize = CGFloat(size)
-        var weight: UIFont.Weight = .regular
+        var isBold = false
         
         if type == .header {
             baseSize *= 1.5
-            weight = .bold
+            isBold = true
         } else if type == .subtitle {
             baseSize *= 1.2
-            weight = .semibold
+            isBold = true
         }
         
-        switch design {
-        case .serif:
-            if let descriptor = UIFont.systemFont(ofSize: baseSize).fontDescriptor.withDesign(.serif) {
-                return UIFont(descriptor: applyWeight(to: descriptor, weight: weight), size: baseSize)
-            }
-        case .rounded:
-            if let descriptor = UIFont.systemFont(ofSize: baseSize).fontDescriptor.withDesign(.rounded) {
-                return UIFont(descriptor: applyWeight(to: descriptor, weight: weight), size: baseSize)
-            }
-        case .system:
-            break
-        }
-        
-        return UIFont.systemFont(ofSize: baseSize, weight: weight)
+        return design.uiFont(size: baseSize, bold: isBold)
     }
     
     private nonisolated static func applyWeight(to descriptor: UIFontDescriptor, weight: UIFont.Weight) -> UIFontDescriptor {
