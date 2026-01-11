@@ -19,6 +19,18 @@ enum LibrarySortOption: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+enum LibraryDisplayMode: String, CaseIterable {
+    case grid
+    case list
+    
+    var icon: String {
+        switch self {
+        case .grid: return "square.grid.2x2"
+        case .list: return "list.bullet"
+        }
+    }
+}
+
 @MainActor
 struct LibraryView: View {
     @EnvironmentObject var bookManager: BookManager
@@ -28,6 +40,7 @@ struct LibraryView: View {
     @State private var searchText = ""
     @State private var selectedFilter: LibraryFilter = .all
     @State private var sortOption: LibrarySortOption = .recent
+    @State private var displayMode: LibraryDisplayMode = .grid
     
     @State private var showAbout = false
     
@@ -138,51 +151,97 @@ struct LibraryView: View {
                                 
                                 Spacer()
                                 
-                                // Sort Menu
-                                Menu {
-                                    Picker("Сортировка", selection: $sortOption) {
-                                        ForEach(LibrarySortOption.allCases) { option in
-                                            Text(option.rawValue).tag(option)
+                                HStack(spacing: 16) {
+                                    // Display Mode Toggle
+                                    Button(action: {
+                                        Haptics.selection()
+                                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                                            displayMode = displayMode == .grid ? .list : .grid
                                         }
+                                    }) {
+                                        Image(systemName: displayMode == .grid ? "list.bullet" : "square.grid.2x2")
+                                            .font(.title2)
+                                            .foregroundColor(.blue)
                                     }
-                                } label: {
-                                    Image(systemName: "arrow.up.arrow.down.circle")
-                                        .font(.title2)
-                                        .foregroundColor(.blue)
+                                    
+                                    // Sort Menu
+                                    Menu {
+                                        Picker("Сортировка", selection: $sortOption) {
+                                            ForEach(LibrarySortOption.allCases) { option in
+                                                Text(option.rawValue).tag(option)
+                                            }
+                                        }
+                                    } label: {
+                                        Image(systemName: "arrow.up.arrow.down.circle")
+                                            .font(.title2)
+                                            .foregroundColor(.blue)
+                                    }
                                 }
                             }
                             .padding(.horizontal)
                             
                             if !filteredAndSortedBooks.isEmpty {
-                                LazyVGrid(columns: columns, spacing: 30) {
-                                    ForEach(Array(filteredAndSortedBooks.enumerated()), id: \.element.id) { index, book in
-                                        NavigationLink(destination: ReaderView(book: book)) {
-                                            BookGridItem(book: book)
-                                        }
-                                        .buttonStyle(ScaleButtonStyle())
-                                        .transition(.asymmetric(
-                                            insertion: .scale(scale: 0.8).combined(with: .opacity),
-                                            removal: .opacity
-                                        ))
-                                        .animation(
-                                            .spring(response: 0.4, dampingFraction: 0.7)
-                                            .delay(Double(index % 6) * 0.05), // Stagger by column position
-                                            value: filteredAndSortedBooks.count
-                                        )
-                                        .accessibilityLabel("Открыть \(book.title)")
-                                        .accessibilityHint("Автор: \(book.author). Прогресс: \(Int(book.progress * 100)) процентов")
-                                        .contextMenu {
-                                            Button(role: .destructive) {
-                                                bookToDelete = book
-                                                showDeleteConfirmation = true
-                                            } label: {
-                                                Label("Удалить", systemImage: "trash")
+                                if displayMode == .grid {
+                                    LazyVGrid(columns: columns, spacing: 30) {
+                                        ForEach(Array(filteredAndSortedBooks.enumerated()), id: \.element.id) { index, book in
+                                            NavigationLink(destination: ReaderView(book: book)) {
+                                                BookGridItem(book: book)
+                                            }
+                                            .buttonStyle(ScaleButtonStyle())
+                                            .transition(.asymmetric(
+                                                insertion: .scale(scale: 0.8).combined(with: .opacity),
+                                                removal: .opacity
+                                            ))
+                                            .animation(
+                                                .spring(response: 0.4, dampingFraction: 0.7)
+                                                .delay(Double(index % 6) * 0.05),
+                                                value: filteredAndSortedBooks.count
+                                            )
+                                            .accessibilityLabel("Открыть \(book.title)")
+                                            .accessibilityHint("Автор: \(book.author). Прогресс: \(Int(book.progress * 100)) процентов")
+                                            .contextMenu {
+                                                Button(role: .destructive) {
+                                                    bookToDelete = book
+                                                    showDeleteConfirmation = true
+                                                } label: {
+                                                    Label("Удалить", systemImage: "trash")
+                                                }
                                             }
                                         }
                                     }
+                                    .padding(.horizontal, 20)
+                                    .padding(.bottom, 100)
+                                } else {
+                                    LazyVStack(spacing: 12) {
+                                        ForEach(Array(filteredAndSortedBooks.enumerated()), id: \.element.id) { index, book in
+                                            NavigationLink(destination: ReaderView(book: book)) {
+                                                BookListItem(book: book)
+                                            }
+                                            .buttonStyle(ScaleButtonStyle())
+                                            .transition(.asymmetric(
+                                                insertion: .move(edge: .trailing).combined(with: .opacity),
+                                                removal: .opacity
+                                            ))
+                                            .animation(
+                                                .spring(response: 0.4, dampingFraction: 0.7)
+                                                .delay(Double(index) * 0.03),
+                                                value: filteredAndSortedBooks.count
+                                            )
+                                            .accessibilityLabel("Открыть \(book.title)")
+                                            .accessibilityHint("Автор: \(book.author). Прогресс: \(Int(book.progress * 100)) процентов")
+                                            .contextMenu {
+                                                Button(role: .destructive) {
+                                                    bookToDelete = book
+                                                    showDeleteConfirmation = true
+                                                } label: {
+                                                    Label("Удалить", systemImage: "trash")
+                                                }
+                                            }
+                                        }
+                                    }
+                                    .padding(.horizontal, 16)
+                                    .padding(.bottom, 100)
                                 }
-                                .padding(.horizontal, 20)
-                                .padding(.bottom, 100)
                             } else {
                                 emptyStateView
                             }
@@ -621,6 +680,62 @@ struct BookGridItem: View {
     }
 }
 
+struct BookListItem: View {
+    let book: Book
+    @EnvironmentObject var bookManager: BookManager
+    
+    var body: some View {
+        HStack(spacing: 16) {
+            // Cover
+            BookCoverView(book: book, size: CGSize(width: 60, height: 90))
+                .shadow(color: .black.opacity(0.1), radius: 4, y: 2)
+            
+            // Info
+            VStack(alignment: .leading, spacing: 6) {
+                Text(book.title)
+                    .font(.system(.body, design: .rounded))
+                    .fontWeight(.semibold)
+                    .foregroundColor(.primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                
+                Text(book.author)
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                
+                if book.progress > 0 {
+                    HStack(spacing: 8) {
+                        ProgressView(value: book.progress)
+                            .progressViewStyle(LinearProgressViewStyle())
+                            .tint(.blue)
+                            .frame(maxWidth: 120)
+                        
+                        Text("\(Int(book.progress * 100))%")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+            
+            Spacer()
+            
+            // Status indicator
+            if book.isFinished {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.title3)
+                    .foregroundColor(.green)
+            } else {
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundColor(.gray.opacity(0.5))
+            }
+        }
+        .padding(12)
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .cornerRadius(16)
+    }
+}
 struct BookCoverView: View {
     let book: Book
     let size: CGSize
