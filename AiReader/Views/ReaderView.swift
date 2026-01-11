@@ -130,7 +130,6 @@ struct ReaderView: View {
                 fontDesign: $fontDesign,
                 lineSpacing: $lineSpacing,
                 paragraphSpacing: $paragraphSpacing,
-                parallelMode: $parallelMode,
                 isPagedMode: $isPagedMode
             ))
     }
@@ -282,7 +281,6 @@ private struct ReaderSheetModifiers: ViewModifier {
     @Binding var fontDesign: ReaderFont
     @Binding var lineSpacing: Double
     @Binding var paragraphSpacing: Double
-    @Binding var parallelMode: Bool
     @Binding var isPagedMode: Bool
     
     func body(content: Content) -> some View {
@@ -294,7 +292,6 @@ private struct ReaderSheetModifiers: ViewModifier {
                     fontDesign: $fontDesign,
                     lineSpacing: $lineSpacing,
                     paragraphSpacing: $paragraphSpacing,
-                    parallelMode: $parallelMode,
                     isPagedMode: $isPagedMode,
                     onClearTranslations: translationManager.clearTranslations
                 )
