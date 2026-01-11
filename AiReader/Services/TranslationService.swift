@@ -80,7 +80,8 @@ actor TranslationService {
         request.addValue("Bearer \(licenseKey)", forHTTPHeaderField: "Authorization")
         request.addValue(deviceId, forHTTPHeaderField: "X-Device-Id")
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try encodeRequest(body)
+        let jsonData = try Self.encodeRequest(body)
+        request.httpBody = jsonData
         
         let (data, response) = try await URLSession.shared.data(for: request)
         
@@ -104,16 +105,16 @@ actor TranslationService {
             throw TranslationError.apiError("Status: \(httpResponse.statusCode) | \(errorText)")
         }
         
-        let decoded = try decodeResponse(data)
+        let decoded = try Self.decodeResponse(data)
         return decoded.translations
     }
     
-    private nonisolated func encodeRequest(_ request: ProxyTranslateRequest) throws -> Data {
-        return try JSONEncoder().encode(request)
+    private static nonisolated func encodeRequest(_ request: ProxyTranslateRequest) throws -> Data {
+        try JSONEncoder().encode(request)
     }
     
-    private nonisolated func decodeResponse(_ data: Data) throws -> ProxyTranslateResponse {
-        return try JSONDecoder().decode(ProxyTranslateResponse.self, from: data)
+    private static nonisolated func decodeResponse(_ data: Data) throws -> ProxyTranslateResponse {
+        try JSONDecoder().decode(ProxyTranslateResponse.self, from: data)
     }
     
     private func withRetry<T>(attempts: Int, operation: @escaping () async throws -> T) async throws -> T {
