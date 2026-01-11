@@ -70,11 +70,11 @@ struct AboutView: View {
                             
                             // Footer
                             VStack(spacing: 8) {
-                                Text("Made with ❤️ by Folio Team")
+                                Text("Made with ❤️ by Lectio Team")
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                                 
-                                Text("© 2026 Folio")
+                                Text("© 2026 Lectio AI")
                                     .font(.caption2)
                                     .foregroundStyle(.tertiary)
                             }
@@ -88,7 +88,7 @@ struct AboutView: View {
                     .padding(.bottom, 40)
                 }
             }
-            .navigationTitle("Folio")
+            .navigationTitle("Lectio AI")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -160,7 +160,7 @@ struct AboutView: View {
             }
             
             VStack(spacing: 6) {
-                Text("Folio")
+                Text("Lectio AI")
                     .font(.title.weight(.bold))
                     .fontDesign(.rounded)
                 
@@ -267,7 +267,7 @@ struct AboutDetailsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text("Folio использует передовые технологии искусственного интеллекта для перевода и анализа текстов прямо во время чтения. Мы стремимся сделать чтение на иностранных языках доступным и комфортным для каждого.")
+                Text("Lectio AI использует передовые технологии искусственного интеллекта для перевода и анализа текстов прямо во время чтения. Мы стремимся сделать чтение на иностранных языках доступным и комфортным для каждого.")
                     .font(.body)
                     .foregroundStyle(.secondary)
                 

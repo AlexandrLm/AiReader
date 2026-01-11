@@ -173,8 +173,11 @@ private extension LibraryView {
                     .textCase(.uppercase)
                     .foregroundStyle(.secondary)
                 
-                Text("Folio")
-                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                HStack(spacing: 8) {
+                    LectioLogoView(size: 34)
+                    Text("Lectio AI")
+                        .font(.system(size: 34, weight: .bold, design: .rounded))
+                }
             }
             
             Spacer()
