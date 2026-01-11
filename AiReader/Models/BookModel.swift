@@ -89,26 +89,39 @@ enum ReaderTheme: String, CaseIterable, Identifiable, Sendable {
 
 // MARK: - Cover Gradient Generator
 struct CoverGradient {
+    
+    /// Premium color palettes for fallback covers
+    private static let palettes: [(primary: Color, secondary: Color, accent: Color)] = [
+        // Deep Ocean
+        (Color(red: 0.12, green: 0.16, blue: 0.42), Color(red: 0.08, green: 0.38, blue: 0.52), Color(red: 0.18, green: 0.58, blue: 0.72)),
+        // Sunset Warmth
+        (Color(red: 0.85, green: 0.35, blue: 0.25), Color(red: 0.95, green: 0.55, blue: 0.35), Color(red: 0.98, green: 0.75, blue: 0.45)),
+        // Forest Night
+        (Color(red: 0.08, green: 0.22, blue: 0.18), Color(red: 0.15, green: 0.42, blue: 0.32), Color(red: 0.25, green: 0.58, blue: 0.45)),
+        // Royal Purple
+        (Color(red: 0.28, green: 0.12, blue: 0.42), Color(red: 0.48, green: 0.22, blue: 0.58), Color(red: 0.68, green: 0.38, blue: 0.72)),
+        // Midnight Blue
+        (Color(red: 0.08, green: 0.12, blue: 0.28), Color(red: 0.18, green: 0.25, blue: 0.48), Color(red: 0.35, green: 0.45, blue: 0.68)),
+        // Warm Earth
+        (Color(red: 0.35, green: 0.22, blue: 0.15), Color(red: 0.55, green: 0.38, blue: 0.25), Color(red: 0.72, green: 0.52, blue: 0.38)),
+        // Arctic Dawn
+        (Color(red: 0.45, green: 0.55, blue: 0.65), Color(red: 0.65, green: 0.75, blue: 0.82), Color(red: 0.85, green: 0.88, blue: 0.92)),
+        // Rose Gold
+        (Color(red: 0.52, green: 0.28, blue: 0.32), Color(red: 0.72, green: 0.45, blue: 0.48), Color(red: 0.88, green: 0.68, blue: 0.65))
+    ]
+    
     static func generate(for book: Book) -> (start: Color, end: Color) {
-        // Используем стабильный алгоритм хеширования на основе UTF-8 байтов
-        let stableHash = book.title.utf8.reduce(0) { $0 + Int($1) }
-        let index = stableHash % 6
-        
-        // Возвращаем градиент в зависимости от индекса
-        switch index {
-        case 0:
-            return (Color.blue.opacity(0.6), Color.purple.opacity(0.6))
-        case 1:
-            return (Color.green.opacity(0.6), Color.teal.opacity(0.6))
-        case 2:
-            return (Color.orange.opacity(0.6), Color.red.opacity(0.6))
-        case 3:
-            return (Color.pink.opacity(0.6), Color.purple.opacity(0.6))
-        case 4:
-            return (Color.cyan.opacity(0.6), Color.blue.opacity(0.6))
-        default:
-            return (Color.mint.opacity(0.6), Color.green.opacity(0.6))
-        }
+        let palette = getPalette(for: book)
+        return (palette.primary, palette.secondary)
+    }
+    
+    /// Returns full palette (primary, secondary, accent) for advanced gradients
+    static func getPalette(for book: Book) -> (primary: Color, secondary: Color, accent: Color) {
+        // Стабильный хеш на основе названия и автора
+        let combinedString = book.title + book.author
+        let stableHash = combinedString.utf8.reduce(0) { $0 &+ Int($1) }
+        let index = abs(stableHash) % palettes.count
+        return palettes[index]
     }
 }
 

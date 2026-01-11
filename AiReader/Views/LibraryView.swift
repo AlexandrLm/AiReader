@@ -349,6 +349,7 @@ struct LibraryView: View {
             HStack(spacing: 15) {
                 ForEach(LibraryFilter.allCases) { filter in
                     Button(action: {
+                        Haptics.selection()
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
                             selectedFilter = filter
                         }
@@ -658,53 +659,97 @@ struct BookCoverView: View {
                     .frame(width: size.width, height: size.height)
                     .clipped()
             } else {
-                // Fallback Gradient using BookModel struct
-                let gradient = CoverGradient.generate(for: book)
-                LinearGradient(
-                    colors: [gradient.start, gradient.end],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .overlay(
-                    VStack {
-                        Spacer()
-                        Text(book.title.prefix(1))
-                            .font(.system(size: size.width * 0.4, weight: .bold, design: .serif))
-                            .foregroundColor(.white.opacity(0.4))
-                            Spacer()
-                            Text(book.title.prefix(1))
-                                .font(.system(size: size.width * 0.4, weight: .bold, design: .serif))
-                                .foregroundColor(.white.opacity(0.4))
-                                .padding(.bottom, 20)
-                        }
-                    )
+                // Premium Fallback Cover
+                fallbackCover
             }
             
             // Premium Texture / Glare
             LinearGradient(
-                colors: [.white.opacity(0.2), .clear, .black.opacity(0.1)],
+                colors: [.white.opacity(0.15), .clear, .black.opacity(0.08)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
             .blendMode(.overlay)
             
-            // Spine effect
-            LinearGradient(
-                colors: [.black.opacity(0.4), .clear],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-            .frame(width: 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .opacity(0.5)
+            // Spine effect (книжный корешок)
+            HStack(spacing: 0) {
+                LinearGradient(
+                    colors: [.black.opacity(0.5), .black.opacity(0.2), .clear],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(width: 8)
+                Spacer()
+            }
         }
         .frame(width: size.width, height: size.height)
-        .cornerRadius(8) // Inner corner radius
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .task(id: book.id) {
-            // Reset image if book changes, then load new one
             coverImage = nil
             let image = bookManager.loadCover(for: book)
             await MainActor.run { self.coverImage = image }
+        }
+    }
+    
+    // MARK: - Premium Fallback Cover
+    private var fallbackCover: some View {
+        let palette = CoverGradient.getPalette(for: book)
+        
+        return ZStack {
+            // Base gradient
+            LinearGradient(
+                colors: [palette.primary, palette.secondary],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            
+            // Decorative circles (орнамент)
+            Circle()
+                .fill(palette.accent.opacity(0.15))
+                .frame(width: size.width * 0.8)
+                .offset(x: size.width * 0.3, y: -size.height * 0.2)
+                .blur(radius: 20)
+            
+            Circle()
+                .fill(palette.primary.opacity(0.2))
+                .frame(width: size.width * 0.6)
+                .offset(x: -size.width * 0.2, y: size.height * 0.3)
+                .blur(radius: 15)
+            
+            // Title initial with decorative frame
+            VStack(spacing: 8) {
+                Spacer()
+                
+                // Decorative top line
+                RoundedRectangle(cornerRadius: 1)
+                    .fill(.white.opacity(0.3))
+                    .frame(width: size.width * 0.4, height: 2)
+                
+                // Large initial
+                Text(book.title.prefix(1).uppercased())
+                    .font(.system(size: size.width * 0.35, weight: .bold, design: .serif))
+                    .foregroundStyle(
+                        .linearGradient(
+                            colors: [.white.opacity(0.9), .white.opacity(0.6)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
+                
+                // Decorative bottom line
+                RoundedRectangle(cornerRadius: 1)
+                    .fill(.white.opacity(0.3))
+                    .frame(width: size.width * 0.4, height: 2)
+                
+                Spacer()
+                
+                // Author initial at bottom
+                Text(book.author.prefix(1).uppercased())
+                    .font(.system(size: size.width * 0.12, weight: .medium, design: .serif))
+                    .foregroundColor(.white.opacity(0.5))
+                    .padding(.bottom, 12)
+            }
         }
     }
 }
