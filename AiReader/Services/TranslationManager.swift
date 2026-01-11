@@ -14,6 +14,8 @@ class TranslationManager: ObservableObject {
     private let service = TranslationService()
     private var bookId: UUID?
     private var bookContent: BookContent?
+    private var bookTitle: String = ""
+    private var bookAuthor: String = ""
     
     private var modelContext: ModelContext?
     private var cancellables = Set<AnyCancellable>()
@@ -34,12 +36,14 @@ class TranslationManager: ObservableObject {
             .store(in: &cancellables)
     }
 
-    func configure(bookId: UUID, content: BookContent, modelContext: ModelContext) {
-        self.bookId = bookId
+    func configure(book: Book, content: BookContent, modelContext: ModelContext) {
+        self.bookId = book.id
+        self.bookTitle = book.title
+        self.bookAuthor = book.author
         self.bookContent = content
         self.modelContext = modelContext
         
-        loadFromDatabase(bookId: bookId)
+        loadFromDatabase(bookId: book.id)
     }
     
     func ensureTranslation(for currentIndex: Int) {
@@ -230,13 +234,34 @@ class TranslationManager: ObservableObject {
     }
     
     private func getContext(before index: Int, content: BookContent) -> String {
-        let contextStart = max(0, index - 3)
-        let contextEnd = index
-        guard contextStart < contextEnd else { return "" }
+        // Engineering Wisdom:
+        // 1. Metadata Injection (Title/Author)
+        // 2. Global Style Instructions
+        // 3. Sliding Window / Overlapping (Previous 5 paragraphs as context)
         
-        return content.paragraphs[contextStart..<contextEnd]
-            .map { $0.content }
-            .joined(separator: "\n\n")
+        var contextString = """
+        Context: You are translating the book '\(bookTitle)' by \(bookAuthor).
+        Target audience: Russian readers.
+        Style: Maintain a literary, slightly archaic style suitable for the genre.
+        
+        Previous text (for context only):
+        """
+        
+        let windowSize = 5
+        let contextStart = max(0, index - windowSize)
+        let contextEnd = index
+        
+        if contextStart < contextEnd {
+            let previousText = content.paragraphs[contextStart..<contextEnd]
+                .map { $0.content }
+                .joined(separator: "\n\n")
+            
+            contextString += "\n" + previousText
+        } else {
+            contextString += "\n(Beginning of book)"
+        }
+        
+        return contextString
     }
     
     private func loadFromDatabase(bookId: UUID) {

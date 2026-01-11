@@ -164,7 +164,7 @@ struct ReaderView: View {
         await viewModel.loadBook()
         
         if let content = viewModel.bookContent {
-            translationManager.configure(bookId: book.id, content: content, modelContext: modelContext)
+            translationManager.configure(book: book, content: content, modelContext: modelContext)
         }
         
         await viewModel.prepareUnifiedContent(settings: currentSettings, theme: theme, translations: currentTranslations)
