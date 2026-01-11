@@ -17,13 +17,11 @@ struct ReaderView: View {
     @AppStorage("readerFontSize") private var fontSize: Double = 18
     @AppStorage("readerFontDesign") private var fontDesign: ReaderFont = .serif
     @AppStorage("readerThemeName") private var themeName: String = "paper"
-    @AppStorage("translationModel") private var translationModel: String = "xiaomi/mimo-v2-flash:free"
     @AppStorage("readerLineSpacing") private var lineSpacing: Double = 6
     @AppStorage("readerParagraphSpacing") private var paragraphSpacing: Double = 16
     @AppStorage("readerParallelMode") private var parallelMode: Bool = false
     @AppStorage("readerModePaged") private var isPagedMode: Bool = true
     
-    @State private var openRouterApiKey: String = ""
     @State private var viewSize: CGSize = .zero
     @State private var safeArea: UIEdgeInsets = .zero
     
@@ -91,33 +89,19 @@ struct ReaderView: View {
         .navigationBarHidden(true)
         .statusBar(hidden: !viewModel.showControls)
         .task {
-            if let key = KeychainHelper.standard.readString(service: "ai-reader-settings", account: "openRouterApiKey") {
-                self.openRouterApiKey = key
-            }
-            
             viewModel.setup(bookManager: bookManager)
             await viewModel.loadBook()
             
             if let content = viewModel.bookContent {
-                 translationManager.configure(bookId: book.id, content: content, apiKey: openRouterApiKey, modelId: translationModel, modelContext: modelContext)
+                 translationManager.configure(bookId: book.id, content: content, modelContext: modelContext)
             }
             
             let settings = ReaderSettings(fontSize: fontSize, fontDesign: fontDesign, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing, isPagedMode: isPagedMode)
             let translations = viewModel.showTranslationMode ? translationManager.translations : [:]
             await viewModel.prepareUnifiedContent(settings: settings, theme: theme, translations: translations)
         }
-        .onChange(of: openRouterApiKey) { _, newKey in
-            KeychainHelper.standard.save(newKey, service: "ai-reader-settings", account: "openRouterApiKey")
-            
-            if let content = viewModel.bookContent {
-                translationManager.configure(bookId: book.id, content: content, apiKey: newKey, modelId: translationModel, modelContext: modelContext)
-            }
-        }
-        .onChange(of: translationModel) { _, newModel in
-            if let content = viewModel.bookContent {
-                translationManager.configure(bookId: book.id, content: content, apiKey: openRouterApiKey, modelId: newModel, modelContext: modelContext)
-            }
-        }
+
+
         .onChange(of: viewModel.showTranslationMode) { _, isTranslation in
             if isTranslation {
                 if !LicenseService.shared.isPro {
@@ -187,8 +171,6 @@ struct ReaderView: View {
                 lineSpacing: $lineSpacing,
                 paragraphSpacing: $paragraphSpacing,
                 parallelMode: $parallelMode,
-                apiKey: $openRouterApiKey,
-                modelId: $translationModel,
                 isPagedMode: $isPagedMode,
                 onClearTranslations: {
                     translationManager.clearTranslations()

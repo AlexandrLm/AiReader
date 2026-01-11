@@ -33,24 +33,87 @@ class LicenseService: ObservableObject {
     
     // MARK: - Public API
     
-    /// Activates the app with a given key.
+    // MARK: - Public API
+    
+    /// The unique device identifier used for license binding.
+    var deviceId: String {
+        if let stored = UserDefaults.standard.string(forKey: "AiReaderDeviceId") {
+            return stored
+        }
+        let newId = UUID().uuidString
+        UserDefaults.standard.set(newId, forKey: "AiReaderDeviceId")
+        return newId
+    }
+    
+    enum ActivationError: LocalizedError {
+        case invalidFormat
+        case networkError(String)
+        case serverError(Int, String?)
+        case invalidKey
+        
+        var errorDescription: String? {
+            switch self {
+            case .invalidFormat: return "Неверный формат ключа"
+            case .networkError(let msg): return "Ошибка сети: \(msg)"
+            case .serverError(let code, let msg): return "Ошибка сервера (\(code)): \(msg ?? "Unknown")"
+            case .invalidKey: return "Ключ недействителен или заблокирован"
+            }
+        }
+    }
+    
+    /// Activates the app with a given key via the proxy server.
     /// - Parameter key: The license key string.
-    /// - Returns: Boolean indicating if the format was valid (mock validation for now).
-    func activate(key: String) -> Bool {
+    /// - Returns: True if activation successful.
+    func activate(key: String) async throws -> Bool {
         let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedKey.isEmpty else { throw ActivationError.invalidFormat }
         
-        // Basic format validation (MVP: just check not empty and maybe length/prefix)
-        guard !trimmedKey.isEmpty else { return false }
-        // Example validation: You might expect "KEY-..." format
-        // guard trimmedKey.hasPrefix("KEY-") else { return false } // Uncomment if strict
+        let url = URL(string: "https://35d95fbbcebd.ngrok-free.app/api/v1/activate")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        // Basic auth or just body? API docs say body.
         
-        self.licenseKey = trimmedKey
-        self.isPro = true
+        // Headers required by API for protected routes, but /activate is likely public or uses key in body?
+        // API docs say for /activate: Body: { key, device_id }
         
-        saveToKeychain(key: trimmedKey)
-        saveToCloud(key: trimmedKey)
+        let body: [String: String] = [
+            "key": trimmedKey,
+            "device_id": deviceId
+        ]
         
-        return true
+        request.httpBody = try? JSONEncoder().encode(body)
+        
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            
+            guard let httpResponse = response as? HTTPURLResponse else {
+                throw ActivationError.networkError("Invalid Response")
+            }
+            
+            if !(200...299).contains(httpResponse.statusCode) {
+                if httpResponse.statusCode == 403 || httpResponse.statusCode == 404 {
+                    throw ActivationError.invalidKey
+                }
+                let errorText = String(data: data, encoding: .utf8)
+                throw ActivationError.serverError(httpResponse.statusCode, errorText)
+            }
+            
+            // Activation successful
+            await MainActor.run {
+                self.licenseKey = trimmedKey
+                self.isPro = true
+                self.saveToKeychain(key: trimmedKey)
+                self.saveToCloud(key: trimmedKey)
+            }
+            
+            return true
+            
+        } catch let error as ActivationError {
+            throw error
+        } catch {
+            throw ActivationError.networkError(error.localizedDescription)
+        }
     }
     
     /// Removes the license key (log out / reset).
@@ -81,7 +144,13 @@ class LicenseService: ObservableObject {
            cloudKey != self.licenseKey {
             // Found a new/different key in cloud, adopt it
             print("LicenseService: Found key in iCloud: \(cloudKey)")
-            _ = self.activate(key: cloudKey)
+            Task {
+                do {
+                    _ = try await self.activate(key: cloudKey)
+                } catch {
+                    print("LicenseService: Failed to activate cloud key: \(error)")
+                }
+            }
         }
     }
     

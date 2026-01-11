@@ -4,32 +4,39 @@ enum TranslationError: Error, LocalizedError {
     case invalidURL
     case noData
     case apiError(String)
+    case unauthorized
+    case forbidden(String)
+    case rateLimited
     
     var errorDescription: String? {
         switch self {
         case .invalidURL: return "Некорректный URL API"
         case .noData: return "Пустой ответ от сервера"
         case .apiError(let msg): return "Ошибка API: \(msg)"
+        case .unauthorized: return "Необходима авторизация"
+        case .forbidden(let msg): return "Доступ запрещен: \(msg)"
+        case .rateLimited: return "Превышен лимит запросов. Попробуйте позже."
         }
     }
 }
 
-struct OpenRouterRequest: Codable, Sendable {
-    let model: String
-    let messages: [OpenRouterMessage]
+// MARK: - API Models
+
+struct ProxyTranslateRequest: Codable, Sendable {
+    let segments: [TranslationSegment]
+    let context: String
+    let target_lang: String
+    
+    // Coding keys to match Python snake_case
+    enum CodingKeys: String, CodingKey {
+        case segments
+        case context
+        case target_lang
+    }
 }
 
-struct OpenRouterMessage: Codable, Sendable {
-    let role: String
-    let content: String
-}
-
-struct OpenRouterResponse: Codable, Sendable {
-    let choices: [OpenRouterChoice]
-}
-
-struct OpenRouterChoice: Codable, Sendable {
-    let message: OpenRouterMessage
+struct ProxyTranslateResponse: Codable, Sendable {
+    let translations: [TranslationSegment]
 }
 
 struct TranslationSegment: Codable, Sendable {
@@ -38,18 +45,18 @@ struct TranslationSegment: Codable, Sendable {
 }
 
 actor TranslationService {
-    private let baseURL = "https://openrouter.ai/api/v1/chat/completions"
+    private let baseURL = "https://35d95fbbcebd.ngrok-free.app/api/v1/translate"
     private let maxRetries = 3
     
     func translateBatch(
         segments: [TranslationSegment],
         context: String,
         apiKey: String,
-        modelId: String = "xiaomi/mimo-v2-flash:free"
+        deviceId: String
     ) async throws -> [TranslationSegment] {
         
         return try await withRetry(attempts: maxRetries) {
-            try await self.performTranslation(segments: segments, context: context, apiKey: apiKey, modelId: modelId)
+            try await self.performTranslation(segments: segments, context: context, apiKey: apiKey, deviceId: deviceId)
         }
     }
     
@@ -57,43 +64,21 @@ actor TranslationService {
         segments: [TranslationSegment],
         context: String,
         apiKey: String,
-        modelId: String
+        deviceId: String
     ) async throws -> [TranslationSegment] {
         
         guard let url = URL(string: baseURL) else { throw TranslationError.invalidURL }
         
-        // Use XML-like tags to ensure structured response from LLM
-        let inputText = segments.map { "<t id=\"\($0.id)\">\($0.text)</t>" }.joined(separator: "\n")
-        
-        let prompt = """
-        Ты профессиональный литературный переводчик. Твоя задача — перевести фрагмент книги на русский язык, сохраняя авторский стиль, игру слов и атмосферу.
-
-        КОНТЕКСТ (Предыдущий текст для понимания сюжета, НЕ ПЕРЕВОДИ ЕГО):
-        \(context)
-
-        ИНСТРУКЦИИ:
-        1. Переводи только текст внутри тегов <t>.
-        2. Оберни перевод в тег с тем же ID: <t id="ID">Перевод</t>.
-        3. Не добавляй никаких вступлений или markdown-разметки.
-        4. Следи за родом и полом персонажей, опираясь на контекст.
-        5. Сохраняй правильное оформление диалогов (используй тире, если это уместно).
-        6. Будь последователен в транслитерации имен собственных.
-
-        ТЕКСТ ДЛЯ ПЕРЕВОДА:
-        \(inputText)
-        """
-        
-        let body = OpenRouterRequest(
-            model: modelId,
-            messages: [
-                OpenRouterMessage(role: "system", content: "Ты — высококлассный редактор художественной литературы. Ты адаптируешь текст так, чтобы он звучал естественно на русском языке. Ответ должен содержать только XML-теги <t id='ID'>Текст</t>."),
-                OpenRouterMessage(role: "user", content: prompt)
-            ]
+        let body = ProxyTranslateRequest(
+            segments: segments,
+            context: context,
+            target_lang: "ru"
         )
         
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.addValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        request.addValue(deviceId, forHTTPHeaderField: "X-Device-Id")
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try encodeRequest(body)
         
@@ -106,27 +91,29 @@ actor TranslationService {
         if !(200...299).contains(httpResponse.statusCode) {
             let errorText = String(data: data, encoding: .utf8) ?? "Unknown"
             
+            if httpResponse.statusCode == 401 {
+                throw TranslationError.unauthorized
+            }
+            if httpResponse.statusCode == 403 {
+                throw TranslationError.forbidden(errorText)
+            }
             if httpResponse.statusCode == 429 {
-                throw TranslationError.apiError("Rate Limit (429): \(errorText)")
+                throw TranslationError.rateLimited
             }
             
             throw TranslationError.apiError("Status: \(httpResponse.statusCode) | \(errorText)")
         }
+        
         let decoded = try decodeResponse(data)
-        
-        guard let content = decoded.choices.first?.message.content else {
-            throw TranslationError.noData
-        }
-        
-        return parseXMLResponse(content)
+        return decoded.translations
     }
     
-    private func encodeRequest(_ request: OpenRouterRequest) throws -> Data {
+    private func encodeRequest(_ request: ProxyTranslateRequest) throws -> Data {
         return try JSONEncoder().encode(request)
     }
     
-    private func decodeResponse(_ data: Data) throws -> OpenRouterResponse {
-        return try JSONDecoder().decode(OpenRouterResponse.self, from: data)
+    private func decodeResponse(_ data: Data) throws -> ProxyTranslateResponse {
+        return try JSONDecoder().decode(ProxyTranslateResponse.self, from: data)
     }
     
     private func withRetry<T>(attempts: Int, operation: @escaping () async throws -> T) async throws -> T {
@@ -140,6 +127,15 @@ actor TranslationService {
                 
                 if error is CancellationError { throw error }
                 
+                // Do not retry 401/403 errors as they are likely permanent until user action
+                if let transError = error as? TranslationError {
+                    switch transError {
+                    case .unauthorized, .forbidden:
+                        throw error
+                    default: break
+                    }
+                }
+                
                 if attempt < attempts {
                     let delay = Double(attempt) * 1.0 // Exponential backoff: 1s, 2s, 3s...
                     try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
@@ -149,35 +145,5 @@ actor TranslationService {
         }
         
         throw lastError ?? TranslationError.apiError("Retries exhausted")
-    }
-    
-    private func parseXMLResponse(_ content: String) -> [TranslationSegment] {
-        var result: [TranslationSegment] = []
-        
-        // Capture everything between <t id="..."> and </t>
-        let pattern = #"(?s)<t\s+id="([^"]+)">((?:(?!</t>).)*)</t>"#
-        
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else {
-            return []
-        }
-        
-        let nsString = content as NSString
-        let matches = regex.matches(in: content, options: [], range: NSRange(location: 0, length: nsString.length))
-        
-        for match in matches {
-            if match.numberOfRanges == 3 {
-                let idRange = match.range(at: 1)
-                let textRange = match.range(at: 2)
-                
-                let id = nsString.substring(with: idRange)
-                let text = nsString.substring(with: textRange).trimmingCharacters(in: .whitespacesAndNewlines)
-                
-                if !id.isEmpty && !text.isEmpty {
-                    result.append(TranslationSegment(id: id, text: text))
-                }
-            }
-        }
-        
-        return result
     }
 }

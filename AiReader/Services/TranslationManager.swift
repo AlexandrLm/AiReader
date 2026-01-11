@@ -14,8 +14,6 @@ class TranslationManager: ObservableObject {
     private let service = TranslationService()
     private var bookId: UUID?
     private var bookContent: BookContent?
-    private var apiKey: String = ""
-    private var modelId: String = "xiaomi/mimo-v2-flash:free"
     
     private var modelContext: ModelContext?
     private var cancellables = Set<AnyCancellable>()
@@ -36,11 +34,9 @@ class TranslationManager: ObservableObject {
             .store(in: &cancellables)
     }
 
-    func configure(bookId: UUID, content: BookContent, apiKey: String, modelId: String = "xiaomi/mimo-v2-flash:free", modelContext: ModelContext) {
+    func configure(bookId: UUID, content: BookContent, modelContext: ModelContext) {
         self.bookId = bookId
         self.bookContent = content
-        self.apiKey = apiKey
-        self.modelId = modelId
         self.modelContext = modelContext
         
         loadFromDatabase(bookId: bookId)
@@ -52,7 +48,7 @@ class TranslationManager: ObservableObject {
     
     private func performEnsureTranslation(for currentIndex: Int) {
         guard currentIndex >= 0 else { return }
-        guard !apiKey.isEmpty, let content = bookContent else { return }
+        guard let content = bookContent else { return }
         guard !isTranslating else { return }
         
         // License Check
@@ -124,14 +120,20 @@ class TranslationManager: ObservableObject {
         
         Task {
             do {
-                // Use License Key if available (Pro mode), otherwise fallback to configured API Key
-                let activeKey = LicenseService.shared.licenseKey ?? apiKey
+                // Use License Key if available
+                let activeKey = LicenseService.shared.licenseKey ?? ""
+                let deviceId = LicenseService.shared.deviceId
+                
+                guard !activeKey.isEmpty else {
+                    await MainActor.run { self.showAccessRequired = true }
+                    return 
+                }
                 
                 let translatedSegments = try await service.translateBatch(
                     segments: segments.map { TranslationSegment(id: $0.id.uuidString, text: $0.content) },
                     context: context,
                     apiKey: activeKey,
-                    modelId: modelId
+                    deviceId: deviceId
                 )
                 
                 await MainActor.run { [weak self] in
@@ -168,6 +170,9 @@ class TranslationManager: ObservableObject {
                 
             } catch {
                 await MainActor.run { [weak self] in
+                    if let transError = error as? TranslationError, case .unauthorized = transError {
+                        self?.showAccessRequired = true
+                    }
                     self?.errorMessage = error.localizedDescription
                     self?.isTranslating = false
                 }
@@ -289,7 +294,7 @@ class TranslationManager: ObservableObject {
         lastActiveParagraphIndex = -1
         bookContent = nil
         bookId = nil
-        apiKey = ""
+
         modelContext = nil
     }
     

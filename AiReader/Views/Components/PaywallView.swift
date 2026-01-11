@@ -112,17 +112,27 @@ struct PaywallView: View {
     private func activateKey() {
         isChecking = true
         
-        // Simulate network check delay
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-            if licenseService.activate(key: inputKey) {
-                showError = false
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
-                dismiss()
-            } else {
-                showError = true
-                UINotificationFeedbackGenerator().notificationOccurred(.error)
+        Task {
+            do {
+                let success = try await licenseService.activate(key: inputKey)
+                await MainActor.run {
+                    if success {
+                        showError = false
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        dismiss()
+                    } else {
+                        showError = true
+                        UINotificationFeedbackGenerator().notificationOccurred(.error)
+                    }
+                    isChecking = false
+                }
+            } catch {
+                await MainActor.run {
+                    showError = true // Could show specific error message if UI allowed
+                    UINotificationFeedbackGenerator().notificationOccurred(.error)
+                    isChecking = false
+                }
             }
-            isChecking = false
         }
     }
 }

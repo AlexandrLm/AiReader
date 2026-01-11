@@ -7,13 +7,12 @@ struct AppearanceSettingsView: View {
     @Binding var lineSpacing: Double
     @Binding var paragraphSpacing: Double
     @Binding var parallelMode: Bool
-    @Binding var apiKey: String
-    @Binding var modelId: String
     @Binding var isPagedMode: Bool
     
     @Environment(\.dismiss) private var dismiss
     
-    @State private var apiKeyStatus: ApiKeyStatus = .empty
+
+    
     @State private var selectedSection: SettingsSection = .reading
     
     var onClearTranslations: () -> Void
@@ -24,35 +23,9 @@ struct AppearanceSettingsView: View {
         case translation = "AI"
     }
     
-    enum ApiKeyStatus: Equatable {
-        case empty, valid, invalid
-        
-        var message: String? {
-            switch self {
-            case .empty: return nil
-            case .valid: return "✓ Ключ сохранен"
-            case .invalid: return "⚠️ Неверный формат"
-            }
-        }
-        
-        var color: Color {
-            switch self {
-            case .empty: return .clear
-            case .valid: return .green
-            case .invalid: return .orange
-            }
-        }
-    }
+
     
     let themes = ReaderTheme.allCases
-    
-    let models = [
-        ("nex-agi/deepseek-v3.1-nex-n1:free", "DeepSeek V3.1 Nex"),
-        ("xiaomi/mimo-v2-flash:free", "Xiaomi Mimo"),
-        ("z-ai/glm-4.5-air:free", "GLM 4.5 Air"),
-        ("tngtech/deepseek-r1t2-chimera:free", "DeepSeek R1 Chimera"),
-        ("deepseek/deepseek-r1-0528:free", "DeepSeek R1")
-    ]
     
     var body: some View {
         NavigationView {
@@ -309,40 +282,7 @@ struct AppearanceSettingsView: View {
     
     private var translationSection: some View {
         VStack(spacing: 16) {
-            SettingsCard(title: "Модель перевода", icon: "cpu") {
-                VStack(spacing: 12) {
-                    ForEach(models, id: \.0) { id, name in
-                        modelButton(id: id, name: name)
-                    }
-                }
-            }
-            
-            SettingsCard(title: "API Ключ", icon: "key") {
-                VStack(alignment: .leading, spacing: 8) {
-                    SecureField("sk-or-...", text: $apiKey)
-                        .textContentType(.password)
-                        .padding(12)
-                        .background(Color(uiColor: .tertiarySystemGroupedBackground))
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                        .onChange(of: apiKey) { _, newValue in
-                            validateApiKey(newValue)
-                        }
-                    
-                    if let message = apiKeyStatus.message {
-                        Text(message)
-                            .font(.caption)
-                            .foregroundColor(apiKeyStatus.color)
-                            .transition(.opacity.combined(with: .move(edge: .top)))
-                    }
-                    
-                    Text("Получите ключ на openrouter.ai")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                .animation(.easeInOut(duration: 0.2), value: apiKeyStatus)
-            }
-            
-            SettingsCard(title: "Дополнительно", icon: "gearshape") {
+            SettingsCard(title: "Настройки", icon: "gearshape") {
                 VStack(spacing: 12) {
                     Toggle(isOn: $parallelMode) {
                         Label("Параллельный режим", systemImage: "doc.on.doc")
@@ -369,56 +309,7 @@ struct AppearanceSettingsView: View {
                                  removal: .move(edge: .leading).combined(with: .opacity)))
     }
     
-    private func modelButton(id: String, name: String) -> some View {
-        let isSelected = modelId == id
-        
-        return Button {
-            Haptics.selection()
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                modelId = id
-            }
-        } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name)
-                        .font(.subheadline)
-                        .fontWeight(isSelected ? .semibold : .regular)
-                        .foregroundColor(.primary)
-                    
-                    Text("Бесплатно")
-                        .font(.caption2)
-                        .foregroundStyle(.green)
-                }
-                
-                Spacer()
-                
-                if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundColor(.blue)
-                }
-            }
-            .padding(12)
-            .background(isSelected ? Color.blue.opacity(0.1) : Color(uiColor: .tertiarySystemGroupedBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        }
-    }
-    
-    private func validateApiKey(_ key: String) {
-        if key.isEmpty {
-            apiKeyStatus = .empty
-        } else if key.hasPrefix("sk-or-") && key.count > 15 {
-            apiKeyStatus = .valid
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                if apiKeyStatus == .valid {
-                    withAnimation {
-                        apiKeyStatus = .empty
-                    }
-                }
-            }
-        } else {
-            apiKeyStatus = .invalid
-        }
-    }
+
 }
 
 struct SettingsCard<Content: View>: View {
