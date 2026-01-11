@@ -319,8 +319,26 @@ actor TextLayoutEngine {
         return paraString
     }
     
-    // OPTIMIZATION: Font cache to avoid recreating UIFont objects
-    private nonisolated(unsafe) static var fontCache: [String: UIFont] = [:]
+    // MARK: - Font Cache (Optimized)
+    
+    /// Thread-safe font cache with automatic memory management
+    private final class FontCache: @unchecked Sendable {
+        private let cache = NSCache<NSString, UIFont>()
+        
+        init() {
+            cache.countLimit = 50 // Limit to 50 fonts in cache
+        }
+        
+        func get(_ key: String) -> UIFont? {
+            cache.object(forKey: key as NSString)
+        }
+        
+        func set(_ key: String, font: UIFont) {
+            cache.setObject(font, forKey: key as NSString)
+        }
+    }
+    
+    private static let fontCache = FontCache()
     
     private nonisolated func getFont(settings: ReaderSettings, size: CGFloat, bold: Bool = false) -> UIFont {
         // Generate cache key from font parameters
@@ -331,10 +349,10 @@ actor TextLayoutEngine {
         case .monospaced: designName = "mono"
         default: designName = "default"
         }
-        let cacheKey = "\(size)-\(designName)-\(bold)"
+        let cacheKey = "\(Int(size * 10))-\(designName)-\(bold)" // Use Int for consistent key
         
         // Check cache first
-        if let cachedFont = Self.fontCache[cacheKey] {
+        if let cachedFont = Self.fontCache.get(cacheKey) {
             return cachedFont
         }
         
@@ -356,7 +374,7 @@ actor TextLayoutEngine {
         let font = UIFont(descriptor: descriptor, size: size)
         
         // Store in cache
-        Self.fontCache[cacheKey] = font
+        Self.fontCache.set(cacheKey, font: font)
         
         return font
     }

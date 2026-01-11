@@ -170,15 +170,20 @@ struct LibraryView: View {
                             
                             if !filteredAndSortedBooks.isEmpty {
                                 LazyVGrid(columns: columns, spacing: 30) {
-                                    ForEach(filteredAndSortedBooks) { book in
+                                    ForEach(Array(filteredAndSortedBooks.enumerated()), id: \.element.id) { index, book in
                                         NavigationLink(destination: ReaderView(book: book)) {
                                             BookGridItem(book: book)
                                         }
                                         .buttonStyle(ScaleButtonStyle())
                                         .transition(.asymmetric(
-                                            insertion: .move(edge: .bottom).combined(with: .opacity),
+                                            insertion: .scale(scale: 0.8).combined(with: .opacity),
                                             removal: .opacity
                                         ))
+                                        .animation(
+                                            .spring(response: 0.4, dampingFraction: 0.7)
+                                            .delay(Double(index % 6) * 0.05), // Stagger by column position
+                                            value: filteredAndSortedBooks.count
+                                        )
                                         // MARK: - Accessibility (NEW)
                                         .accessibilityLabel("Открыть \(book.title)")
                                         .accessibilityHint("Автор: \(book.author). Прогресс: \(Int(book.progress * 100)) процентов")
