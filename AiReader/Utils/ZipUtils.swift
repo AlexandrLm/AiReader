@@ -119,8 +119,10 @@ extension Data {
             var outputBuffer = [UInt8](repeating: 0, count: 65536)
             
             repeat {
-                stream.next_out = UnsafeMutablePointer(&outputBuffer)
-                stream.avail_out = uInt(outputBuffer.count)
+                outputBuffer.withUnsafeMutableBufferPointer { bufferPointer in
+                    stream.next_out = bufferPointer.baseAddress
+                    stream.avail_out = uInt(bufferPointer.count)
+                }
                 
                 status = zlib.inflate(&stream, Z_NO_FLUSH)
                 

@@ -94,11 +94,11 @@ struct TextAttributes {
         switch design {
         case .serif:
             if let descriptor = UIFont.systemFont(ofSize: baseSize).fontDescriptor.withDesign(.serif) {
-                return UIFont(descriptor: descriptor, size: baseSize).withWeight(weight)
+                return UIFont(descriptor: applyWeight(to: descriptor, weight: weight), size: baseSize)
             }
         case .rounded:
             if let descriptor = UIFont.systemFont(ofSize: baseSize).fontDescriptor.withDesign(.rounded) {
-                 return UIFont(descriptor: descriptor, size: baseSize).withWeight(weight)
+                return UIFont(descriptor: applyWeight(to: descriptor, weight: weight), size: baseSize)
             }
         case .system:
             break
@@ -106,17 +106,12 @@ struct TextAttributes {
         
         return UIFont.systemFont(ofSize: baseSize, weight: weight)
     }
-}
-
-private extension UIFont {
-     func withWeight(_ weight: UIFont.Weight) -> UIFont {
-        var attributes = fontDescriptor.fontAttributes
+    
+    private nonisolated static func applyWeight(to descriptor: UIFontDescriptor, weight: UIFont.Weight) -> UIFontDescriptor {
+        var attributes = descriptor.fontAttributes
         var traits = (attributes[.traits] as? [UIFontDescriptor.TraitKey: Any]) ?? [:]
-        
         traits[.weight] = weight
         attributes[.traits] = traits
-        
-        let descriptor = UIFontDescriptor(fontAttributes: attributes)
-        return UIFont(descriptor: descriptor, size: pointSize)
+        return UIFontDescriptor(fontAttributes: attributes)
     }
 }

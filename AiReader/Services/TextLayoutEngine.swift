@@ -1,10 +1,7 @@
 import UIKit
 import SwiftUI
 
-extension NSAttributedString.Key {
-    nonisolated(unsafe) static let paragraphId = NSAttributedString.Key("AiReader.ParagraphId")
-    nonisolated(unsafe) static let isTranslated = NSAttributedString.Key("AiReader.IsTranslated")
-}
+import SwiftUI
 
 enum ParagraphUpdateAction {
     case translate(String)
@@ -331,7 +328,6 @@ actor TextLayoutEngine {
         let fullRange = NSRange(location: 0, length: paraString.length)
         paraString.addAttribute(.paragraphId, value: paragraph.id, range: fullRange)
         
-        // Mark as translated for potential animation or visual feedback
         if isTranslated {
             paraString.addAttribute(.isTranslated, value: true, range: fullRange)
         }
@@ -359,7 +355,7 @@ actor TextLayoutEngine {
     
     private nonisolated func getFont(settings: ReaderSettings, size: CGFloat, bold: Bool = false) -> UIFont {
         let designName: String
-        switch settings.fontDesign.design {
+        switch settings.fontDesign.uiSystemDesign {
         case .serif: designName = "serif"
         case .rounded: designName = "rounded"
         case .monospaced: designName = "mono"
@@ -371,13 +367,7 @@ actor TextLayoutEngine {
             return cachedFont
         }
         
-        let systemDesign: UIFontDescriptor.SystemDesign
-        switch settings.fontDesign.design {
-        case .serif: systemDesign = .serif
-        case .rounded: systemDesign = .rounded
-        case .monospaced: systemDesign = .monospaced
-        default: systemDesign = .default
-        }
+        let systemDesign = settings.fontDesign.uiSystemDesign
         
         var descriptor = UIFont.systemFont(ofSize: size).fontDescriptor.withDesign(systemDesign) ?? UIFont.systemFont(ofSize: size).fontDescriptor
         
@@ -399,8 +389,8 @@ actor TextLayoutEngine {
         paragraphStyle.lineHeightMultiple = 1.2
         
         let textColor = isTranslated 
-            ? UIColor(theme.tintColor).withAlphaComponent(0.9)
-            : UIColor(theme.textColor)
+            ? theme.uiTintColor.withAlphaComponent(0.9)
+            : theme.uiTextColor
         
         let attrs: [NSAttributedString.Key: Any] = [
             .font: font,
@@ -419,8 +409,8 @@ actor TextLayoutEngine {
         paragraphStyle.lineHeightMultiple = 1.1
         
         let textColor = isTranslated 
-            ? UIColor(theme.tintColor).withAlphaComponent(0.8)
-            : UIColor(theme.textColor).withAlphaComponent(0.8)
+            ? theme.uiTintColor.withAlphaComponent(0.8)
+            : theme.uiTextColor.withAlphaComponent(0.8)
         
         let attrs: [NSAttributedString.Key: Any] = [
             .font: font,
@@ -443,11 +433,11 @@ actor TextLayoutEngine {
         
         let textColor: UIColor
         if isTranslated {
-            let tint = UIColor(theme.tintColor)
-            let original = UIColor(theme.textColor)
+            let tint = theme.uiTintColor
+            let original = theme.uiTextColor
             textColor = blendColors(original, with: tint, ratio: 0.15)
         } else {
-            textColor = UIColor(theme.textColor)
+            textColor = theme.uiTextColor
         }
         
         let attrs: [NSAttributedString.Key: Any] = [
@@ -459,7 +449,6 @@ actor TextLayoutEngine {
         return NSMutableAttributedString(string: text, attributes: attrs)
     }
     
-    /// Blends two colors together with a given ratio (0.0 = color1, 1.0 = color2)
     private nonisolated func blendColors(_ color1: UIColor, with color2: UIColor, ratio: CGFloat) -> UIColor {
         var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0
         var r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0, a2: CGFloat = 0

@@ -225,25 +225,24 @@ class BookManager: ObservableObject {
         return books.first(where: { $0.id == bookId })?.lastReadPosition ?? 0
     }
     
-    nonisolated func loadContent(for book: Book) async -> BookContent? {
+    func loadContent(for book: Book) async -> BookContent? {
         let bookUrl = book.url
-        return await Task.detached(priority: .userInitiated) {
-            let ext = bookUrl.pathExtension.lowercased()
-             if ext == "fb2" {
-                 let parser = FB2Parser()
-                 guard let (_, content) = parser.parseFile(at: bookUrl, loadImages: false) else { return nil }
-                 return content
-             } else if ext == "epub" {
-                 let parser = EPUBParser()
-                 guard let (_, content) = parser.parseFile(at: bookUrl) else { return nil }
-                 return content
-             } else if ext == "txt" {
-                 let parser = TXTParser()
-                 guard let (_, content) = parser.parseFile(at: bookUrl) else { return nil }
-                 return content
-             }
-             return nil
-        }.value
+        let ext = bookUrl.pathExtension.lowercased()
+        
+        if ext == "fb2" {
+            let parser = FB2Parser()
+            guard let (_, content) = parser.parseFile(at: bookUrl, loadImages: false) else { return nil }
+            return content
+        } else if ext == "epub" {
+            let parser = EPUBParser()
+            guard let (_, content) = parser.parseFile(at: bookUrl) else { return nil }
+            return content
+        } else if ext == "txt" {
+            let parser = TXTParser()
+            guard let (_, content) = parser.parseFile(at: bookUrl) else { return nil }
+            return content
+        }
+        return nil
     }
     
     @MainActor
@@ -263,57 +262,23 @@ class BookManager: ObservableObject {
         return fallback
     }
     
-    /// Preloads covers for a batch of books in parallel.
-    nonisolated func preloadCovers(for books: [Book], limit: Int = 20) async {
+    func preloadCovers(for books: [Book], limit: Int = 20) async {
         let booksToPreload = Array(books.prefix(limit))
         
-        await withTaskGroup(of: (NSString, UIImage?).self) { group in
-            for book in booksToPreload {
-                let key = book.fileName as NSString
-                let coverURL = book.coverUrl
-                
-                group.addTask {
-                    if let image = self.downsampledImageNonisolated(at: coverURL, targetWidth: 200) {
-                        return (key, image)
-                    }
-                    return (key, nil) 
-                }
+        for book in booksToPreload {
+            let key = book.fileName as NSString
+            let coverURL = book.coverUrl
+            
+            if coverCache.object(forKey: key) != nil {
+                continue
             }
             
-            for await (key, image) in group {
-                if let image = image {
-                    await MainActor.run {
-                        self.coverCache.setObject(image, forKey: key)
-                    }
-                }
+            if let image = downsampledImage(at: coverURL, targetWidth: 200) {
+                coverCache.setObject(image, forKey: key)
             }
         }
     }
     
-    private nonisolated func downsampledImageNonisolated(at url: URL, targetWidth: CGFloat) -> UIImage? {
-        let options: [CFString: Any] = [
-            kCGImageSourceShouldCache: false
-        ]
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, options as CFDictionary) else {
-            return nil
-        }
-        
-        let downsampleOptions: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: targetWidth * 3
-        ]
-        
-        guard let downsampledImage = CGImageSourceCreateThumbnailAtIndex(source, 0, downsampleOptions as CFDictionary) else {
-            if let data = try? Data(contentsOf: url) {
-                return UIImage(data: data)
-            }
-            return nil
-        }
-        
-        return UIImage(cgImage: downsampledImage)
-    }
     
     private func generateFallbackCover(for book: Book) -> UIImage {
         let width: CGFloat = 200
@@ -384,7 +349,7 @@ class BookManager: ObservableObject {
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceShouldCacheImmediately: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: targetWidth * UIScreen.main.scale
+            kCGImageSourceThumbnailMaxPixelSize: targetWidth * 3
         ]
         
         guard let downsampledImage = CGImageSourceCreateThumbnailAtIndex(source, 0, downsampleOptions as CFDictionary) else {

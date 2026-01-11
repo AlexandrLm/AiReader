@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-enum ReaderFont: String, CaseIterable, Identifiable {
+enum ReaderFont: String, CaseIterable, Identifiable, Sendable {
     case system = "System"
     case serif = "New York"
     case rounded = "Rounded"
@@ -9,6 +9,14 @@ enum ReaderFont: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     
     var design: Font.Design {
+        switch self {
+        case .system: return .default
+        case .serif: return .serif
+        case .rounded: return .rounded
+        }
+    }
+    
+    nonisolated var uiSystemDesign: UIFontDescriptor.SystemDesign {
         switch self {
         case .system: return .default
         case .serif: return .serif
@@ -53,6 +61,25 @@ enum ReaderTheme: String, CaseIterable, Identifiable, Sendable {
         }
     }
     
+    nonisolated var uiTextColor: UIColor {
+        switch self {
+        case .white, .paper, .sepia: return UIColor(red: 0.1, green: 0.1, blue: 0.1, alpha: 1)
+        case .solarized: return UIColor(red: 0.514, green: 0.580, blue: 0.588, alpha: 1)
+        case .nord: return UIColor(red: 0.847, green: 0.871, blue: 0.914, alpha: 1)
+        case .dark, .black: return UIColor(red: 0.85, green: 0.85, blue: 0.85, alpha: 1)
+        }
+    }
+    
+    nonisolated var uiTintColor: UIColor {
+        switch self {
+        case .sepia: return .brown
+        case .solarized: return UIColor(red: 0.149, green: 0.545, blue: 0.824, alpha: 1)
+        case .nord: return UIColor(red: 0.533, green: 0.753, blue: 0.816, alpha: 1)
+        case .dark, .black: return .white
+        default: return .systemBlue
+        }
+    }
+    
     var iconName: String {
         switch self {
         case .white: return "circle.fill"
@@ -70,6 +97,11 @@ enum ReaderTheme: String, CaseIterable, Identifiable, Sendable {
     static var defaultContentInsets: UIEdgeInsets {
         UIEdgeInsets(top: 40, left: horizontalPadding, bottom: 40, right: horizontalPadding)
     }
+}
+
+extension NSAttributedString.Key {
+    static let paragraphId = NSAttributedString.Key("AiReader.ParagraphId")
+    static let isTranslated = NSAttributedString.Key("AiReader.IsTranslated")
 }
 
 struct CoverGradient {

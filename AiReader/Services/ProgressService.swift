@@ -55,13 +55,7 @@ final class ProgressService: ObservableObject {
         pendingSaves.removeAll()
         
         for (bookId, (position, total)) in saves {
-            do {
-                try await db.updateProgress(bookId: bookId, position: position, total: total)
-            } catch {
-                print("ProgressService: Failed to save progress: \(error)")
-                // Re-add to pending for retry on next attempt
-                pendingSaves[bookId] = (position, total)
-            }
+            await db.updateProgress(bookId: bookId, position: position, total: total)
         }
     }
 }

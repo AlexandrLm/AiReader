@@ -14,6 +14,29 @@ enum TranslationError: Error, LocalizedError {
     }
 }
 
+struct OpenRouterRequest: Codable, Sendable {
+    let model: String
+    let messages: [OpenRouterMessage]
+}
+
+struct OpenRouterMessage: Codable, Sendable {
+    let role: String
+    let content: String
+}
+
+struct OpenRouterResponse: Codable, Sendable {
+    let choices: [OpenRouterChoice]
+}
+
+struct OpenRouterChoice: Codable, Sendable {
+    let message: OpenRouterMessage
+}
+
+struct TranslationSegment: Codable, Sendable {
+    let id: String
+    let text: String
+}
+
 actor TranslationService {
     private let baseURL = "https://openrouter.ai/api/v1/chat/completions"
     private let maxRetries = 3
@@ -72,8 +95,7 @@ actor TranslationService {
         request.httpMethod = "POST"
         request.addValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
-        
-        request.httpBody = try await encodeRequest(body)
+        request.httpBody = try encodeRequest(body)
         
         let (data, response) = try await URLSession.shared.data(for: request)
         
@@ -90,8 +112,7 @@ actor TranslationService {
             
             throw TranslationError.apiError("Status: \(httpResponse.statusCode) | \(errorText)")
         }
-        
-        let decoded = try await decodeResponse(data)
+        let decoded = try decodeResponse(data)
         
         guard let content = decoded.choices.first?.message.content else {
             throw TranslationError.noData
@@ -100,12 +121,12 @@ actor TranslationService {
         return parseXMLResponse(content)
     }
     
-    private nonisolated func encodeRequest(_ request: OpenRouterRequest) async throws -> Data {
-        return try encodeOpenRouterRequest(request)
+    private func encodeRequest(_ request: OpenRouterRequest) throws -> Data {
+        return try JSONEncoder().encode(request)
     }
     
-    private nonisolated func decodeResponse(_ data: Data) async throws -> OpenRouterResponse {
-        return try decodeOpenRouterResponse(data)
+    private func decodeResponse(_ data: Data) throws -> OpenRouterResponse {
+        return try JSONDecoder().decode(OpenRouterResponse.self, from: data)
     }
     
     private func withRetry<T>(attempts: Int, operation: @escaping () async throws -> T) async throws -> T {
@@ -159,12 +180,4 @@ actor TranslationService {
         
         return result
     }
-}
-
-private func encodeOpenRouterRequest(_ request: OpenRouterRequest) throws -> Data {
-    return try JSONEncoder().encode(request)
-}
-
-private func decodeOpenRouterResponse(_ data: Data) throws -> OpenRouterResponse {
-    return try JSONDecoder().decode(OpenRouterResponse.self, from: data)
 }

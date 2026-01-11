@@ -2,7 +2,8 @@ import Foundation
 import UIKit
 
 /// Service responsible for loading, caching, and managing book cover images.
-final class CoverService: Sendable {
+@MainActor
+final class CoverService {
     static let shared = CoverService()
     
     private let cache: NSCache<NSString, UIImage> = {
@@ -31,32 +32,23 @@ final class CoverService: Sendable {
         return fallback
     }
     
-    func preloadCovers(for books: [Book], limit: Int = AppConfiguration.Performance.coverPreloadLimit) async {
+    func preloadCovers(for books: [Book], limit: Int) async {
         let booksToPreload = Array(books.prefix(limit))
         
-        await withTaskGroup(of: (NSString, UIImage?).self) { group in
-            for book in booksToPreload {
-                let key = book.fileName as NSString
-                
-                if cache.object(forKey: key) != nil {
-                    continue
-                }
-                
-                let coverURL = book.coverUrl
-                
-                group.addTask {
-                    if let image = self.downsampledImage(at: coverURL, targetWidth: AppConfiguration.UI.coverThumbnailWidth) {
-                        return (key, image)
-                    }
-                    let fallback = self.generateFallbackCover(for: book)
-                    return (key, fallback)
-                }
+        for book in booksToPreload {
+            let key = book.fileName as NSString
+            
+            if cache.object(forKey: key) != nil {
+                continue
             }
             
-            for await (key, image) in group {
-                if let image = image {
-                    cache.setObject(image, forKey: key)
-                }
+            let coverURL = book.coverUrl
+            
+            if let image = downsampledImage(at: coverURL, targetWidth: AppConfiguration.UI.coverThumbnailWidth) {
+                cache.setObject(image, forKey: key)
+            } else {
+                let fallback = generateFallbackCover(for: book)
+                cache.setObject(fallback, forKey: key)
             }
         }
     }
@@ -84,7 +76,7 @@ final class CoverService: Sendable {
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceShouldCacheImmediately: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: targetWidth * UIScreen.main.scale
+            kCGImageSourceThumbnailMaxPixelSize: targetWidth * 3
         ]
         
         guard let downsampledImage = CGImageSourceCreateThumbnailAtIndex(source, 0, downsampleOptions as CFDictionary) else {
