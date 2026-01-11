@@ -11,6 +11,9 @@ class TranslationManager: ObservableObject {
     @Published var lastActiveParagraphIndex: Int = -1
     @Published var showAccessRequired: Bool = false
     
+    /// Target language for translations (e.g. "ru", "en", "de")
+    var targetLanguage: String = AppConfiguration.API.defaultTargetLanguage
+    
     private let service = TranslationService()
     private var bookId: UUID?
     private var bookContent: BookContent?
@@ -137,7 +140,8 @@ class TranslationManager: ObservableObject {
                     segments: segments.map { TranslationSegment(id: $0.id.uuidString, text: $0.content) },
                     context: context,
                     licenseKey: activeKey,
-                    deviceId: deviceId
+                    deviceId: deviceId,
+                    targetLanguage: self.targetLanguage
                 )
                 
                 await MainActor.run { [weak self] in

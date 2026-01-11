@@ -7,6 +7,7 @@ struct AppearanceSettingsView: View {
     @Binding var lineSpacing: Double
     @Binding var paragraphSpacing: Double
     @Binding var isPagedMode: Bool
+    @Binding var targetLanguage: String
     
     @Environment(\.dismiss) private var dismiss
     
@@ -149,24 +150,78 @@ private extension AppearanceSettingsView {
     
     var translationSection: some View {
         SettingsCard(title: "AI Перевод", icon: "sparkles") {
-            Button(role: .destructive) {
-                Haptics.warning()
-                onClearTranslations()
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "trash")
-                        .font(.subheadline.weight(.medium))
-                    Text("Сбросить кэш переводов")
-                        .font(.subheadline.weight(.medium))
+            VStack(spacing: 16) {
+                // Language Picker
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Язык перевода")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(AppConfiguration.Language.allCases) { lang in
+                                languageButton(lang)
+                            }
+                        }
+                        .padding(.horizontal, 2)
+                    }
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(Color.red.opacity(0.1))
-                .foregroundStyle(.red)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                
+                Divider()
+                
+                // Clear Cache Button
+                Button(role: .destructive) {
+                    Haptics.warning()
+                    onClearTranslations()
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "trash")
+                            .font(.subheadline.weight(.medium))
+                        Text("Сбросить кэш")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(Color.red.opacity(0.1))
+                    .foregroundStyle(.red)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
+    }
+    
+    func languageButton(_ lang: AppConfiguration.Language) -> some View {
+        let isSelected = targetLanguage == lang.rawValue
+        
+        return Button {
+            Haptics.light()
+            withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
+                targetLanguage = lang.rawValue
+            }
+        } label: {
+            VStack(spacing: 4) {
+                Text(lang.flag)
+                    .font(.title2)
+                Text(lang.displayName)
+                    .font(.caption2.weight(isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(isSelected ? Color.blue.opacity(0.12) : Color(uiColor: .tertiarySystemFill))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(isSelected ? Color.blue.opacity(0.5) : .clear, lineWidth: 1.5)
+                    }
+            }
+        }
+        .buttonStyle(.plain)
+        .scaleEffect(isSelected ? 1.05 : 1.0)
+        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: isSelected)
     }
 }
 
