@@ -98,6 +98,7 @@ struct ReaderView: View {
                     translationManager: translationManager,
                     theme: theme,
                     themeName: themeName,
+                    isPagedMode: isPagedMode,
                     onDismiss: { dismiss() }
                 )
             }
@@ -308,10 +309,15 @@ struct ReaderView: View {
                     paragraphRanges: viewModel.paragraphRanges,
                     onScrollPositionChanged: { index in
                         viewModel.onScrollPositionChanged(newIndex: index)
+                        // Clear navigation target after user scrolls
+                        if viewModel.scrollTarget != nil {
+                            viewModel.scrollTarget = nil
+                        }
                         if viewModel.showTranslationMode {
                             translationManager.ensureTranslation(for: index)
                         }
                     },
+                    navigationTarget: viewModel.scrollTarget,
                     onTap: { charIndex, paragraphId in
                         handleTap(paragraphId: paragraphId)
                     }
