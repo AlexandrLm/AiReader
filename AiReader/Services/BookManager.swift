@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import Combine
 import SwiftData
+import os
 
 enum BookManagerError: Error, LocalizedError {
     case parseFailed
@@ -63,9 +64,8 @@ class BookManager: ObservableObject {
         }
         defer { sourceURL.stopAccessingSecurityScopedResource() }
         
-        let ext = sourceURL.pathExtension.lowercased()
-        guard ["fb2", "epub", "txt"].contains(ext) else {
-            errorMessage = "Поддерживаются файлы .fb2, .epub, .txt"
+        guard ParserFactory.isSupported(sourceURL) else {
+            errorMessage = AppConfiguration.FileTypes.unsupportedErrorMessage
             return false
         }
         
@@ -113,29 +113,17 @@ class BookManager: ObservableObject {
     }
     
     private func parseImportedBook(at url: URL, fileName: String) async -> Result<(Book, BookContent), Error> {
-        let ext = url.pathExtension.lowercased()
-        
         return await MainActor.run {
-            var parseResult: (Book, BookContent)?
-            
-            if ext == "fb2" {
-                let parser = FB2Parser()
-                parseResult = parser.parseFile(at: url, loadImages: false)
-                
-                if let coverData = parser.parseCover(at: url) {
-                    self.saveCover(data: coverData, fileName: fileName)
-                }
-            } else if ext == "epub" {
-                let parser = EPUBParser()
-                parseResult = parser.parseFile(at: url)
-            } else if ext == "txt" {
-                let parser = TXTParser()
-                parseResult = parser.parseFile(at: url)
-            }
-            
-            guard let (book, content) = parseResult else {
+            guard let parser = ParserFactory.parser(for: url),
+                  let (book, content) = parser.parse(at: url) else {
                 return .failure(BookManagerError.parseFailed)
             }
+            
+            // Extract cover if supported
+            if let coverData = parser.extractCover(at: url) {
+                self.saveCover(data: coverData, fileName: fileName)
+            }
+            
             var newBook = book
             newBook.fileName = fileName
             newBook.totalParagraphs = content.paragraphs.count
@@ -168,7 +156,7 @@ class BookManager: ObservableObject {
                 return book
             }
         } catch {
-            print("Failed to load books: \(error)")
+            Log.database.error("Failed to load books: \(error.localizedDescription)")
         }
         isLoading = false
     }
@@ -226,23 +214,11 @@ class BookManager: ObservableObject {
     }
     
     func loadContent(for book: Book) async -> BookContent? {
-        let bookUrl = book.url
-        let ext = bookUrl.pathExtension.lowercased()
-        
-        if ext == "fb2" {
-            let parser = FB2Parser()
-            guard let (_, content) = parser.parseFile(at: bookUrl, loadImages: false) else { return nil }
-            return content
-        } else if ext == "epub" {
-            let parser = EPUBParser()
-            guard let (_, content) = parser.parseFile(at: bookUrl) else { return nil }
-            return content
-        } else if ext == "txt" {
-            let parser = TXTParser()
-            guard let (_, content) = parser.parseFile(at: bookUrl) else { return nil }
-            return content
+        guard let parser = ParserFactory.parser(for: book.url),
+              let (_, content) = parser.parse(at: book.url) else {
+            return nil
         }
-        return nil
+        return content
     }
     
     @MainActor
