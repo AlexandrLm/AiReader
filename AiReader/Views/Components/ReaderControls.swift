@@ -123,7 +123,10 @@ struct ReaderControls: View {
     }
     
     private func controlButton(icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button {
+            Haptics.light()
+            action()
+        } label: {
             Image(systemName: icon)
                 .font(.system(size: 20))
                 .frame(width: 44, height: 44)
@@ -139,10 +142,9 @@ struct ReaderControls: View {
     
     private var translationButton: some View {
         Button {
+            Haptics.medium()
             viewModel.showTranslationMode.toggle()
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             if viewModel.showTranslationMode {
-                // Trigger translation
                 let currentPos = viewModel.currentVisibleIndex
                 translationManager.ensureTranslation(for: currentPos)
             }

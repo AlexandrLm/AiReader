@@ -19,16 +19,24 @@ struct AppearanceSettingsView: View {
     
     @Binding var isPagedMode: Bool
     
-    // MARK: - Local State (NEW)
+    // MARK: - Environment
+    @Environment(\.dismiss) private var dismiss
+    
+    // MARK: - Local State
     @State private var apiKeyStatus: ApiKeyStatus = .empty
+    @State private var selectedSection: SettingsSection = .reading
     
     var onClearTranslations: () -> Void
     
-    // MARK: - API Key Validation Status
-    enum ApiKeyStatus {
-        case empty
-        case valid
-        case invalid
+    // MARK: - Types
+    enum SettingsSection: String, CaseIterable {
+        case reading = "Чтение"
+        case appearance = "Вид"
+        case translation = "AI"
+    }
+    
+    enum ApiKeyStatus: Equatable {
+        case empty, valid, invalid
         
         var message: String? {
             switch self {
@@ -50,140 +58,332 @@ struct AppearanceSettingsView: View {
     let themes = ReaderTheme.allCases
     
     let models = [
-        ("nex-agi/deepseek-v3.1-nex-n1:free", "DeepSeek V3.1 Nex (Бесплатно)"),
-        ("xiaomi/mimo-v2-flash:free", "Xiaomi Mimo (Бесплатно)"),
-        ("z-ai/glm-4.5-air:free", "GLM 4.5 Air (Бесплатно)"),
-        ("tngtech/deepseek-r1t2-chimera:free", "DeepSeek R1 Chimera (Бесплатно)"),
-        ("deepseek/deepseek-r1-0528:free", "DeepSeek R1 (Бесплатно)")
+        ("nex-agi/deepseek-v3.1-nex-n1:free", "DeepSeek V3.1 Nex"),
+        ("xiaomi/mimo-v2-flash:free", "Xiaomi Mimo"),
+        ("z-ai/glm-4.5-air:free", "GLM 4.5 Air"),
+        ("tngtech/deepseek-r1t2-chimera:free", "DeepSeek R1 Chimera"),
+        ("deepseek/deepseek-r1-0528:free", "DeepSeek R1")
     ]
     
     var body: some View {
         NavigationView {
-             Form {
-                Section(header: Text("Режим чтения")) {
-                    Picker("Режим", selection: $isPagedMode) {
-                        Text("Страницы").tag(true)
-                        Text("Свиток").tag(false)
-                    }
-                    .pickerStyle(.segmented)
-                }
-                 
-                Section(header: Text("Оформление текста")) {
-                    VStack(alignment: .leading, spacing: 16) {
-                        HStack {
-                            Image(systemName: "textformat.size")
-                                .foregroundStyle(.blue)
-                            Slider(value: $fontSize, in: 14...36, step: 1)
-                            Text("\(Int(fontSize))")
-                                .font(.caption.monospacedDigit())
-                        }
-                        
-                        Picker("Шрифт", selection: $fontDesign) {
-                            ForEach(ReaderFont.allCases) { font in
-                                Text(font.rawValue).tag(font)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                    }
-                    .padding(.vertical, 8)
-                }
-                 
-                Section(header: Text("Отступы")) {
-                    HStack {
-                        Image(systemName: "arrow.up.and.down.text.horizontal")
-                        Slider(value: $lineSpacing, in: 0...16, step: 1)
-                    }
-                    HStack {
-                        Image(systemName: "paragraphsign")
-                        Slider(value: $paragraphSpacing, in: 4...40, step: 2)
-                    }
-                }
+            ZStack {
+                // Background blur
+                Color(uiColor: .systemGroupedBackground)
+                    .ignoresSafeArea()
                 
-                Section(header: Text("Тема")) {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 16) {
-                            ForEach(themes) { theme in
-                                Circle()
-                                    .fill(theme.backgroundColor)
-                                    .frame(width: 44, height: 44)
-                                    .overlay(
-                                        Circle()
-                                            .stroke(Color.gray.opacity(0.3), lineWidth: 1)
-                                    )
-                                    .overlay(
-                                        Image(systemName: "checkmark")
-                                            .font(.headline)
-                                            .foregroundColor(theme.textColor)
-                                            .opacity(themeName == theme.rawValue ? 1 : 0)
-                                    )
-                                    .onTapGesture {
-                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                        withAnimation { themeName = theme.rawValue }
-                                    }
-                            }
-                        }
-                        .padding(.vertical, 8)
-                    }
-                }
-                
-                Section(header: Text("AI Переводчик")) {
-                    Toggle(isOn: $parallelMode) {
-                        Label("Параллельный режим", systemImage: "doc.on.doc")
-                    }
-                    
-                    Picker("Модель", selection: $modelId) {
-                        ForEach(models, id: \.0) { id, name in
-                            Text(name).tag(id)
-                        }
-                    }
-                    
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("OpenRouter API Key")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                ScrollView {
+                    VStack(spacing: 20) {
+                        // Section Picker
+                        sectionPicker
+                            .padding(.top, 8)
                         
-                        SecureField("sk-or-...", text: $apiKey)
-                            .textContentType(.password)
-                            .onChange(of: apiKey) { _, newValue in
-                                validateApiKey(newValue)
-                            }
-                        
-                        // Validation feedback (NEW)
-                        if let message = apiKeyStatus.message {
-                            Text(message)
-                                .font(.caption)
-                                .foregroundColor(apiKeyStatus.color)
-                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        // Content based on selected section
+                        switch selectedSection {
+                        case .reading:
+                            readingSection
+                        case .appearance:
+                            appearanceSection
+                        case .translation:
+                            translationSection
                         }
                     }
-                    .animation(.easeInOut(duration: 0.2), value: apiKeyStatus.message)
-                    
-                    if modelId.contains("free") {
-                         Text("Бесплатный лимит может быть ограничен.")
-                            .font(.caption2)
-                            .foregroundStyle(.orange)
-                    }
-                    
-                    Button(role: .destructive) {
-                        onClearTranslations()
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    } label: {
-                        Label("Сбросить переводы", systemImage: "trash")
-                    }
+                    .padding(.horizontal)
+                    .padding(.bottom, 40)
                 }
             }
             .navigationTitle("Настройки")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Готово") {
+                        Haptics.light()
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
         }
     }
     
-    // MARK: - Validation (NEW)
+    // MARK: - Section Picker
+    private var sectionPicker: some View {
+        HStack(spacing: 0) {
+            ForEach(SettingsSection.allCases, id: \.rawValue) { section in
+                Button {
+                    Haptics.selection()
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                        selectedSection = section
+                    }
+                } label: {
+                    Text(section.rawValue)
+                        .font(.subheadline)
+                        .fontWeight(selectedSection == section ? .semibold : .medium)
+                        .foregroundColor(selectedSection == section ? .white : .secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background {
+                            if selectedSection == section {
+                                Capsule()
+                                    .fill(Color.blue)
+                            }
+                        }
+                }
+            }
+        }
+        .padding(4)
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .clipShape(Capsule())
+    }
+    
+    // MARK: - Reading Section
+    private var readingSection: some View {
+        VStack(spacing: 16) {
+            // Reading Mode
+            SettingsCard(title: "Режим чтения", icon: "book.pages") {
+                Picker("Режим", selection: $isPagedMode) {
+                    Label("Страницы", systemImage: "rectangle.split.3x1")
+                        .tag(true)
+                    Label("Свиток", systemImage: "scroll")
+                        .tag(false)
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: isPagedMode) { _, _ in
+                    Haptics.selection()
+                }
+            }
+            
+            // Font Size
+            SettingsCard(title: "Размер шрифта", icon: "textformat.size") {
+                HStack {
+                    Text("A")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    
+                    Slider(value: $fontSize, in: 14...36, step: 1) { _ in
+                        Haptics.light()
+                    }
+                    
+                    Text("A")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+                    
+                    Text("\(Int(fontSize))")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24)
+                }
+            }
+            
+            // Font Design
+            SettingsCard(title: "Шрифт", icon: "textformat") {
+                Picker("Шрифт", selection: $fontDesign) {
+                    ForEach(ReaderFont.allCases) { font in
+                        Text(font.rawValue).tag(font)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: fontDesign) { _, _ in
+                    Haptics.selection()
+                }
+            }
+            
+            // Spacing
+            SettingsCard(title: "Отступы", icon: "text.alignleft") {
+                VStack(spacing: 12) {
+                    HStack {
+                        Image(systemName: "arrow.up.and.down.text.horizontal")
+                            .foregroundStyle(.secondary)
+                            .frame(width: 24)
+                        Text("Строки")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Slider(value: $lineSpacing, in: 0...16, step: 1)
+                    }
+                    
+                    HStack {
+                        Image(systemName: "paragraphsign")
+                            .foregroundStyle(.secondary)
+                            .frame(width: 24)
+                        Text("Абзацы")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Slider(value: $paragraphSpacing, in: 4...40, step: 2)
+                    }
+                }
+            }
+        }
+        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
+                                 removal: .move(edge: .leading).combined(with: .opacity)))
+    }
+    
+    // MARK: - Appearance Section
+    private var appearanceSection: some View {
+        VStack(spacing: 16) {
+            SettingsCard(title: "Цветовая тема", icon: "paintpalette") {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 50))], spacing: 12) {
+                    ForEach(themes) { theme in
+                        themeButton(theme)
+                    }
+                }
+            }
+            
+            // Preview
+            SettingsCard(title: "Предпросмотр", icon: "eye") {
+                let currentTheme = ReaderTheme(rawValue: themeName) ?? .paper
+                
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Пример текста")
+                        .font(.system(size: fontSize, design: fontDesign.design == .serif ? .serif : .default))
+                        .foregroundColor(currentTheme.textColor)
+                    
+                    Text("The quick brown fox jumps over the lazy dog. Съешь же ещё этих мягких французских булок.")
+                        .font(.system(size: fontSize * 0.8, design: fontDesign.design == .serif ? .serif : .default))
+                        .foregroundColor(currentTheme.textColor.opacity(0.8))
+                        .lineSpacing(lineSpacing)
+                }
+                .padding()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(currentTheme.backgroundColor)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+        }
+        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
+                                 removal: .move(edge: .leading).combined(with: .opacity)))
+    }
+    
+    private func themeButton(_ theme: ReaderTheme) -> some View {
+        let isSelected = themeName == theme.rawValue
+        
+        return Button {
+            Haptics.light()
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                themeName = theme.rawValue
+            }
+        } label: {
+            ZStack {
+                Circle()
+                    .fill(theme.backgroundColor)
+                    .frame(width: 44, height: 44)
+                    .overlay(
+                        Circle()
+                            .stroke(isSelected ? Color.blue : Color.gray.opacity(0.3), lineWidth: isSelected ? 3 : 1)
+                    )
+                
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(theme.textColor)
+                }
+            }
+        }
+        .scaleEffect(isSelected ? 1.1 : 1.0)
+        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isSelected)
+    }
+    
+    // MARK: - Translation Section
+    private var translationSection: some View {
+        VStack(spacing: 16) {
+            SettingsCard(title: "Модель перевода", icon: "cpu") {
+                VStack(spacing: 12) {
+                    ForEach(models, id: \.0) { id, name in
+                        modelButton(id: id, name: name)
+                    }
+                }
+            }
+            
+            SettingsCard(title: "API Ключ", icon: "key") {
+                VStack(alignment: .leading, spacing: 8) {
+                    SecureField("sk-or-...", text: $apiKey)
+                        .textContentType(.password)
+                        .padding(12)
+                        .background(Color(uiColor: .tertiarySystemGroupedBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .onChange(of: apiKey) { _, newValue in
+                            validateApiKey(newValue)
+                        }
+                    
+                    if let message = apiKeyStatus.message {
+                        Text(message)
+                            .font(.caption)
+                            .foregroundColor(apiKeyStatus.color)
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+                    
+                    Text("Получите ключ на openrouter.ai")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                .animation(.easeInOut(duration: 0.2), value: apiKeyStatus)
+            }
+            
+            SettingsCard(title: "Дополнительно", icon: "gearshape") {
+                VStack(spacing: 12) {
+                    Toggle(isOn: $parallelMode) {
+                        Label("Параллельный режим", systemImage: "doc.on.doc")
+                            .font(.subheadline)
+                    }
+                    .onChange(of: parallelMode) { _, _ in
+                        Haptics.light()
+                    }
+                    
+                    Divider()
+                    
+                    Button(role: .destructive) {
+                        Haptics.warning()
+                        onClearTranslations()
+                    } label: {
+                        Label("Сбросить все переводы", systemImage: "trash")
+                            .font(.subheadline)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+            }
+        }
+        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
+                                 removal: .move(edge: .leading).combined(with: .opacity)))
+    }
+    
+    private func modelButton(id: String, name: String) -> some View {
+        let isSelected = modelId == id
+        
+        return Button {
+            Haptics.selection()
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                modelId = id
+            }
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name)
+                        .font(.subheadline)
+                        .fontWeight(isSelected ? .semibold : .regular)
+                        .foregroundColor(.primary)
+                    
+                    Text("Бесплатно")
+                        .font(.caption2)
+                        .foregroundStyle(.green)
+                }
+                
+                Spacer()
+                
+                if isSelected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundColor(.blue)
+                }
+            }
+            .padding(12)
+            .background(isSelected ? Color.blue.opacity(0.1) : Color(uiColor: .tertiarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+    }
+    
+    // MARK: - Validation
     private func validateApiKey(_ key: String) {
         if key.isEmpty {
             apiKeyStatus = .empty
         } else if key.hasPrefix("sk-or-") && key.count > 15 {
             apiKeyStatus = .valid
-            // Auto-hide success message after 2 seconds
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                 if apiKeyStatus == .valid {
                     withAnimation {
@@ -194,5 +394,27 @@ struct AppearanceSettingsView: View {
         } else {
             apiKeyStatus = .invalid
         }
+    }
+}
+
+// MARK: - Settings Card Component
+struct SettingsCard<Content: View>: View {
+    let title: String
+    let icon: String
+    @ViewBuilder let content: Content
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(title, systemImage: icon)
+                .font(.subheadline)
+                .fontWeight(.semibold)
+                .foregroundStyle(.secondary)
+            
+            content
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
