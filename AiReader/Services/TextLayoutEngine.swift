@@ -35,6 +35,43 @@ actor TextLayoutEngine {
         let paragraphIndexMap: [UUID: Int] // Maps paragraph ID to index
     }
     
+    // MARK: - Caching
+    
+    /// Cache key for layout results
+    struct LayoutCacheKey: Hashable {
+        let settingsHash: Int
+        let themeRaw: String
+        let pageSize: CGSize
+        let paragraphCount: Int
+        let translationsCount: Int
+        
+        init(settings: ReaderSettings, theme: ReaderTheme, pageSize: CGSize, content: BookContent, translations: [UUID: String]) {
+            var hasher = Hasher()
+            hasher.combine(settings.fontSize)
+            hasher.combine(settings.fontDesign)
+            hasher.combine(settings.lineSpacing)
+            hasher.combine(settings.paragraphSpacing)
+            hasher.combine(settings.isPagedMode)
+            self.settingsHash = hasher.finalize()
+            
+            self.themeRaw = theme.rawValue
+            self.pageSize = pageSize
+            self.paragraphCount = content.paragraphs.count
+            self.translationsCount = translations.count
+        }
+    }
+    
+    /// Cached layout results (limited to 3 entries)
+    private var layoutCache: [LayoutCacheKey: LayoutResult] = [:]
+    private var layoutCacheV2: [Int: LayoutResultV2] = [:] // Key: settings+theme hash
+    private let maxCacheSize = 3
+    
+    /// Clears the layout cache (call when book changes)
+    func clearCache() {
+        layoutCache.removeAll()
+        layoutCacheV2.removeAll()
+    }
+    
     // MARK: - Layout Logic
     
     func layoutBook(
@@ -45,6 +82,23 @@ actor TextLayoutEngine {
         safeAreaInsets: UIEdgeInsets = .zero,
         translations: [UUID: String] = [:]
     ) -> LayoutResult {
+        
+        // OPTIMIZATION: Check cache first
+        let cacheKey = LayoutCacheKey(
+            settings: settings,
+            theme: theme,
+            pageSize: pageSize,
+            content: content,
+            translations: translations
+        )
+        
+        if let cached = layoutCache[cacheKey] {
+            print("📦 TextLayoutEngine: Using cached layout (\(cached.pages.count) pages)")
+            return cached
+        }
+        
+        print("⚙️ TextLayoutEngine: Computing layout for \(content.paragraphs.count) paragraphs...")
+        let startTime = CFAbsoluteTimeGetCurrent()
         
         // 1. Construct the complete attributed string
         let (fullText, paragraphIndexMap) = constructAttributedText(from: content, settings: settings, theme: theme, translations: translations)
@@ -143,7 +197,20 @@ actor TextLayoutEngine {
             pageIndex += 1
         }
         
-        return LayoutResult(textStorage: textStorage, pages: pages)
+        let result = LayoutResult(textStorage: textStorage, pages: pages)
+        
+        // Store in cache
+        layoutCache[cacheKey] = result
+        
+        // Prune cache if too large
+        if layoutCache.count > maxCacheSize {
+            layoutCache.removeValue(forKey: layoutCache.keys.first!)
+        }
+        
+        let elapsed = CFAbsoluteTimeGetCurrent() - startTime
+        print("✅ TextLayoutEngine: Layout complete - \(pages.count) pages in \(String(format: "%.2f", elapsed))s")
+        
+        return result
     }
     
     // MARK: - Layout V2 (For UnifiedReaderTextView)

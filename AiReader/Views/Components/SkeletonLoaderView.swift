@@ -3,20 +3,26 @@
 //  AiReader
 //
 //  Created by AI Assistant on 2026/01/11.
+//  Updated: 2026/01/11 - Added status message support
 //
 
 import SwiftUI
 
 /// A shimmer skeleton loader that mimics text lines loading
+/// 
+/// Improvements (2026-01-11):
+/// - Added optional status message for informative loading states
 struct SkeletonLoaderView: View {
     let theme: ReaderTheme
     let lineCount: Int
+    var statusMessage: String?
     
     @State private var shimmerOffset: CGFloat = -1
     
-    init(theme: ReaderTheme, lineCount: Int = 12) {
+    init(theme: ReaderTheme, lineCount: Int = 12, statusMessage: String? = nil) {
         self.theme = theme
         self.lineCount = lineCount
+        self.statusMessage = statusMessage
     }
     
     var body: some View {
@@ -42,6 +48,19 @@ struct SkeletonLoaderView: View {
                         .frame(height: 18)
                         .frame(maxWidth: lineWidth(for: index))
                 }
+            }
+            
+            // Status message
+            if let message = statusMessage, !message.isEmpty {
+                HStack {
+                    Spacer()
+                    Text(message)
+                        .font(.caption)
+                        .foregroundColor(theme.textColor.opacity(0.5))
+                    Spacer()
+                }
+                .padding(.top, 12)
+                .transition(.opacity)
             }
             
             Spacer()
@@ -83,6 +102,7 @@ struct SkeletonLoaderView: View {
 }
 
 #Preview {
-    SkeletonLoaderView(theme: .paper)
+    SkeletonLoaderView(theme: .paper, statusMessage: "Верстка 1234 параграфов...")
         .background(ReaderTheme.paper.backgroundColor)
 }
+

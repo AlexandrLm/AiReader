@@ -22,6 +22,7 @@ class ReaderViewModel: ObservableObject {
     @Published var isLoading = true
     @Published var pages: [RenderPage] = [] // Updated to RenderPage
     @Published var isPaginationCalculating = false
+    @Published var paginationStatusMessage: String = ""
     
     // V2: Unified Reader State
     @Published var unifiedTextStorage: NSTextStorage?
@@ -125,6 +126,7 @@ class ReaderViewModel: ObservableObject {
         guard let content = bookContent else { return }
         
         isPaginationCalculating = true
+        paginationStatusMessage = "Верстка \(content.paragraphs.count) параграфов..."
         
         let result = await textLayoutEngine.layoutBook(
             content: content,
@@ -137,6 +139,7 @@ class ReaderViewModel: ObservableObject {
         
         self.textStorage = result.textStorage
         self.pages = result.pages
+        self.paginationStatusMessage = ""
         self.isPaginationCalculating = false
         
         // Sync page index
@@ -150,6 +153,7 @@ class ReaderViewModel: ObservableObject {
         
         if showLoading {
             isPaginationCalculating = true
+            paginationStatusMessage = "Подготовка текста..."
         }
         
         let result = await textLayoutEngine.layoutBookV2(
@@ -164,6 +168,7 @@ class ReaderViewModel: ObservableObject {
         self.paragraphIndexMap = result.paragraphIndexMap
         
         if showLoading {
+            paginationStatusMessage = ""
             isPaginationCalculating = false
         }
         

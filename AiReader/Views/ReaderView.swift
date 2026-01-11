@@ -57,6 +57,9 @@ struct ReaderView: View {
     // OPTIMIZATION (NEW): Debounce task for settings changes
     @State private var settingsUpdateTask: Task<Void, Never>?
     
+    // UX: Content opacity for smooth transitions
+    @State private var contentOpacity: Double = 1.0
+    
     var body: some View {
         GeometryReader { outerGeo in
             makeMainStack(
@@ -90,6 +93,7 @@ struct ReaderView: View {
             
             // 2. Content
             contentView(size: size)
+                .opacity(contentOpacity)
             
             // 3. Floating Interface (HUD)
             if viewModel.showControls {
@@ -168,9 +172,31 @@ struct ReaderView: View {
         .onChange(of: lineSpacing) { _, _ in debouncedSettingsUpdate() }
         .onChange(of: paragraphSpacing) { _, _ in debouncedSettingsUpdate() }
         .onChange(of: themeName) { _, _ in debouncedSettingsUpdate() }
-        .onChange(of: isPagedMode) { _, _ in
-            // Mode switch should be immediate (no debounce)
-            triggerRecalculate(forceRebuild: true)
+        .onChange(of: isPagedMode) { _, newMode in
+            // Smooth fade transition when switching modes
+            Task { @MainActor in
+                // Fade out
+                withAnimation(.easeOut(duration: 0.15)) {
+                    contentOpacity = 0
+                }
+                
+                // Wait for fade out
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                
+                // Trigger rebuild
+                triggerRecalculate(forceRebuild: true)
+                
+                // Wait a bit for content to prepare
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                
+                // Fade in
+                withAnimation(.easeIn(duration: 0.2)) {
+                    contentOpacity = 1
+                }
+                
+                // Haptic feedback
+                Haptics.soft()
+            }
         }
         // Translation sync for pages
         .onChange(of: viewModel.currentPageIndex) { _, newIndex in
@@ -277,12 +303,16 @@ struct ReaderView: View {
     private func contentView(size: CGSize) -> some View {
         if viewModel.isLoading {
             // Skeleton loader for better UX
-            SkeletonLoaderView(theme: theme)
+            SkeletonLoaderView(theme: theme, statusMessage: "Загрузка книги...")
                 .transition(.opacity)
         } else if viewModel.isPaginationCalculating {
-            // Secondary skeleton with fewer lines
-            SkeletonLoaderView(theme: theme, lineCount: 8)
-                .transition(.opacity)
+            // Secondary skeleton with status message
+            SkeletonLoaderView(
+                theme: theme, 
+                lineCount: 8,
+                statusMessage: viewModel.paginationStatusMessage
+            )
+            .transition(.opacity)
         } else {
             if isPagedMode {
                 // Paged Mode (Horizontal)
