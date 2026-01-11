@@ -70,11 +70,11 @@ struct AboutView: View {
                             
                             // Footer
                             VStack(spacing: 8) {
-                                Text("Made with ❤️ by AiReader Team")
+                                Text("Made with ❤️ by Folio Team")
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                                 
-                                Text("© 2026 AiReader")
+                                Text("© 2026 Folio")
                                     .font(.caption2)
                                     .foregroundStyle(.tertiary)
                             }
@@ -88,7 +88,7 @@ struct AboutView: View {
                     .padding(.bottom, 40)
                 }
             }
-            .navigationTitle("AiReader")
+            .navigationTitle("Folio")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -160,7 +160,7 @@ struct AboutView: View {
             }
             
             VStack(spacing: 6) {
-                Text("AiReader")
+                Text("Folio")
                     .font(.title.weight(.bold))
                     .fontDesign(.rounded)
                 
@@ -267,7 +267,7 @@ struct AboutDetailsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text("AiReader использует передовые технологии искусственного интеллекта для перевода и анализа текстов прямо во время чтения. Мы стремимся сделать чтение на иностранных языках доступным и комфортным для каждого.")
+                Text("Folio использует передовые технологии искусственного интеллекта для перевода и анализа текстов прямо во время чтения. Мы стремимся сделать чтение на иностранных языках доступным и комфортным для каждого.")
                     .font(.body)
                     .foregroundStyle(.secondary)
                 
@@ -294,7 +294,7 @@ struct TermsView: View {
                 Text("Пользовательское соглашение")
                     .font(.title2.bold())
                 
-                Text("Используя приложение AiReader, вы соглашаетесь с тем, что переводы выполняются с использованием сторонних сервисов искусственного интеллекта. Разработчик не несет ответственности за точность автоматического перевода.")
+                Text("Используя приложение Folio, вы соглашаетесь с тем, что переводы выполняются с использованием сторонних сервисов искусственного интеллекта. Разработчик не несет ответственности за точность автоматического перевода.")
                     .foregroundStyle(.secondary)
                 
                 Text("Конфиденциальность")

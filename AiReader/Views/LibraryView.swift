@@ -285,7 +285,7 @@ struct LibraryView: View {
                     .fontWeight(.semibold)
                     .textCase(.uppercase)
                     .foregroundStyle(.secondary)
-                Text("AiReader")
+                Text("Folio")
                     .font(.system(size: 34, weight: .bold, design: .rounded))
             }
             Spacer()
