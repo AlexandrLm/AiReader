@@ -104,19 +104,6 @@ struct ReaderControls: View {
                 
                 divider
                 
-                controlButton(icon: showProgressSlider ? "slider.horizontal.below.rectangle" : "slider.horizontal.3") {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                        showProgressSlider.toggle()
-                    }
-                    if showProgressSlider {
-                        sliderProgress = calculateProgress()
-                    }
-                }
-                .accessibilityLabel(showProgressSlider ? "Скрыть навигацию" : "Показать навигацию")
-                .accessibilityHint("Показывает слайдер для быстрой навигации по книге")
-                
-                divider
-                
                 translationButton
                     .accessibilityLabel(viewModel.showTranslationMode ? "Выключить перевод" : "Включить перевод")
                     .accessibilityHint("Переключает перевод на русский язык")
