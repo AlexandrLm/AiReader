@@ -1,15 +1,7 @@
-//
-//  LibraryView.swift
-//  AiReader
-//
-//  Created by AI Assistant on 2026/01/02.
-//
-
 import SwiftUI
 import UniformTypeIdentifiers
 import SwiftData
 
-// MARK: - Enums for Filtering and Sorting
 enum LibraryFilter: String, CaseIterable, Identifiable {
     case all = "Все"
     case reading = "Читаю"
@@ -39,21 +31,16 @@ struct LibraryView: View {
     
     @State private var showAbout = false
     
-    // MARK: - Feedback State (NEW)
     @State private var toast: ToastItem?
     @State private var isImporting = false
     @State private var bookToDelete: Book?
     @State private var showDeleteConfirmation = false
     
-    // Animation namespace for filter chips
     @Namespace private var animation
     
-    // Адаптивная сетка
     let columns = [
         GridItem(.adaptive(minimum: 150, maximum: 180), spacing: 24, alignment: .top)
     ]
-    
-    // MARK: - Computing Properties
     
     var filteredAndSortedBooks: [Book] {
         var books = bookManager.books
@@ -104,8 +91,6 @@ struct LibraryView: View {
             .sorted { $0.lastReadDate! > $1.lastReadDate! }
             .first
     }
-    
-    // MARK: - Body
     
     var body: some View {
         NavigationStack {
@@ -184,7 +169,6 @@ struct LibraryView: View {
                                             .delay(Double(index % 6) * 0.05), // Stagger by column position
                                             value: filteredAndSortedBooks.count
                                         )
-                                        // MARK: - Accessibility (NEW)
                                         .accessibilityLabel("Открыть \(book.title)")
                                         .accessibilityHint("Автор: \(book.author). Прогресс: \(Int(book.progress * 100)) процентов")
                                         .contextMenu {
@@ -232,7 +216,6 @@ struct LibraryView: View {
                     }
                 }
                 
-                // MARK: - Loading Overlay (NEW)
                 ImportLoadingOverlay(isPresented: isImporting, message: "Импорт книги...")
             }
             .navigationBarHidden(true)
@@ -248,7 +231,6 @@ struct LibraryView: View {
             }, message: {
                 Text(bookManager.errorMessage ?? "")
             })
-            // MARK: - Delete Confirmation (NEW)
             .confirmationDialog(
                 "Удалить книгу?",
                 isPresented: $showDeleteConfirmation,
@@ -276,9 +258,7 @@ struct LibraryView: View {
         .sheet(isPresented: $showAbout) {
             AboutView()
         }
-        // MARK: - Toast Notification (NEW)
         .toast($toast)
-        // MARK: - Preload Covers (NEW)
         .task {
             await bookManager.preloadCovers(for: filteredAndSortedBooks)
         }
@@ -288,8 +268,6 @@ struct LibraryView: View {
             }
         }
     }
-    
-    // MARK: - UI Components
     
     private var sectionTitle: String {
         switch selectedFilter {
@@ -441,8 +419,6 @@ struct LibraryView: View {
         .padding(.vertical, 40)
     }
     
-    // MARK: - Handlers
-    
     private func handleFileImport(_ result: Result<[URL], Error>) {
         switch result {
         case .success(let urls):
@@ -482,8 +458,6 @@ struct LibraryView: View {
         return formatter.string(from: Date())
     }
 }
-
-// MARK: - Subviews
 
 struct HeroBookCard: View {
     let book: Book
@@ -580,8 +554,6 @@ struct HeroBookCard: View {
         if let image = bookManager.loadCover(for: book),
            let avgColor = image.averageColor() {
             withAnimation(.easeInOut(duration: 0.5)) {
-                // Создаем градиент на основе среднего цвета
-                // Начало - посветлее/насыщеннее, конец - потемнее
                 self.gradientStart = avgColor.opacity(0.8)
                 self.gradientEnd = avgColor.opacity(0.4)
             }
@@ -676,7 +648,7 @@ struct BookCoverView: View {
             )
             .blendMode(.overlay)
             
-            // Spine effect (книжный корешок)
+            // Spine effect
             HStack(spacing: 0) {
                 LinearGradient(
                     colors: [.black.opacity(0.5), .black.opacity(0.2), .clear],
@@ -696,7 +668,6 @@ struct BookCoverView: View {
         }
     }
     
-    // MARK: - Premium Fallback Cover
     private var fallbackCover: some View {
         let palette = CoverGradient.getPalette(for: book)
         
@@ -708,7 +679,7 @@ struct BookCoverView: View {
                 endPoint: .bottomTrailing
             )
             
-            // Decorative circles (орнамент)
+            // Decorative circles
             Circle()
                 .fill(palette.accent.opacity(0.15))
                 .frame(width: size.width * 0.8)

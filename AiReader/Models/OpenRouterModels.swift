@@ -1,14 +1,4 @@
-//
-//  OpenRouterModels.swift
-//  AiReader
-//
-//  Created by AI Assistant on 2026/01/07.
-//
-
 import Foundation
-
-// MARK: - OpenRouter Models
-// Moved from TranslationService.swift to avoid actor isolation issues
 
 struct OpenRouterRequest: Codable, Sendable {
     let model: String

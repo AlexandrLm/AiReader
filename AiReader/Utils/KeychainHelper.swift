@@ -1,4 +1,3 @@
-
 import Security
 import Foundation
 
@@ -15,10 +14,7 @@ class KeychainHelper {
             kSecAttrAccount: account
         ] as CFDictionary
         
-        // Delete any existing item
         SecItemDelete(query)
-        
-        // Add the new item
         SecItemAdd(query, nil)
     }
     
@@ -47,7 +43,6 @@ class KeychainHelper {
         SecItemDelete(query)
     }
     
-    // String helpers
     func save(_ value: String, service: String, account: String) {
         if let data = value.data(using: .utf8) {
             save(data, service: service, account: account)

@@ -1,14 +1,4 @@
-//
-//  TranslationService.swift
-//  AiReader
-//
-//  Created by AI Assistant on 2026/01/03.
-//
-
 import Foundation
-
-// MARK: - Models
-// Models are defined in OpenRouterModels.swift
 
 enum TranslationError: Error, LocalizedError {
     case invalidURL
@@ -24,11 +14,8 @@ enum TranslationError: Error, LocalizedError {
     }
 }
 
-// MARK: - Service
 actor TranslationService {
     private let baseURL = "https://openrouter.ai/api/v1/chat/completions"
-    
-    // Configurable max retries
     private let maxRetries = 3
     
     func translateBatch(
@@ -52,7 +39,7 @@ actor TranslationService {
         
         guard let url = URL(string: baseURL) else { throw TranslationError.invalidURL }
         
-        // Используем XML-формат для надежности
+        // Use XML-like tags to ensure structured response from LLM
         let inputText = segments.map { "<t id=\"\($0.id)\">\($0.text)</t>" }.joined(separator: "\n")
         
         let prompt = """
@@ -86,7 +73,6 @@ actor TranslationService {
         request.addValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
         
-        // Encode off-actor
         request.httpBody = try await encodeRequest(body)
         
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -98,8 +84,6 @@ actor TranslationService {
         if !(200...299).contains(httpResponse.statusCode) {
             let errorText = String(data: data, encoding: .utf8) ?? "Unknown"
             
-            // Special handling for rate limits to trigger specific retry delay if needed,
-            // though withRetry wrapper handles generic errors, we can throw specific ones.
             if httpResponse.statusCode == 429 {
                 throw TranslationError.apiError("Rate Limit (429): \(errorText)")
             }
@@ -107,18 +91,15 @@ actor TranslationService {
             throw TranslationError.apiError("Status: \(httpResponse.statusCode) | \(errorText)")
         }
         
-        // Decode off-actor
         let decoded = try await decodeResponse(data)
         
         guard let content = decoded.choices.first?.message.content else {
             throw TranslationError.noData
         }
         
-        // Парсинг через Regex
         return parseXMLResponse(content)
     }
     
-    // MARK: - Helpers
     private nonisolated func encodeRequest(_ request: OpenRouterRequest) async throws -> Data {
         return try encodeOpenRouterRequest(request)
     }
@@ -127,7 +108,6 @@ actor TranslationService {
         return try decodeOpenRouterResponse(data)
     }
     
-    // Generic retry mechanism
     private func withRetry<T>(attempts: Int, operation: @escaping () async throws -> T) async throws -> T {
         var lastError: Error?
         
@@ -137,13 +117,10 @@ actor TranslationService {
             } catch {
                 lastError = error
                 
-                // If it's a cancellation, don't retry
                 if error is CancellationError { throw error }
                 
-                // Check for 429 or network errors to determine existing retry strategy
-                // For now, simple exponential backoff
                 if attempt < attempts {
-                    let delay = Double(attempt) * 1.0 // 1s, 2s, 3s...
+                    let delay = Double(attempt) * 1.0 // Exponential backoff: 1s, 2s, 3s...
                     try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
                     print("Retrying translation... Attempt \(attempt + 1)")
                 }
@@ -156,7 +133,7 @@ actor TranslationService {
     private func parseXMLResponse(_ content: String) -> [TranslationSegment] {
         var result: [TranslationSegment] = []
         
-        // Используем ((?:(?!</t>).)*), чтобы захватить всё до закрывающего тега
+        // Capture everything between <t id="..."> and </t>
         let pattern = #"(?s)<t\s+id="([^"]+)">((?:(?!</t>).)*)</t>"#
         
         guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else {
@@ -182,13 +159,8 @@ actor TranslationService {
         
         return result
     }
-    
-    func translate(text: String, apiKey: String) async throws -> String {
-        return "Legacy"
-    }
 }
 
-// MARK: - Global Helpers (Isolation Safe)
 private func encodeOpenRouterRequest(_ request: OpenRouterRequest) throws -> Data {
     return try JSONEncoder().encode(request)
 }

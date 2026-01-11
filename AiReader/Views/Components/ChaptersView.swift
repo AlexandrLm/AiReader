@@ -1,10 +1,3 @@
-//
-//  ChaptersView.swift
-//  AiReader
-//
-//  Created by AI Assistant on 2026/01/07.
-//
-
 import SwiftUI
 
 struct ChaptersView: View {
@@ -53,8 +46,6 @@ struct ChaptersView: View {
         }
     }
     
-    // MARK: - Helpers
-    
     private func isCurrentChapter(_ chapter: Chapter, nextStart: Int) -> Bool {
         return currentParagraphIndex >= chapter.startIndex &&
                currentParagraphIndex < nextStart
@@ -91,8 +82,6 @@ struct ChaptersView: View {
     }
 }
 
-// MARK: - Chapter Row Component
-
 struct ChapterRow: View {
     let chapter: Chapter
     let isCurrent: Bool
@@ -102,7 +91,6 @@ struct ChapterRow: View {
     var body: some View {
         Button(action: onSelect) {
             HStack(spacing: 12) {
-                // Current chapter indicator
                 Circle()
                     .fill(isCurrent ? Color.blue : Color.clear)
                     .frame(width: 8, height: 8)
@@ -115,14 +103,11 @@ struct ChapterRow: View {
                         .multilineTextAlignment(.leading)
                         .lineLimit(2)
                     
-                    // Progress or status
                     if isCurrent && progress > 0 && progress < 1 {
-                        // Current chapter with progress
                         ProgressView(value: progress)
                             .tint(.blue)
                             .scaleEffect(x: 1, y: 1.5, anchor: .center)
                     } else if progress >= 1 {
-                        // Completed chapter
                         HStack(spacing: 4) {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.caption)
@@ -135,7 +120,6 @@ struct ChapterRow: View {
                 
                 Spacer()
                 
-                // Chevron for current
                 if isCurrent {
                     Image(systemName: "chevron.right")
                         .font(.caption)

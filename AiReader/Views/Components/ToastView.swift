@@ -1,13 +1,5 @@
-//
-//  ToastView.swift
-//  AiReader
-//
-//  Created by AI Assistant on 2026/01/11.
-//
-
 import SwiftUI
 
-// MARK: - Toast Type
 enum ToastType {
     case success
     case error
@@ -33,7 +25,6 @@ enum ToastType {
     }
 }
 
-// MARK: - Toast Item
 struct ToastItem: Identifiable, Equatable {
     let id = UUID()
     let message: String
@@ -45,7 +36,6 @@ struct ToastItem: Identifiable, Equatable {
     }
 }
 
-// MARK: - Toast View
 struct ToastView: View {
     let item: ToastItem
     
@@ -71,7 +61,6 @@ struct ToastView: View {
     }
 }
 
-// MARK: - Toast Container (View Modifier)
 struct ToastModifier: ViewModifier {
     @Binding var toast: ToastItem?
     
@@ -110,14 +99,12 @@ struct ToastModifier: ViewModifier {
     }
 }
 
-// MARK: - View Extension
 extension View {
     func toast(_ item: Binding<ToastItem?>) -> some View {
         self.modifier(ToastModifier(toast: item))
     }
 }
 
-// MARK: - Import Loading Overlay
 struct ImportLoadingOverlay: View {
     let isPresented: Bool
     let message: String
@@ -149,7 +136,6 @@ struct ImportLoadingOverlay: View {
     }
 }
 
-// MARK: - Previews
 #Preview("Success Toast") {
     ZStack {
         Color.gray.opacity(0.2).ignoresSafeArea()

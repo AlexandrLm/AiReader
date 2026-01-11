@@ -2,9 +2,8 @@ import UIKit
 import SwiftUI
 
 extension UIImage {
-    /// Вычисляет средний цвет изображения
+    /// Calculates the average color of the image by downscaling it to 1x1.
     func averageColor() -> Color? {
-        // Уменьшаем изображение до 1 пикселя для получения среднего цвета
         let size = CGSize(width: 1, height: 1)
         
         UIGraphicsBeginImageContextWithOptions(size, false, 0)

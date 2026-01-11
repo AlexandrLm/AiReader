@@ -1,10 +1,3 @@
-//
-//  AboutView.swift
-//  AiReader
-//
-//  Created by AI Assistant on 2026/01/06.
-//
-
 import SwiftUI
 
 struct AboutView: View {

@@ -1,6 +1,4 @@
-
 import Foundation
-
 import zlib
 
 class ZipUtils {
@@ -17,12 +15,10 @@ class ZipUtils {
         let fileManager = FileManager.default
         
         while offset < data.count {
-            // Check bounds for minimum header
             guard offset + 30 <= data.count else { break }
             
-            // Extract fields safely
             let sig = readUInt32(from: data, offset: offset)
-            if sig != signature { break } // Likely central directory reached
+            if sig != signature { break } // Central directory reached
             
             let compressionMethod = readUInt16(from: data, offset: offset + 8)
             let compressedSize = readUInt32(from: data, offset: offset + 18)
@@ -43,7 +39,6 @@ class ZipUtils {
             let nextOffset = dataOffset + Int(compressedSize)
             guard nextOffset <= data.count else { break }
             
-            // Prepare Target
             let targetURL = directory.appendingPathComponent(fileName)
             
             if fileName.hasSuffix("/") {
@@ -59,10 +54,8 @@ class ZipUtils {
                 var decompressedData: Data?
                 
                 if compressionMethod == 0 {
-                    // Stored
                     decompressedData = chunk
                 } else if compressionMethod == 8 {
-                    // Deflate
                     decompressedData = chunk.inflate()
                 }
                 
@@ -100,20 +93,15 @@ class ZipUtils {
     }
 }
 
-// MARK: - Data Extension for Deflate
 extension Data {
-    /// Initial value for Adler32
-    /// Z_NULL is 0, but for stream init we use default.
-    
-    // Minimal zlib wrapper
     func inflate() -> Data? {
         guard !self.isEmpty else { return Data() }
         
         var stream = z_stream()
         var status: Int32
         
-        // Initialize stream for reading raw deflate (windowBits = -15)
-        // 15 is standard window size, negative value suppresses zlib header/trailer checking
+        // windowBits = -15 for raw deflate
+        // Negative value suppresses zlib header/trailer checking (needed for ZIP file contents)
         status = inflateInit2_(&stream, -15, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size))
         guard status == Z_OK else { return nil }
         
@@ -121,11 +109,6 @@ extension Data {
         var output = Data(capacity: self.count * 2)
         
         data.withUnsafeBytes { (inputBuffer: UnsafeRawBufferPointer) in
-            // Must use a mutable pointer for next_in
-            // We use a trick to cast, or just use `UnsafeMutablePointer(mutating: ...)` if we had a mutable data
-            // Since `self` is immutable here, we copy? `var data = self` is already done.
-            // But `withUnsafeBytes` gives UnsafeRawBufferPointer. We need UnsafeBytePointer.
-            
             if let baseAddress = inputBuffer.baseAddress {
                 stream.next_in = UnsafeMutablePointer(mutating: baseAddress.assumingMemoryBound(to: Bytef.self))
             } else {

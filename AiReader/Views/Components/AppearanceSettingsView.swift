@@ -1,10 +1,3 @@
-//
-//  AppearanceSettingsView.swift
-//  AiReader
-//
-//  Created by AI Assistant on 2026/01/07.
-//
-
 import SwiftUI
 
 struct AppearanceSettingsView: View {
@@ -16,19 +9,15 @@ struct AppearanceSettingsView: View {
     @Binding var parallelMode: Bool
     @Binding var apiKey: String
     @Binding var modelId: String
-    
     @Binding var isPagedMode: Bool
     
-    // MARK: - Environment
     @Environment(\.dismiss) private var dismiss
     
-    // MARK: - Local State
     @State private var apiKeyStatus: ApiKeyStatus = .empty
     @State private var selectedSection: SettingsSection = .reading
     
     var onClearTranslations: () -> Void
     
-    // MARK: - Types
     enum SettingsSection: String, CaseIterable {
         case reading = "Чтение"
         case appearance = "Вид"
@@ -68,17 +57,14 @@ struct AppearanceSettingsView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                // Background blur
                 Color(uiColor: .systemGroupedBackground)
                     .ignoresSafeArea()
                 
                 ScrollView {
                     VStack(spacing: 20) {
-                        // Section Picker
                         sectionPicker
                             .padding(.top, 8)
                         
-                        // Content based on selected section
                         switch selectedSection {
                         case .reading:
                             readingSection
@@ -106,7 +92,6 @@ struct AppearanceSettingsView: View {
         }
     }
     
-    // MARK: - Section Picker
     private var sectionPicker: some View {
         HStack(spacing: 0) {
             ForEach(SettingsSection.allCases, id: \.rawValue) { section in
@@ -136,10 +121,8 @@ struct AppearanceSettingsView: View {
         .clipShape(Capsule())
     }
     
-    // MARK: - Reading Section
     private var readingSection: some View {
         VStack(spacing: 16) {
-            // Reading Mode
             SettingsCard(title: "Режим чтения", icon: "book.pages") {
                 Picker("Режим", selection: $isPagedMode) {
                     Label("Страницы", systemImage: "rectangle.split.3x1")
@@ -153,7 +136,6 @@ struct AppearanceSettingsView: View {
                 }
             }
             
-            // Font Size
             SettingsCard(title: "Размер шрифта", icon: "textformat.size") {
                 HStack {
                     Text("A")
@@ -175,7 +157,6 @@ struct AppearanceSettingsView: View {
                 }
             }
             
-            // Font Design
             SettingsCard(title: "Шрифт", icon: "textformat") {
                 Picker("Шрифт", selection: $fontDesign) {
                     ForEach(ReaderFont.allCases) { font in
@@ -188,7 +169,6 @@ struct AppearanceSettingsView: View {
                 }
             }
             
-            // Spacing
             SettingsCard(title: "Отступы", icon: "text.alignleft") {
                 VStack(spacing: 12) {
                     HStack {
@@ -217,7 +197,6 @@ struct AppearanceSettingsView: View {
                                  removal: .move(edge: .leading).combined(with: .opacity)))
     }
     
-    // MARK: - Appearance Section
     private var appearanceSection: some View {
         VStack(spacing: 16) {
             SettingsCard(title: "Цветовая тема", icon: "paintpalette") {
@@ -228,7 +207,6 @@ struct AppearanceSettingsView: View {
                 }
             }
             
-            // Preview
             SettingsCard(title: "Предпросмотр", icon: "eye") {
                 let currentTheme = ReaderTheme(rawValue: themeName) ?? .paper
                 
@@ -281,7 +259,6 @@ struct AppearanceSettingsView: View {
         .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isSelected)
     }
     
-    // MARK: - Translation Section
     private var translationSection: some View {
         VStack(spacing: 16) {
             SettingsCard(title: "Модель перевода", icon: "cpu") {
@@ -378,7 +355,6 @@ struct AppearanceSettingsView: View {
         }
     }
     
-    // MARK: - Validation
     private func validateApiKey(_ key: String) {
         if key.isEmpty {
             apiKeyStatus = .empty
@@ -397,7 +373,6 @@ struct AppearanceSettingsView: View {
     }
 }
 
-// MARK: - Settings Card Component
 struct SettingsCard<Content: View>: View {
     let title: String
     let icon: String

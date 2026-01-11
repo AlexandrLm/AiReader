@@ -1,10 +1,3 @@
-//
-//  AiReaderApp.swift
-//  AiReader
-//
-//  Created by Aleksandr on 1/2/26.
-//
-
 import SwiftUI
 import SwiftData
 

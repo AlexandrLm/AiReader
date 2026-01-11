@@ -1,24 +1,15 @@
-//
-//  DatabaseService.swift
-//  AiReader
-//
-//  Created by AI Assistant on 2026/01/07.
-//
-
 import Foundation
 import SwiftData
 
 @MainActor
 class DatabaseService {
     private let modelContainer: ModelContainer
-    private let modelContext: ModelContext // Main context
+    private let modelContext: ModelContext
     
     init(modelContainer: ModelContainer) {
         self.modelContainer = modelContainer
         self.modelContext = modelContainer.mainContext
     }
-    
-    // MARK: - Fetching
     
     func fetchBooks() throws -> [SDBook] {
         let descriptor = FetchDescriptor<SDBook>(sortBy: [SortDescriptor(\.lastReadDate, order: .reverse)])
@@ -30,7 +21,6 @@ class DatabaseService {
         
         await Task.detached(priority: .background) {
             let context = ModelContext(container)
-            // Fetch book by ID
             let descriptor = FetchDescriptor<SDBook>(predicate: #Predicate { $0.id == bookId })
             
             if let book = try? context.fetch(descriptor).first {
@@ -44,33 +34,21 @@ class DatabaseService {
         }.value
     }
     
-    // MARK: - Book Management
-    
     func saveBook(_ book: Book, content: BookContent) async throws {
-        // We perform saving on a background context to avoid blocking UI
+        // Perform saving on a background context to avoid blocking UI
         let container = self.modelContainer
-        
-        // Pass DTOs (Structs) to background
-        // Map BookDTO -> SDBook
         
         try await Task.detached(priority: .userInitiated) {
             let context = ModelContext(container)
-            // Disable autosave for batch performance
             context.autosaveEnabled = false
             
-            // 1. Create SDBook
             let sdBook = SDBook(title: book.title, author: book.author, fileName: book.fileName)
             sdBook.totalParagraphs = content.paragraphs.count
             sdBook.isImported = true
             
             context.insert(sdBook)
             
-            // 2. Create SDParagraphs in batches
-            // Optimization: Create objects and insert
-            // Map [ParagraphDTO] -> [SDParagraph]
-            
             for (index, para) in content.paragraphs.enumerated() {
-                // Determine type string
                 let typeStr: String
                 switch para.type {
                 case .text: typeStr = "text"
@@ -79,16 +57,15 @@ class DatabaseService {
                 }
                 
                 let sdPara = SDParagraph(index: index, type: typeStr, content: para.content, id: para.id)
-                sdPara.book = sdBook // Set relationship
+                sdPara.book = sdBook
                 context.insert(sdPara)
                 
-                // Save periodically to avoid memory spike
+                // Save periodically to avoid memory spikes
                 if index % 2000 == 0 {
                     try context.save()
                 }
             }
             
-            // 3. Create Chapters
             for chapter in content.chapters {
                 let sdChapter = SDChapter(title: chapter.title, startIndex: chapter.startIndex)
                 sdChapter.book = sdBook
@@ -96,7 +73,6 @@ class DatabaseService {
             }
             
             try context.save()
-            
         }.value
     }
     
@@ -111,7 +87,7 @@ class DatabaseService {
     
     func deleteAll() {
         try? modelContext.delete(model: SDBook.self)
-        try? modelContext.delete(model: Translation.self) // Optional
+        try? modelContext.delete(model: Translation.self)
         try? modelContext.save()
     }
 }

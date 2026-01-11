@@ -1,28 +1,17 @@
-//
-//  TextLayoutEngine.swift
-//  AiReader
-//
-//  Created by AI Assistant on 2026/01/07.
-//
-
 import UIKit
 import SwiftUI
 
-// MARK: - Custom Attributes
 extension NSAttributedString.Key {
     nonisolated(unsafe) static let paragraphId = NSAttributedString.Key("AiReader.ParagraphId")
     nonisolated(unsafe) static let isTranslated = NSAttributedString.Key("AiReader.IsTranslated")
 }
 
-// MARK: - Update Action
 enum ParagraphUpdateAction {
     case translate(String)
     case revert
 }
 
 actor TextLayoutEngine {
-    
-    // MARK: - Layout Result (For PageViewController)
     struct LayoutResult {
         let textStorage: NSTextStorage
         let pages: [RenderPage]
@@ -30,16 +19,12 @@ actor TextLayoutEngine {
         let paragraphIndexMap: [UUID: Int]
     }
     
-    // MARK: - Layout Result V2 (For UnifiedReaderTextView)
     struct LayoutResultV2 {
         let textStorage: NSTextStorage
-        let paragraphRanges: [NSRange] // Character range for each paragraph
-        let paragraphIndexMap: [UUID: Int] // Maps paragraph ID to index
+        let paragraphRanges: [NSRange]
+        let paragraphIndexMap: [UUID: Int]
     }
     
-    // MARK: - Caching
-    
-    /// Cache key for layout results
     struct LayoutCacheKey: Hashable {
         let settingsHash: Int
         let themeRaw: String
@@ -63,18 +48,14 @@ actor TextLayoutEngine {
         }
     }
     
-    /// Cached layout results (limited to 3 entries)
     private var layoutCache: [LayoutCacheKey: LayoutResult] = [:]
-    private var layoutCacheV2: [Int: LayoutResultV2] = [:] // Key: settings+theme hash
+    private var layoutCacheV2: [Int: LayoutResultV2] = [:] 
     private let maxCacheSize = 3
     
-    /// Clears the layout cache (call when book changes)
     func clearCache() {
         layoutCache.removeAll()
         layoutCacheV2.removeAll()
     }
-    
-    // MARK: - Layout Logic
     
     func layoutBook(
         content: BookContent,
@@ -85,7 +66,6 @@ actor TextLayoutEngine {
         translations: [UUID: String] = [:]
     ) -> LayoutResult {
         
-        // OPTIMIZATION: Check cache first
         let cacheKey = LayoutCacheKey(
             settings: settings,
             theme: theme,
@@ -102,16 +82,13 @@ actor TextLayoutEngine {
         print("⚙️ TextLayoutEngine: Computing layout for \(content.paragraphs.count) paragraphs...")
         let startTime = CFAbsoluteTimeGetCurrent()
         
-        // 1. Construct the complete attributed string
         let (fullText, paragraphIndexMap, paragraphRanges) = constructAttributedText(from: content, settings: settings, theme: theme, translations: translations)
         let textStorage = NSTextStorage(attributedString: fullText)
         
-        // 2. Setup LayoutManager
         let layoutManager = NSLayoutManager()
         layoutManager.allowsNonContiguousLayout = false
         textStorage.addLayoutManager(layoutManager)
         
-        // 3. Calculate available size
         let horizontalPadding: CGFloat = 20
         let verticalPadding: CGFloat = 20
         
@@ -126,50 +103,40 @@ actor TextLayoutEngine {
             right: safeAreaInsets.right + horizontalPadding
         )
         
-        // 4. Create temporary container to calculate total layout
-        // First, we need to layout all text to get correct glyph generation
+        // 1. Measure total layout to ensure glyph generation
         let measureContainer = NSTextContainer(size: CGSize(width: contentWidth, height: .greatestFiniteMagnitude))
         measureContainer.lineFragmentPadding = 0
         measureContainer.lineBreakMode = .byWordWrapping
         layoutManager.addTextContainer(measureContainer)
         
-        // Force complete layout generation
         layoutManager.ensureLayout(for: measureContainer)
         let totalGlyphRange = layoutManager.glyphRange(for: measureContainer)
         
-        // Remove measure container
         layoutManager.removeTextContainer(at: 0)
         
-        // 5. Paginate using the correctly laid out glyphs
+        // 2. Paginate using the laid out glyphs
         var pages: [RenderPage] = []
         var pageIndex = 0
         var currentGlyphLocation = totalGlyphRange.location
         let endGlyphLocation = NSMaxRange(totalGlyphRange)
         
         while currentGlyphLocation < endGlyphLocation {
-            // Create a container for this page
             let textContainer = NSTextContainer(size: contentSize)
             textContainer.lineFragmentPadding = 0
             textContainer.maximumNumberOfLines = 0
             textContainer.lineBreakMode = .byWordWrapping
             
             layoutManager.addTextContainer(textContainer)
-            
-            // Force layout for this container
             layoutManager.ensureLayout(for: textContainer)
             
-            // Get glyph range that fit
             let pageGlyphRange = layoutManager.glyphRange(for: textContainer)
             
-            // If no glyphs fit, break to avoid infinite loop
             if pageGlyphRange.length == 0 {
                 break
             }
             
-            // Convert to character range for attribute access
             let charRange = layoutManager.characterRange(forGlyphRange: pageGlyphRange, actualGlyphRange: nil)
             
-            // Get paragraph IDs with bounds checking
             var startId: UUID? = nil
             var endId: UUID? = nil
             
@@ -206,10 +173,8 @@ actor TextLayoutEngine {
             paragraphIndexMap: paragraphIndexMap
         )
         
-        // Store in cache
         layoutCache[cacheKey] = result
         
-        // Prune cache if too large
         if layoutCache.count > maxCacheSize {
             layoutCache.removeValue(forKey: layoutCache.keys.first!)
         }
@@ -220,13 +185,11 @@ actor TextLayoutEngine {
         return result
     }
     
-    // MARK: - Layout V2 (For UnifiedReaderTextView)
-    
     func layoutBookV2(
         content: BookContent,
         settings: ReaderSettings,
         theme: ReaderTheme,
-        translations: [UUID: String] = [:] // Translations keyed by paragraph ID
+        translations: [UUID: String] = [:] 
     ) -> LayoutResultV2 {
         let result = NSMutableAttributedString()
         var indexMap: [UUID: Int] = [:]
@@ -234,11 +197,8 @@ actor TextLayoutEngine {
         
         for (index, paragraph) in content.paragraphs.enumerated() {
             indexMap[paragraph.id] = index
-            
-            // Record start location
             let startLocation = result.length
             
-            // Create styled string using helper
             let paraString = createStyledParagraph(
                 paragraph: paragraph,
                 translation: translations[paragraph.id],
@@ -247,13 +207,8 @@ actor TextLayoutEngine {
             )
             
             result.append(paraString)
-            
-            // Record range (including the paragraph text but not the separator)
             paragraphRanges.append(NSRange(location: startLocation, length: paraString.length))
             
-            // Add separator
-            // Use explicit nil cast to resolve "nil requires contextual type" if needed, 
-            // or just use attributes from start of string.
             let attributes = paraString.length > 0 ? paraString.attributes(at: 0, effectiveRange: nil) : [:]
             let separator = NSAttributedString(string: "\n", attributes: attributes)
             result.append(separator)
@@ -268,10 +223,7 @@ actor TextLayoutEngine {
         )
     }
     
-    // MARK: - Incremental Updates (V2)
-    
-    /// Updates specific paragraphs in the existing text storage without a full rebuild.
-    /// Returns the updated paragraph ranges.
+    /// Updates specific paragraphs without rebuilding the entire storage.
     @MainActor
     func updateParagraphs(
         in textStorage: NSTextStorage,
@@ -282,12 +234,9 @@ actor TextLayoutEngine {
     ) -> [NSRange] {
         var mutableRanges = currentRanges
         
-        // Sort updates by index descending to handle multiple updates correctly.
-        // Replacing text at P100 changes indexes for P101+, but not for P0-P99.
-        // By processing descending, we avoid complicating index calculations for earlier paragraphs.
+        // Use descending order to avoid shifting issues when processing multiple updates
         let sortedUpdates = updates.sorted { $0.index > $1.index }
         
-        // Batch updates to textStorage?
         textStorage.beginEditing()
         
         for update in sortedUpdates {
@@ -296,13 +245,11 @@ actor TextLayoutEngine {
             
             let currentRange = mutableRanges[index]
             
-            // Safety check: ensure range is valid in storage
             if NSMaxRange(currentRange) > textStorage.length {
                 print("TextLayoutEngine: Range out of bounds for paragraph \(index)")
                 continue
             }
             
-            // Determine text to display
             let translationText: String?
             if case .translate(let text) = update.action {
                 translationText = text
@@ -310,7 +257,6 @@ actor TextLayoutEngine {
                 translationText = nil
             }
             
-            // Create new string
             let newAttrString = createStyledParagraph(
                 paragraph: update.paragraph,
                 translation: translationText,
@@ -318,20 +264,13 @@ actor TextLayoutEngine {
                 theme: theme
             )
             
-            // Calculate delta
             let originalLength = currentRange.length
             let newLength = newAttrString.length
             let delta = newLength - originalLength
             
-            // Replace in storage
             textStorage.replaceCharacters(in: currentRange, with: newAttrString)
-            
-            // Update range for this paragraph
             mutableRanges[index] = NSRange(location: currentRange.location, length: newLength)
             
-            // Shift all subsequent ranges
-            // This is the O(N) part inside the loop.
-            // With Swift arrays, this is fast enough for typical book sizes (thousands).
             if delta != 0 {
                 for i in (index + 1)..<mutableRanges.count {
                     mutableRanges[i].location += delta
@@ -340,14 +279,9 @@ actor TextLayoutEngine {
         }
         
         textStorage.endEditing()
-        
         return mutableRanges
     }
     
-    // MARK: - Helper Construction
-    
-    /// Builds the full attributed text for the book.
-    /// Returns: (attributedText, paragraphIndexMap, paragraphRanges)
     private func constructAttributedText(from content: BookContent, settings: ReaderSettings, theme: ReaderTheme, translations: [UUID: String]) -> (NSAttributedString, [UUID: Int], [NSRange]) {
         let result = NSMutableAttributedString()
         var indexMap: [UUID: Int] = [:]
@@ -355,7 +289,6 @@ actor TextLayoutEngine {
         
         for (index, paragraph) in content.paragraphs.enumerated() {
             indexMap[paragraph.id] = index
-            
             let startLocation = result.length
             
             let paraString = createStyledParagraph(
@@ -366,8 +299,6 @@ actor TextLayoutEngine {
             )
             
             result.append(paraString)
-            
-            // Record paragraph range (without separator)
             paragraphRanges.append(NSRange(location: startLocation, length: paraString.length))
             
             let attributes = paraString.length > 0 ? paraString.attributes(at: 0, effectiveRange: nil) : [:]
@@ -397,11 +328,10 @@ actor TextLayoutEngine {
             paraString = makeBodyAttrString(displayText, settings: settings, theme: theme, isTranslated: isTranslated)
         }
         
-        // Add paragraph ID attribute
         let fullRange = NSRange(location: 0, length: paraString.length)
         paraString.addAttribute(.paragraphId, value: paragraph.id, range: fullRange)
         
-        // Mark as translated for animation
+        // Mark as translated for potential animation or visual feedback
         if isTranslated {
             paraString.addAttribute(.isTranslated, value: true, range: fullRange)
         }
@@ -409,14 +339,11 @@ actor TextLayoutEngine {
         return paraString
     }
     
-    // MARK: - Font Cache (Optimized)
-    
-    /// Thread-safe font cache with automatic memory management
     private final class FontCache: @unchecked Sendable {
         private let cache = NSCache<NSString, UIFont>()
         
         init() {
-            cache.countLimit = 50 // Limit to 50 fonts in cache
+            cache.countLimit = 50 
         }
         
         func get(_ key: String) -> UIFont? {
@@ -431,7 +358,6 @@ actor TextLayoutEngine {
     private static let fontCache = FontCache()
     
     private nonisolated func getFont(settings: ReaderSettings, size: CGFloat, bold: Bool = false) -> UIFont {
-        // Generate cache key from font parameters
         let designName: String
         switch settings.fontDesign.design {
         case .serif: designName = "serif"
@@ -439,14 +365,12 @@ actor TextLayoutEngine {
         case .monospaced: designName = "mono"
         default: designName = "default"
         }
-        let cacheKey = "\(Int(size * 10))-\(designName)-\(bold)" // Use Int for consistent key
+        let cacheKey = "\(Int(size * 10))-\(designName)-\(bold)" 
         
-        // Check cache first
         if let cachedFont = Self.fontCache.get(cacheKey) {
             return cachedFont
         }
         
-        // Convert SwiftUI Font.Design to UIFontDescriptor.SystemDesign
         let systemDesign: UIFontDescriptor.SystemDesign
         switch settings.fontDesign.design {
         case .serif: systemDesign = .serif
@@ -462,8 +386,6 @@ actor TextLayoutEngine {
         }
         
         let font = UIFont(descriptor: descriptor, size: size)
-        
-        // Store in cache
         Self.fontCache.set(cacheKey, font: font)
         
         return font
@@ -476,7 +398,6 @@ actor TextLayoutEngine {
         paragraphStyle.paragraphSpacing = settings.paragraphSpacing
         paragraphStyle.lineHeightMultiple = 1.2
         
-        // Subtle tint for translated text
         let textColor = isTranslated 
             ? UIColor(theme.tintColor).withAlphaComponent(0.9)
             : UIColor(theme.textColor)
@@ -497,7 +418,6 @@ actor TextLayoutEngine {
         paragraphStyle.paragraphSpacing = settings.paragraphSpacing
         paragraphStyle.lineHeightMultiple = 1.1
         
-        // Subtle tint for translated text
         let textColor = isTranslated 
             ? UIColor(theme.tintColor).withAlphaComponent(0.8)
             : UIColor(theme.textColor).withAlphaComponent(0.8)
@@ -515,16 +435,14 @@ actor TextLayoutEngine {
         let font = getFont(settings: settings, size: settings.fontSize, bold: false)
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.alignment = .justified
-        paragraphStyle.firstLineHeadIndent = settings.fontSize * 1.5 // Indentation
+        paragraphStyle.firstLineHeadIndent = settings.fontSize * 1.5 
         paragraphStyle.paragraphSpacing = settings.paragraphSpacing
         paragraphStyle.lineHeightMultiple = 1.0
         paragraphStyle.lineSpacing = settings.lineSpacing
-        paragraphStyle.hyphenationFactor = 1.0 // Enable hyphenation
+        paragraphStyle.hyphenationFactor = 1.0 
         
-        // Subtle tint for translated text — slightly different shade to indicate it's a translation
         let textColor: UIColor
         if isTranslated {
-            // Mix the text color with a hint of tint for visual feedback
             let tint = UIColor(theme.tintColor)
             let original = UIColor(theme.textColor)
             textColor = blendColors(original, with: tint, ratio: 0.15)

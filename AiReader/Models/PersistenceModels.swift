@@ -1,34 +1,22 @@
-//
-//  PersistenceModels.swift
-//  AiReader
-//
-//  Created by AI Assistant on 2026/01/07.
-//
-
 import Foundation
 import SwiftData
-
-// MARK: - SwiftData Models
 
 @Model
 final class SDBook {
     @Attribute(.unique) var id: UUID
     var title: String
     var author: String
-    var fileName: String // Unique identifier for file-based operations
+    var fileName: String
     
-    // Metadata
     var importDate: Date
     var lastReadDate: Date
-    var lastReadPosition: Int // Index of paragraph
+    var lastReadPosition: Int
     var totalParagraphs: Int
-    var isImported: Bool // True if content is fully parsed into DB
+    var isImported: Bool
     
-    // Relationships
     @Relationship(deleteRule: .cascade) var chapters: [SDChapter] = []
     @Relationship(deleteRule: .cascade) var paragraphs: [SDParagraph] = []
     
-    // Initializer
     init(title: String, author: String, fileName: String) {
         self.id = UUID()
         self.title = title
@@ -55,12 +43,12 @@ final class SDChapter {
     }
 }
 
-// We need to store paragraph type. Model cannot use enum directly unless it's Codable, 
-// allows String or Int. We use String for readability.
+// SwiftData Models cannot use enums directly unless Codable. 
+// String is used for readability.
 @Model
 final class SDParagraph {
     @Attribute(.unique) var id: UUID
-    var index: Int // Order in book
+    var index: Int
     var typeRaw: String // "text", "header", "subtitle"
     var content: String
     

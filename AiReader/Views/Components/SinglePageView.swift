@@ -1,10 +1,3 @@
-//
-//  SinglePageView.swift
-//  AiReader
-//
-//  Created by AI Assistant on 2026/01/06.
-//
-
 import SwiftUI
 
 struct ContentHeightKey: PreferenceKey {
@@ -22,8 +15,6 @@ struct SinglePageView: View {
     let lineSpacing: Double
     let paragraphSpacing: Double
     let width: CGFloat
-    
-    // New Params
     let totalPages: Int
     @ObservedObject var translationManager: TranslationManager
     let showTranslationMode: Bool
@@ -34,30 +25,27 @@ struct SinglePageView: View {
     var body: some View {
         GeometryReader { geo in
             let availableHeight = geo.size.height
-            // Calculate scale if content overflows
+            // Scale content if it exceeds available height
             let scale = (contentHeight > availableHeight && contentHeight > 0)
                 ? max(availableHeight / contentHeight, 0.7) 
                 : 1.0
             
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(page.items) { item in
-                    // Pre-calculate logic vars
                     let isHeader = item.type == .header
                     let translation = showTranslationMode ? translationManager.translations[item.paragraphId] : nil
                     let hasTranslation = (translation != nil && !translation!.isEmpty)
                     
                     Group {
                          if showTranslationMode && parallelMode && hasTranslation {
-                             // Parallel
-                             VStack(alignment: .leading, spacing: 4) {
-                                 let originalStyled = makeStyledString(content: item.content, type: item.type, fontSize: fontSize * 0.9, color: theme.textColor.opacity(0.6))
-                                 JustifiedText(attributedText: originalStyled)
-                                 
-                                 let transStyled = makeStyledString(content: translation!, type: item.type, fontSize: fontSize, color: theme.textColor)
-                                 JustifiedText(attributedText: transStyled)
-                             }
+                              VStack(alignment: .leading, spacing: 4) {
+                                  let originalStyled = makeStyledString(content: item.content, type: item.type, fontSize: fontSize * 0.9, color: theme.textColor.opacity(0.6))
+                                  JustifiedText(attributedText: originalStyled)
+                                  
+                                  let transStyled = makeStyledString(content: translation!, type: item.type, fontSize: fontSize, color: theme.textColor)
+                                  JustifiedText(attributedText: transStyled)
+                              }
                         } else {
-                            // Single (Original or Translation)
                             let textToShow = (hasTranslation && !parallelMode) ? translation! : item.content
                             let color = isHeader ? theme.textColor : (item.type == .subtitle ? theme.textColor.opacity(0.9) : theme.textColor)
                             
@@ -70,7 +58,6 @@ struct SinglePageView: View {
                 
                 Spacer(minLength: 0)
                 
-                // Page Number
                 HStack {
                     Spacer()
                     Text("\(page.index + 1) из \(totalPages)")
@@ -78,11 +65,11 @@ struct SinglePageView: View {
                         .foregroundStyle(theme.textColor.opacity(0.5))
                     Spacer()
                 }
-                .padding(.top, 5) // Tightened
-                .padding(.bottom, 10) // Tightened
+                .padding(.top, 5)
+                .padding(.bottom, 10)
             }
             .padding(.horizontal, 20)
-            .padding(.top, 50) // Increased to safely clear status bar/notch
+            .padding(.top, 50) 
             .background(
                  GeometryReader { proxy in
                     Color.clear
@@ -99,16 +86,13 @@ struct SinglePageView: View {
         .background(theme.backgroundColor)
     }
     
-    // Helper to separate styling logic
     private func makeStyledString(content: String, type: ParagraphType, fontSize: Double, color: Color) -> NSAttributedString {
         let cleanContent = content.trimmingCharacters(in: .whitespacesAndNewlines)
         
-        // Smart Alignment Heuristic for Single Page View as well
+        // Alignment logic
         var alignment: NSTextAlignment = .justified
-        if type == .header {
+        if type == .header || type == .subtitle {
             alignment = .center
-        } else if type == .subtitle {
-             alignment = .center
         } else if cleanContent.count < 60 {
             alignment = .left
         }

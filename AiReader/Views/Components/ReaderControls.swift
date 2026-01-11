@@ -1,20 +1,5 @@
-//
-//  ReaderControls.swift
-//  AiReader
-//
-//  Created by AI Assistant on 2026/01/07.
-//  Updated: 2026/01/11 - Added progress slider for quick navigation
-//
-
 import SwiftUI
 
-/// Reader controls overlay with navigation, settings, and quick navigation slider
-/// 
-/// Improvements (2026-01-11):
-/// - Added progress slider for fast navigation to any position
-/// - Added current chapter display
-/// - Added chapter forward/back buttons
-/// - Haptic feedback on all interactions
 struct ReaderControls: View {
     @ObservedObject var viewModel: ReaderViewModel
     @ObservedObject var translationManager: TranslationManager
@@ -23,14 +8,12 @@ struct ReaderControls: View {
     var isPagedMode: Bool
     var onDismiss: () -> Void
     
-    // Navigation slider state
     @State private var showProgressSlider = false
     @State private var sliderProgress: Double = 0.0
     @State private var isDraggingSlider = false
     
     var body: some View {
         ZStack {
-            // Top Bar
             VStack {
                 topBar
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -57,7 +40,6 @@ struct ReaderControls: View {
     
     private var topBar: some View {
         HStack {
-            // Back Button
             Button(action: onDismiss) {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.left")
@@ -76,7 +58,6 @@ struct ReaderControls: View {
             
             Spacer()
             
-            // Progress Indicator
             HStack(spacing: 8) {
                 Image(systemName: "book.fill")
                     .font(.caption)
@@ -101,15 +82,12 @@ struct ReaderControls: View {
     
     private var bottomBar: some View {
         VStack(spacing: 12) {
-            // Progress Slider (expandable)
             if showProgressSlider {
                 progressSliderView
                     .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.95)))
             }
             
-            // Main Controls Row
             HStack(spacing: 20) {
-                // TOC Button
                 controlButton(icon: "list.bullet") {
                     viewModel.showTOC.toggle()
                 }
@@ -118,7 +96,6 @@ struct ReaderControls: View {
                 
                 divider
                 
-                // Settings Button
                 controlButton(icon: "textformat.size") {
                     viewModel.showSettings.toggle()
                 }
@@ -127,7 +104,6 @@ struct ReaderControls: View {
                 
                 divider
                 
-                // Navigation Slider Toggle
                 controlButton(icon: showProgressSlider ? "slider.horizontal.below.rectangle" : "slider.horizontal.3") {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
                         showProgressSlider.toggle()
@@ -141,7 +117,6 @@ struct ReaderControls: View {
                 
                 divider
                 
-                // Translation Toggle
                 translationButton
                     .accessibilityLabel(viewModel.showTranslationMode ? "Выключить перевод" : "Включить перевод")
                     .accessibilityHint("Переключает перевод на русский язык")
@@ -153,7 +128,6 @@ struct ReaderControls: View {
             .shadow(color: .black.opacity(0.15), radius: 10, y: 5)
             .padding(.bottom, 20)
             
-            // Error Toast
             if let error = translationManager.errorMessage {
                 Text(error)
                     .font(.caption)
@@ -170,13 +144,9 @@ struct ReaderControls: View {
         }
     }
     
-    // MARK: - Progress Slider
-    
     private var progressSliderView: some View {
         VStack(spacing: 10) {
-            // Chapter info
             HStack {
-                // Previous chapter button
                 Button {
                     Haptics.light()
                     navigateToPreviousChapter()
@@ -189,7 +159,6 @@ struct ReaderControls: View {
                 
                 Spacer()
                 
-                // Current chapter name
                 Text(currentChapterName)
                     .font(.subheadline)
                     .fontWeight(.medium)
@@ -198,7 +167,6 @@ struct ReaderControls: View {
                 
                 Spacer()
                 
-                // Next chapter button
                 Button {
                     Haptics.light()
                     navigateToNextChapter()
@@ -210,7 +178,6 @@ struct ReaderControls: View {
                 .disabled(!hasNextChapter)
             }
             
-            // Slider with labels
             HStack(spacing: 12) {
                 Text("0%")
                     .font(.caption2)
@@ -224,7 +191,6 @@ struct ReaderControls: View {
                         if editing {
                             Haptics.selection()
                         } else {
-                            // Apply navigation when drag ends
                             Haptics.soft()
                             navigateToProgress(sliderProgress)
                         }
@@ -239,7 +205,6 @@ struct ReaderControls: View {
                     .foregroundColor(theme.textColor.opacity(0.6))
             }
             
-            // Position preview during drag
             if isDraggingSlider {
                 let previewText = isPagedMode
                     ? "Страница \(previewPageNumber) из \(viewModel.pages.count)"
@@ -258,8 +223,6 @@ struct ReaderControls: View {
         .shadow(color: .black.opacity(0.1), radius: 8, y: 4)
         .padding(.horizontal, 16)
     }
-    
-    // MARK: - Helper Views
     
     private func controlButton(icon: String, action: @escaping () -> Void) -> some View {
         Button {
@@ -311,14 +274,10 @@ struct ReaderControls: View {
         }
     }
     
-    // MARK: - Calculations
-    
     private func calculateProgress() -> Double {
         if !viewModel.pages.isEmpty {
-            // Paged mode
              return Double(viewModel.currentPageIndex + 1) / Double(viewModel.pages.count)
         } else {
-            // Scroll mode / loading
             let total = viewModel.bookContent?.paragraphs.count ?? viewModel.book.totalParagraphs
             return total > 0 ? Double(viewModel.currentVisibleIndex) / Double(total) : 0
         }
@@ -335,8 +294,6 @@ struct ReaderControls: View {
         guard total > 0 else { return 1 }
         return max(1, min(Int(sliderProgress * Double(total)) + 1, total))
     }
-    
-    // MARK: - Chapter Navigation
     
     private var currentChapterName: String {
         guard let content = viewModel.bookContent else { return "Книга" }
@@ -363,9 +320,8 @@ struct ReaderControls: View {
         guard let content = viewModel.bookContent else { return }
         
         let currentPara = viewModel.currentVisibleIndex
-        // Find previous chapter
         let previousChapter = content.chapters
-            .filter { $0.startIndex < currentPara - 5 } // -5 to avoid jumping to current chapter start
+            .filter { $0.startIndex < currentPara - 5 } 
             .last
         
         if let chapter = previousChapter {
@@ -378,7 +334,6 @@ struct ReaderControls: View {
         guard let content = viewModel.bookContent else { return }
         
         let currentPara = viewModel.currentVisibleIndex
-        // Find next chapter
         let nextChapter = content.chapters.first { $0.startIndex > currentPara }
         
         if let chapter = nextChapter {
@@ -389,13 +344,11 @@ struct ReaderControls: View {
     
     private func navigateToProgress(_ progress: Double) {
         if isPagedMode {
-            // Navigate to page
             let pageCount = viewModel.pages.count
             guard pageCount > 0 else { return }
             let targetPage = max(0, min(Int(progress * Double(pageCount)), pageCount - 1))
             viewModel.currentPageIndex = targetPage
         } else {
-            // Navigate to paragraph
             let total = viewModel.bookContent?.paragraphs.count ?? 0
             guard total > 0 else { return }
             let targetParagraph = max(0, min(Int(progress * Double(total)), total - 1))

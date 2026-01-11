@@ -1,17 +1,5 @@
-//
-//  SkeletonLoaderView.swift
-//  AiReader
-//
-//  Created by AI Assistant on 2026/01/11.
-//  Updated: 2026/01/11 - Added status message support
-//
-
 import SwiftUI
 
-/// A shimmer skeleton loader that mimics text lines loading
-/// 
-/// Improvements (2026-01-11):
-/// - Added optional status message for informative loading states
 struct SkeletonLoaderView: View {
     let theme: ReaderTheme
     let lineCount: Int
@@ -27,7 +15,6 @@ struct SkeletonLoaderView: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            // Header skeleton
             RoundedRectangle(cornerRadius: 4)
                 .fill(shimmerGradient)
                 .frame(width: 200, height: 28)
@@ -35,10 +22,8 @@ struct SkeletonLoaderView: View {
             
             Spacer().frame(height: 20)
             
-            // Text lines skeleton
             ForEach(0..<lineCount, id: \.self) { index in
                 HStack(spacing: 0) {
-                    // First-line indent simulation
                     if index % 4 == 0 {
                         Spacer().frame(width: 30)
                     }
@@ -50,7 +35,6 @@ struct SkeletonLoaderView: View {
                 }
             }
             
-            // Status message
             if let message = statusMessage, !message.isEmpty {
                 HStack {
                     Spacer()
@@ -95,7 +79,7 @@ struct SkeletonLoaderView: View {
     }
     
     private func lineWidth(for index: Int) -> CGFloat {
-        // Vary line widths for natural appearance
+        // Natural varied line widths
         let patterns: [CGFloat] = [.infinity, .infinity, .infinity, 250, .infinity, .infinity, 180, .infinity, .infinity, .infinity, 220, .infinity]
         return patterns[index % patterns.count]
     }

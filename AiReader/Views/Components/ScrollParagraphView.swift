@@ -1,10 +1,3 @@
-//
-//  ScrollParagraphView.swift
-//  AiReader
-//
-//  Created by AI Assistant on 2026/01/07.
-//
-
 import SwiftUI
 
 struct ScrollParagraphView: View {
@@ -23,7 +16,6 @@ struct ScrollParagraphView: View {
     let translationManager: TranslationManager
     
     var body: some View {
-        // Pre-calculate state variables outside the ViewBuilder to avoid compiler confusion
         let translation = (showTranslationMode && !isLoadingTranslation) ? translatedText : nil
         let hasTranslation = (translation != nil && !translation!.isEmpty)
         let isHeader = paragraph.type == .header
@@ -31,22 +23,16 @@ struct ScrollParagraphView: View {
         let textColor = isHeader ? theme.textColor : theme.textColor.opacity(0.9)
         
         VStack(alignment: .leading, spacing: 6) {
-            
             if isHeader || isSubtitle {
-                // Headers
                 headerView(content: paragraph.content, type: paragraph.type, fontSize: fontSize, color: textColor, isHeader: isHeader)
             } else {
                 if isLoadingTranslation && translatedText == nil {
-                     // Loading
                      loadingPlaceholder()
                 } else if showTranslationMode && translatedText == nil && !translationManager.isTranslating {
-                    // Failed / Missing
                     errorView(content: paragraph.content, type: paragraph.type)
                 } else if showTranslationMode && parallelMode && hasTranslation {
-                    // Parallel
                     parallelView(original: paragraph.content, translation: translation!, type: paragraph.type)
                 } else {
-                    // Normal
                     let textToShow = (hasTranslation && !parallelMode) ? translation! : paragraph.content
                     normalView(content: textToShow, type: paragraph.type)
                 }
@@ -56,8 +42,6 @@ struct ScrollParagraphView: View {
         .padding(.horizontal, 20)
         .padding(.bottom, paragraph.type == .header ? 20 : paragraphSpacing)
     }
-    
-    // MARK: - Subviews
     
     private func headerView(content: String, type: ParagraphType, fontSize: Double, color: Color, isHeader: Bool) -> some View {
         let styled = makeStyledString(content: content, type: type, fontSize: fontSize, color: color)
@@ -111,21 +95,15 @@ struct ScrollParagraphView: View {
         return JustifiedText(attributedText: styled)
     }
     
-    // Helper to avoid Void returns in ViewBuilder
     private func makeStyledString(content: String, type: ParagraphType, fontSize: Double, color: Color) -> NSAttributedString {
         let cleanContent = content.trimmingCharacters(in: .whitespacesAndNewlines)
         
-        // Smart Alignment Heuristic
-        // If the text is short (likely 1-2 lines), forcing justification looks ugly (stretching).
-        // Fallback to left alignment for short texts or headers/subtitles.
+        // Alignment logic
         var alignment: NSTextAlignment = .justified
-        if type == .header {
+        if type == .header || type == .subtitle {
             alignment = .center
-        } else if type == .subtitle {
-             alignment = .center
         } else if cleanContent.count < 60 {
-            // "Dedication", "Prologue", or short dialogue usually look better left-aligned
-            // This prevents the "stretched single line" effect
+            // Short lines (dedications, short dialogue) look better left-aligned to avoid stretching
             alignment = .left
         }
         
@@ -141,5 +119,4 @@ struct ScrollParagraphView: View {
         styled.addAttribute(.foregroundColor, value: UIColor(color), range: NSRange(location: 0, length: styled.length))
         return styled
     }
-    
 }
