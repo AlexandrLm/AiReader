@@ -143,20 +143,8 @@ struct AboutView: View {
         VStack(spacing: 16) {
             ZStack {
                 // Replacing system image with an abstract "App Icon" representation
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [.blue, .purple],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 80, height: 80)
+                LectioLogoView(size: 100)
                     .shadow(color: .blue.opacity(0.3), radius: 15, x: 0, y: 10)
-                
-                Image(systemName: "book.pages.fill")
-                    .font(.system(size: 40))
-                    .foregroundStyle(.white)
             }
             
             VStack(spacing: 6) {
