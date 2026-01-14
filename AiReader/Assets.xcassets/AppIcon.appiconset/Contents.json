@@ -1,7 +1,7 @@
 {
   "images" : [
     {
-      "filename" : "logo-iOS-Default-1024x1024@1x.png",
+      "filename" : "rune_icon_1024.png",
       "idiom" : "universal",
       "platform" : "ios",
       "size" : "1024x1024"
@@ -13,7 +13,7 @@
           "value" : "dark"
         }
       ],
-      "filename" : "logo-iOS-Dark-1024x1024@1x.png",
+      "filename" : "Rune_logo.png",
       "idiom" : "universal",
       "platform" : "ios",
       "size" : "1024x1024"
@@ -25,7 +25,7 @@
           "value" : "tinted"
         }
       ],
-      "filename" : "logo-iOS-ClearLight-1024x1024@1x.png",
+      "filename" : "Rune_logo.png",
       "idiom" : "universal",
       "platform" : "ios",
       "size" : "1024x1024"
