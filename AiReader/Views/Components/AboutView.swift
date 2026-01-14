@@ -48,10 +48,10 @@ struct AboutView: View {
                             GlassGroup(title: "О приложении") {
                                 NavigationLink(destination: AboutDetailsView()) {
                                     SettingsRow(
-                                        icon: "info.circle.fill",
-                                        iconColor: .blue,
-                                        title: "Что нового",
-                                        subtitle: "Версия 1.0.0"
+                                        icon: "sparkles",
+                                        iconColor: .purple,
+                                        title: "Что такое Rune?",
+                                        subtitle: "История магии перевода"
                                     )
                                 }
                                 
@@ -145,14 +145,12 @@ struct AboutView: View {
     private var headerSection: some View {
         VStack(spacing: 16) {
             ZStack {
-                // Replacing system image with an abstract "App Icon" representation
                 RuneLogoView(size: 100)
                     .shadow(color: .blue.opacity(0.3), radius: 15, x: 0, y: 10)
             }
-            
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 20)
+        .padding(.vertical, 10)
     }
 
     private var licenseSubtitle: String {
@@ -172,7 +170,157 @@ struct AboutView: View {
     }
 }
 
-// MARK: - Helper Components
+// MARK: - Story View Components
+struct AboutDetailsView: View {
+    @State private var scrollOffset: CGFloat = 0
+    
+    var body: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 0) {
+                    
+                    // Hero Section
+                    StoryHelper.HeroSection(
+                        title: "Магия Rune",
+                        subtitle: "Больше, чем просто читалка.",
+                        gradient: LinearGradient(colors: [.blue.opacity(0.6), .purple.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    )
+                    .frame(height: 300)
+                    
+                    VStack(spacing: 40) {
+                        // Section 1: The Magic
+                        StoryHelper.FeatureCard(
+                            icon: "wand.and.stars",
+                            color: .indigo,
+                            title: "Контекстный AI-перевод",
+                            description: "Rune не просто переводит слова. Он читает мысли автора.\n\nАнализируя сюжет и стиль, наш AI понимает игру слов и подтекст, превращая чтение на иностранном языке в удовольствие."
+                        )
+                        
+                        // Section 2: Smart Library
+                        StoryHelper.FeatureCard(
+                            icon: "books.vertical.fill",
+                            color: .orange,
+                            title: "Ваша библиотека",
+                            description: "FB2, EPUB, TXT — Rune всеяден.\n\nКрасивые обложки, умная сортировка и мгновенный поиск. Ваша коллекция книг никогда не выглядела так хорошо."
+                        )
+                        
+                        // Section 3: Reading Experience
+                        StoryHelper.FeatureCard(
+                            icon: "textformat.size",
+                            color: .teal,
+                            title: "Комфорт для глаз",
+                            description: "От 'Сепии' до глубокого OLED-черного. Настройте шрифты и отступы под себя. Читайте часами, не уставая."
+                        )
+
+                        // Section 4: Privacy
+                        StoryHelper.FeatureCard(
+                            icon: "lock.shield.fill",
+                            color: .green,
+                            title: "Полная приватность",
+                            description: "Ваши книги — только ваши. Мы не храним тексты на серверах. Вся магия происходит анонимно и безопасно."
+                        )
+                        
+                        // Closing
+                        VStack(spacing: 16) {
+                            RuneLogoView(size: 60)
+                            Text("Rune Team")
+                                .font(.headline)
+                            Text("Сделано с вниманием к деталям.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.top, 40)
+                        .padding(.bottom, 60)
+                    }
+                    .padding(24)
+                    .background(Color(uiColor: .systemBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+                    .offset(y: -40) // Overlap effect
+                }
+            }
+            .background(Color(uiColor: .systemBackground))
+            .ignoresSafeArea()
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+enum StoryHelper {
+    struct HeroSection: View {
+        let title: String
+        let subtitle: String
+        let gradient: LinearGradient
+        
+        var body: some View {
+            ZStack {
+                gradient
+                    .ignoresSafeArea()
+                
+                VStack(spacing: 12) {
+                    Spacer()
+                    Text(title)
+                        .font(.system(size: 40, weight: .bold, design: .serif))
+                        .foregroundStyle(.white)
+                        .shadow(radius: 10)
+                    
+                    Text(subtitle)
+                        .font(.title3)
+                        .fontWeight(.medium)
+                        .foregroundStyle(.white.opacity(0.9))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal)
+                    Spacer()
+                }
+                .padding(.bottom, 40)
+            }
+        }
+    }
+    
+    struct FeatureCard: View {
+        let icon: String
+        let color: Color
+        let title: String
+        let description: String
+        
+        @State private var isVisible = false
+        
+        var body: some View {
+            HStack(alignment: .top, spacing: 20) {
+                ZStack {
+                    Circle()
+                        .fill(color.opacity(0.15))
+                        .frame(width: 56, height: 56)
+                    
+                    Image(systemName: icon)
+                        .font(.title2)
+                        .foregroundStyle(color)
+                }
+                
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(title)
+                        .font(.title3)
+                        .fontWeight(.bold)
+                        .foregroundStyle(.primary)
+                    
+                    Text(description)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .lineSpacing(4)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .opacity(isVisible ? 1 : 0)
+            .offset(y: isVisible ? 0 : 20)
+            .onAppear {
+                withAnimation(.easeOut(duration: 0.6).delay(0.2)) {
+                    isVisible = true
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Helper Components (Reused)
 
 struct GlassGroup<Content: View>: View {
     let title: String
@@ -256,46 +404,6 @@ struct SettingsRow<Accessory: View>: View {
         }
         .padding(16)
         .contentShape(Rectangle()) // Makes the whole row tappable
-    }
-}
-
-// MARK: - Placeholder Detail Views
-
-struct AboutDetailsView: View {
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                Text("Rune использует передовые технологии искусственного интеллекта для перевода и анализа текстов прямо во время чтения. Мы стремимся сделать чтение на иностранных языках доступным и комфортным для каждого.")
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                
-                Text("Функции:")
-                    .font(.headline)
-                
-                VStack(alignment: .leading, spacing: 12) {
-                    FeatureRow(icon: "sparkles", text: "AI-перевод контекста")
-                    FeatureRow(icon: "book", text: "Поддержка FB2 и EPUB")
-                    FeatureRow(icon: "paintpalette", text: "Гибкая настройка внешнего вида")
-                }
-            }
-            .padding()
-        }
-        .navigationTitle("О приложении")
-        .background(Color(uiColor: .systemGroupedBackground))
-    }
-}
-
-struct FeatureRow: View {
-    let icon: String
-    let text: String
-    
-    var body: some View {
-        HStack {
-            Image(systemName: icon)
-                .foregroundStyle(.blue)
-                .frame(width: 24)
-            Text(text)
-        }
     }
 }
 
