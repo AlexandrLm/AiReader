@@ -73,8 +73,15 @@ enum AppConfiguration {
         case german = "de"
         case french = "fr"
         case spanish = "es"
+        case italian = "it"
+        case portuguese = "pt"
         case chinese = "zh"
         case japanese = "ja"
+        case korean = "ko"
+        case ukrainian = "uk"
+        case belarusian = "be"
+        case polish = "pl"
+        case turkish = "tr"
         
         var id: String { rawValue }
         
@@ -85,8 +92,15 @@ enum AppConfiguration {
             case .german: return "Deutsch"
             case .french: return "Français"
             case .spanish: return "Español"
+            case .italian: return "Italiano"
+            case .portuguese: return "Português"
             case .chinese: return "中文"
             case .japanese: return "日本語"
+            case .korean: return "한국어"
+            case .ukrainian: return "Українська"
+            case .belarusian: return "Беларуская"
+            case .polish: return "Polski"
+            case .turkish: return "Türkçe"
             }
         }
         
@@ -97,8 +111,15 @@ enum AppConfiguration {
             case .german: return "🇩🇪"
             case .french: return "🇫🇷"
             case .spanish: return "🇪🇸"
+            case .italian: return "🇮🇹"
+            case .portuguese: return "🇵🇹"
             case .chinese: return "🇨🇳"
             case .japanese: return "🇯🇵"
+            case .korean: return "🇰🇷"
+            case .ukrainian: return "🇺🇦"
+            case .belarusian: return "🇧🇾"
+            case .polish: return "🇵🇱"
+            case .turkish: return "🇹🇷"
             }
         }
     }

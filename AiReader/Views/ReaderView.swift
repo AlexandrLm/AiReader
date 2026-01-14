@@ -26,7 +26,6 @@ struct ReaderView: View {
     @AppStorage("readerParagraphSpacing") private var paragraphSpacing: Double = 16
     @AppStorage("readerParallelMode") private var parallelMode: Bool = false
     @AppStorage("readerModePaged") private var isPagedMode: Bool = true
-    @AppStorage("translationTargetLanguage") private var targetLanguage: String = AppConfiguration.API.defaultTargetLanguage
     
     // MARK: - View State
     
@@ -131,8 +130,7 @@ struct ReaderView: View {
                 fontDesign: $fontDesign,
                 lineSpacing: $lineSpacing,
                 paragraphSpacing: $paragraphSpacing,
-                isPagedMode: $isPagedMode,
-                targetLanguage: $targetLanguage
+                isPagedMode: $isPagedMode
             ))
     }
     
@@ -167,7 +165,6 @@ struct ReaderView: View {
         
         if let content = viewModel.bookContent {
             translationManager.configure(book: book, content: content, modelContext: modelContext)
-            translationManager.targetLanguage = targetLanguage
         }
         
         await viewModel.prepareUnifiedContent(settings: currentSettings, theme: theme, translations: currentTranslations)
@@ -285,7 +282,6 @@ private struct ReaderSheetModifiers: ViewModifier {
     @Binding var lineSpacing: Double
     @Binding var paragraphSpacing: Double
     @Binding var isPagedMode: Bool
-    @Binding var targetLanguage: String
     
     func body(content: Content) -> some View {
         content
@@ -297,7 +293,6 @@ private struct ReaderSheetModifiers: ViewModifier {
                     lineSpacing: $lineSpacing,
                     paragraphSpacing: $paragraphSpacing,
                     isPagedMode: $isPagedMode,
-                    targetLanguage: $targetLanguage,
                     onClearTranslations: translationManager.clearTranslations
                 )
                 .presentationDetents([.fraction(0.75), .large])
