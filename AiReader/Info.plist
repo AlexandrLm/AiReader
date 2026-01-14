@@ -2,12 +2,26 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- App Identity -->
 	<key>CFBundleDisplayName</key>
 	<string>Lectio AI</string>
 	<key>CFBundleName</key>
 	<string>Lectio AI</string>
+	
+	<!-- Privacy Descriptions (Required for App Store) -->
+	<key>NSCameraUsageDescription</key>
+	<string>Камера не используется в этом приложении.</string>
+	
+	<!-- File Access -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+	
+	<!-- Supported Document Types -->
 	<key>CFBundleDocumentTypes</key>
 	<array>
+		<!-- FB2 -->
 		<dict>
 			<key>CFBundleTypeName</key>
 			<string>FictionBook</string>
@@ -18,8 +32,31 @@
 				<string>org.fictionbook.fb2</string>
 			</array>
 		</dict>
-		<dict/>
+		<!-- EPUB -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>ePub</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.idpf.epub-container</string>
+			</array>
+		</dict>
+		<!-- TXT -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Plain Text</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.plain-text</string>
+			</array>
+		</dict>
 	</array>
+	
+	<!-- FB2 Type Declaration -->
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>
@@ -44,5 +81,37 @@
 			</dict>
 		</dict>
 	</array>
+	
+	<!-- UI Configuration -->
+	<key>UIStatusBarStyle</key>
+	<string>UIStatusBarStyleDefault</string>
+	<key>UIViewControllerBasedStatusBarAppearance</key>
+	<true/>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	
+	<!-- Background Modes (if needed for downloads) -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
+	
+	<!-- App Transport Security -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<false/>
+	</dict>
 </dict>
 </plist>

@@ -56,7 +56,7 @@ enum AppConfiguration {
     enum API {
         /// Base URL for the translation/license proxy server
         /// Change this to your production URL before release
-        static let baseURL = "https://35d95fbbcebd.ngrok-free.app"
+        static let baseURL = "https://1ef230b6a448.ngrok-free.app"
         
         static var translateEndpoint: String { "\(baseURL)/api/v1/translate" }
         static var activateEndpoint: String { "\(baseURL)/api/v1/activate" }
