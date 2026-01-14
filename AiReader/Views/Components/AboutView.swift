@@ -147,15 +147,6 @@ struct AboutView: View {
                     .shadow(color: .blue.opacity(0.3), radius: 15, x: 0, y: 10)
             }
             
-            VStack(spacing: 6) {
-                Text("Rune")
-                    .font(.title.weight(.bold))
-                    .fontDesign(.rounded)
-                
-                Text("Умное чтение без границ")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 20)
