@@ -174,8 +174,8 @@ private extension LibraryView {
                     .foregroundStyle(.secondary)
                 
                 HStack(spacing: 8) {
-                    LectioLogoView(size: 34)
-                    Text("Lectio AI")
+                    RuneLogoView(size: 34)
+                    Text("Rune")
                         .font(.system(size: 34, weight: .bold, design: .rounded))
                 }
             }

@@ -70,11 +70,11 @@ struct AboutView: View {
                             
                             // Footer
                             VStack(spacing: 8) {
-                                Text("Made with ❤️ by Lectio Team")
+                                Text("Made with ❤️ by Rune Team")
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                                 
-                                Text("© 2026 Lectio AI")
+                                Text("© 2026 Rune")
                                     .font(.caption2)
                                     .foregroundStyle(.tertiary)
                             }
@@ -88,7 +88,7 @@ struct AboutView: View {
                     .padding(.bottom, 40)
                 }
             }
-            .navigationTitle("Lectio AI")
+            .navigationTitle("Rune")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -143,12 +143,12 @@ struct AboutView: View {
         VStack(spacing: 16) {
             ZStack {
                 // Replacing system image with an abstract "App Icon" representation
-                LectioLogoView(size: 100)
+                RuneLogoView(size: 100)
                     .shadow(color: .blue.opacity(0.3), radius: 15, x: 0, y: 10)
             }
             
             VStack(spacing: 6) {
-                Text("Lectio AI")
+                Text("Rune")
                     .font(.title.weight(.bold))
                     .fontDesign(.rounded)
                 
@@ -255,7 +255,7 @@ struct AboutDetailsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text("Lectio AI использует передовые технологии искусственного интеллекта для перевода и анализа текстов прямо во время чтения. Мы стремимся сделать чтение на иностранных языках доступным и комфортным для каждого.")
+                Text("Rune использует передовые технологии искусственного интеллекта для перевода и анализа текстов прямо во время чтения. Мы стремимся сделать чтение на иностранных языках доступным и комфортным для каждого.")
                     .font(.body)
                     .foregroundStyle(.secondary)
                 

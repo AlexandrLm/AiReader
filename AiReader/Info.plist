@@ -4,9 +4,9 @@
 <dict>
 	<!-- App Identity -->
 	<key>CFBundleDisplayName</key>
-	<string>Lectio AI</string>
+	<string>Rune</string>
 	<key>CFBundleName</key>
-	<string>Lectio AI</string>
+	<string>Rune</string>
 	
 	<!-- Privacy Descriptions (Required for App Store) -->
 	<key>NSCameraUsageDescription</key>
