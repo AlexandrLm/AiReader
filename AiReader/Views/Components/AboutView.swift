@@ -31,7 +31,7 @@ struct AboutView: View {
                                         icon: "key.fill",
                                         iconColor: .orange,
                                         title: "Лицензия и Доступ",
-                                        subtitle: licenseService.isPro ? "PRO активирован" : "Базовая версия"
+                                        subtitle: licenseSubtitle
                                     ) {
                                         if licenseService.isPro {
                                             Image(systemName: "checkmark.seal.fill")
@@ -150,6 +150,22 @@ struct AboutView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 20)
+    }
+
+    private var licenseSubtitle: String {
+        if !licenseService.isPro {
+            return "Базовая версия"
+        }
+        
+        if let expirationDate = licenseService.expirationDate {
+            let formatter = DateFormatter()
+            formatter.dateStyle = .medium
+            formatter.timeStyle = .none
+            formatter.locale = Locale(identifier: "ru_RU")
+            return "Активна до " + formatter.string(from: expirationDate)
+        }
+        
+        return "PRO активирован"
     }
 }
 

@@ -242,8 +242,8 @@ struct UserAgreementView: View {
                     Text("Если у вас есть вопросы по настоящему Соглашению или работе Приложения, вы можете связаться с нами:")
                     
                     VStack(alignment: .leading, spacing: 8) {
-                        ContactRow(icon: "envelope.fill", text: "support@folio-app.com")
-                        ContactRow(icon: "globe", text: "www.folio-app.com")
+                        ContactRow(icon: "envelope.fill", text: "support@rune.com")
+                        ContactRow(icon: "globe", text: "www.rune.com")
                     }
                     .padding(.vertical, 8)
                 }

@@ -4,7 +4,7 @@ struct PaywallView: View {
     @Environment(\.dismiss) var dismiss
     @StateObject private var licenseService = LicenseService.shared
     @State private var inputKey: String = ""
-    @State private var showError: Bool = false
+    @State private var errorMessage: String? = nil
     @State private var isChecking: Bool = false
     
     var body: some View {
@@ -42,7 +42,7 @@ struct PaywallView: View {
                 // Form Fields
                 VStack(spacing: 16) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Для использования функций нейросетевого перевода требуется активный ключ доступа AiReader Cloud. Если у вас уже есть ключ, введите его ниже.")
+                        Text("Для использования функций нейросетевого перевода требуется активный ключ доступа Rune Cloud. Если у вас уже есть ключ, введите его ниже.")
                             .font(.subheadline)
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
@@ -50,7 +50,7 @@ struct PaywallView: View {
                     }
                     .padding(.bottom, 16)
                     
-                    TextField("AI-XXXX-XXXX", text: $inputKey)
+                    TextField("XXXX-XXXX", text: $inputKey)
                         .font(.system(.body, design: .monospaced))
                         .padding()
                         .background(Color(uiColor: .secondarySystemGroupedBackground))
@@ -62,10 +62,10 @@ struct PaywallView: View {
                         .autocapitalization(.allCharacters)
                         .disableAutocorrection(true)
                     
-                    if showError {
+                    if let error = errorMessage {
                         HStack {
                             Image(systemName: "exclamationmark.triangle.fill")
-                            Text("Неверный формат ключа")
+                            Text(error)
                         }
                         .font(.caption)
                         .foregroundColor(.red)
@@ -96,7 +96,7 @@ struct PaywallView: View {
                 // Safe Footer
                 VStack(spacing: 16) {
                     Button("Где найти ключ?") {
-                        if let url = URL(string: "https://t.me/AiReaderBot") {
+                        if let url = URL(string: "https://t.me/RuneReader_bot") {
                             UIApplication.shared.open(url)
                         }
                     }
@@ -111,24 +111,24 @@ struct PaywallView: View {
     
     private func activateKey() {
         isChecking = true
+        errorMessage = nil
         
         Task {
             do {
                 let success = try await licenseService.activate(key: inputKey)
                 await MainActor.run {
                     if success {
-                        showError = false
                         UINotificationFeedbackGenerator().notificationOccurred(.success)
                         dismiss()
                     } else {
-                        showError = true
+                        errorMessage = "Не удалось активировать ключ"
                         UINotificationFeedbackGenerator().notificationOccurred(.error)
                     }
                     isChecking = false
                 }
             } catch {
                 await MainActor.run {
-                    showError = true // Could show specific error message if UI allowed
+                    errorMessage = error.localizedDescription
                     UINotificationFeedbackGenerator().notificationOccurred(.error)
                     isChecking = false
                 }

@@ -19,6 +19,17 @@ struct LicenseSettingsView: View {
                     }
                 }
                 
+
+                
+                if let expirationDate = licenseService.expirationDate {
+                    HStack {
+                        Text("Действует до")
+                        Spacer()
+                        Text(expirationDate.formatted(date: .long, time: .omitted))
+                            .foregroundColor(.secondary)
+                    }
+                }
+                
                 if let key = licenseService.licenseKey {
                     HStack {
                         Text("Ключ доступа")

@@ -11,9 +11,11 @@ class LicenseService: ObservableObject {
     
     @Published private(set) var licenseKey: String?
     @Published private(set) var isPro: Bool = false
+    @Published private(set) var expirationDate: Date?
     
     private let keychainAccount = "AiReaderLicenseKey"
     private let iCloudKey = "AiReaderLicenseKey_iCloud"
+    private let expirationDateKey = "AiReaderLicenseExpirationDate"
     
     /// Returns the iCloud KVS store if available (entitlement configured), nil otherwise.
     private var iCloudStore: NSUbiquitousKeyValueStore? {
@@ -30,6 +32,7 @@ class LicenseService: ObservableObject {
     private init() {
         // Load initially from Keychain, then check iCloud
         self.loadFromKeychain()
+        self.loadExpirationDate()
         
         // Try to set up iCloud sync (will gracefully fail if entitlement missing)
         setupCloudSync()
@@ -57,8 +60,6 @@ class LicenseService: ObservableObject {
     
     // MARK: - Public API
     
-    // MARK: - Public API
-    
     /// The unique device identifier used for license binding.
     var deviceId: String {
         if let stored = UserDefaults.standard.string(forKey: "AiReaderDeviceId") {
@@ -83,6 +84,12 @@ class LicenseService: ObservableObject {
             case .invalidKey: return "Ключ недействителен или заблокирован"
             }
         }
+    }
+    
+    struct ActivationResponse: Codable {
+        let status: String
+        let expires_at: String?
+        let message: String?
     }
     
     /// Activates the app with a given key via the proxy server.
@@ -122,10 +129,30 @@ class LicenseService: ObservableObject {
                 throw ActivationError.serverError(httpResponse.statusCode, errorText)
             }
             
+            // Try to parse response
+            let decoder = JSONDecoder()
+            let activationResponse = try? decoder.decode(ActivationResponse.self, from: data)
+            
+            // Parse expiration date format: 2026-01-14T14:53:13.340Z
+            var newExpirationDate: Date? = nil
+            if let dateString = activationResponse?.expires_at {
+                 let isoFormatter = ISO8601DateFormatter()
+                 isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                 newExpirationDate = isoFormatter.date(from: dateString)
+                 
+                 // Fallback if fractional seconds are missing or different format
+                 if newExpirationDate == nil {
+                     isoFormatter.formatOptions = [.withInternetDateTime]
+                     newExpirationDate = isoFormatter.date(from: dateString)
+                 }
+            }
+            
             // Activation successful
             await MainActor.run {
                 self.licenseKey = trimmedKey
                 self.isPro = true
+                self.expirationDate = newExpirationDate
+                self.saveExpirationDate(newExpirationDate)
                 self.saveToKeychain(key: trimmedKey)
                 self.saveToCloud(key: trimmedKey)
             }
@@ -143,12 +170,26 @@ class LicenseService: ObservableObject {
     func removeKey() {
         self.licenseKey = nil
         self.isPro = false
+        self.expirationDate = nil
+        self.removeExpirationDate()
         
         deleteFromKeychain()
         removeFromCloud()
     }
     
     // MARK: - Internal Logic
+    
+    private func saveExpirationDate(_ date: Date?) {
+        UserDefaults.standard.set(date, forKey: expirationDateKey)
+    }
+    
+    private func loadExpirationDate() {
+        self.expirationDate = UserDefaults.standard.object(forKey: expirationDateKey) as? Date
+    }
+    
+    private func removeExpirationDate() {
+        UserDefaults.standard.removeObject(forKey: expirationDateKey)
+    }
     
     private func validateKey(_ key: String) -> Bool {
         // TODO: Add robust validation logic (e.g. format check)
