@@ -110,6 +110,9 @@ struct AboutView: View {
                     appearContent = true
                 }
             }
+            .task {
+                await licenseService.checkStatus()
+            }
         }
     }
     

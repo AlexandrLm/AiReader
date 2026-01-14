@@ -60,6 +60,7 @@ enum AppConfiguration {
         
         static var translateEndpoint: String { "\(baseURL)/api/v1/translate" }
         static var activateEndpoint: String { "\(baseURL)/api/v1/activate" }
+        static var checkKeyStatusEndpoint: String { "\(baseURL)/api/v1/keys/status" }
         
         /// Default target language for translations
         static let defaultTargetLanguage = "ru"

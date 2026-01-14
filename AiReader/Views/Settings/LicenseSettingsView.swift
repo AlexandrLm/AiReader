@@ -21,12 +21,17 @@ struct LicenseSettingsView: View {
                 
 
                 
-                if let expirationDate = licenseService.expirationDate {
+                if licenseService.isPro {
                     HStack {
                         Text("Действует до")
                         Spacer()
-                        Text(expirationDate.formatted(date: .long, time: .omitted))
-                            .foregroundColor(.secondary)
+                        if let expirationDate = licenseService.expirationDate {
+                            Text(expirationDate.formatted(date: .long, time: .omitted))
+                                .foregroundColor(.secondary)
+                        } else {
+                            Text("Бессрочно")
+                                .foregroundColor(.secondary)
+                        }
                     }
                 }
                 
@@ -62,19 +67,22 @@ struct LicenseSettingsView: View {
                 }
             }
             
-            if !licenseService.isPro {
-                Section {
-                    Button("Управление аккаунтом") {
-                        if let url = URL(string: "https://t.me/AiReaderBot") {
-                            UIApplication.shared.open(url)
-                        }
+            Section {
+                Button(licenseService.isPro ? "Продлить подписку" : "Получить ключ") {
+                    if let url = URL(string: "https://t.me/RuneReader_bot") {
+                        UIApplication.shared.open(url)
                     }
                 }
+            } footer: {
+                Text("Управление подпиской и ключами осуществляется через Telegram-бота.")
             }
         }
         .navigationTitle("Авторизация")
         .sheet(isPresented: $showingPaywall) {
             PaywallView()
+        }
+        .task {
+            await licenseService.checkStatus()
         }
     }
     

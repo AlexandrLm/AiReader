@@ -166,6 +166,83 @@ class LicenseService: ObservableObject {
         }
     }
     
+    struct KeyStatusResponse: Codable {
+        let is_valid: Bool
+        let expires_at: String?
+        let status: String?
+    }
+    
+    /// Checks the current status of the license key from the server
+    func checkStatus() async {
+        guard let key = licenseKey else { return }
+        
+        guard var components = URLComponents(string: AppConfiguration.API.checkKeyStatusEndpoint) else { return }
+        components.queryItems = [URLQueryItem(name: "key", value: key)]
+        
+        guard let url = components.url else { return }
+        
+        do {
+            let (data, response) = try await URLSession.shared.data(from: url)
+            
+            guard let httpResponse = response as? HTTPURLResponse else { return }
+            
+            if httpResponse.statusCode == 200 {
+                let decoder = JSONDecoder()
+                if let statusResponse = try? decoder.decode(KeyStatusResponse.self, from: data) {
+                    
+                    var newExpirationDate: Date? = nil
+                    if let dateString = statusResponse.expires_at {
+                         // 1. Try ISO8601 with fractional seconds
+                         let isoFormatter = ISO8601DateFormatter()
+                         isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                         newExpirationDate = isoFormatter.date(from: dateString)
+                         
+                         // 2. Try ISO8601 standard
+                         if newExpirationDate == nil {
+                             isoFormatter.formatOptions = [.withInternetDateTime]
+                             newExpirationDate = isoFormatter.date(from: dateString)
+                         }
+                         
+                         // 3. Try manual formatter for slight variations
+                         if newExpirationDate == nil {
+                             let formatter = DateFormatter()
+                             formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSSSS" // Python might return this
+                             formatter.locale = Locale(identifier: "en_US_POSIX")
+                             formatter.timeZone = TimeZone(secondsFromGMT: 0)
+                             newExpirationDate = formatter.date(from: dateString)
+                         }
+
+                         // 4. Try simple SQL format
+                         if newExpirationDate == nil {
+                            let formatter = DateFormatter()
+                            formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+                            formatter.locale = Locale(identifier: "en_US_POSIX")
+                            formatter.timeZone = TimeZone(secondsFromGMT: 0)
+                            newExpirationDate = formatter.date(from: dateString)
+                         }
+                         
+                         print("LicenseService: Parsed date string '\(dateString)' -> \(String(describing: newExpirationDate))")
+                    }
+                    
+                    await MainActor.run {
+                        self.isPro = statusResponse.is_valid
+                        self.expirationDate = newExpirationDate
+                        self.saveExpirationDate(newExpirationDate)
+                        
+                        if !statusResponse.is_valid {
+                            Log.license.warning("License key is no longer valid")
+                        }
+                    }
+                }
+            } else if httpResponse.statusCode == 422 {
+                // Validation error, maybe key format changed or invalid
+                Log.license.error("License validation error")
+            }
+        } catch {
+            Log.license.error("Failed to check license status: \(error.localizedDescription)")
+        }
+    }
+    
     /// Removes the license key (log out / reset).
     func removeKey() {
         self.licenseKey = nil
