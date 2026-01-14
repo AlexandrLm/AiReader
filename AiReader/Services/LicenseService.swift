@@ -2,6 +2,7 @@ import Foundation
 import Security
 import Combine
 import os
+import UserNotifications
 
 /// Service responsible for managing the Pro access license key.
 /// Handles storage in Keychain (secure local) and iCloud (sync).
@@ -70,6 +71,65 @@ class LicenseService: ObservableObject {
         return newId
     }
     
+    
+    // MARK: - Notifications & Helpers
+    
+    var daysRemaining: Int? {
+        guard let expiration = expirationDate else { return nil }
+        let calendar = Calendar.current
+        let components = calendar.dateComponents([.day], from: Date(), to: expiration)
+        return components.day
+    }
+    
+    func requestNotificationPermission() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
+            if let error = error {
+                Log.license.error("Notification permission error: \(error.localizedDescription)")
+            }
+        }
+    }
+    
+    private func scheduleExpirationNotifications(for expiration: Date) {
+        // Clear existing to avoid duplicates
+        cancelNotifications()
+        
+        let calendar = Calendar.current
+        let now = Date()
+        
+        // Schedule for 3 days before
+        if let threeDaysBefore = calendar.date(byAdding: .day, value: -3, to: expiration), threeDaysBefore > now {
+            scheduleNotification(at: threeDaysBefore, title: "Истекает подписка", body: "Ваша лицензия истекает через 3 дня. Продлите доступ, чтобы сохранить AI-функции.")
+        }
+        
+        // Schedule for 1 day before
+        if let oneDayBefore = calendar.date(byAdding: .day, value: -1, to: expiration), oneDayBefore > now {
+            scheduleNotification(at: oneDayBefore, title: "Подписка истекает завтра", body: "Не забудьте обновить лицензионный ключ для продолжения использования Rune Pro.")
+        }
+        
+        // Schedule for expiration day
+        if expiration > now {
+            scheduleNotification(at: expiration, title: "Лицензия истекла", body: "Срок действия вашего ключа закончился. Обновите подписку в настройках.")
+        }
+    }
+    
+    private func scheduleNotification(at date: Date, title: String, body: String) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        
+        let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+        
+        let request = UNNotificationRequest(identifier: "license_expiry_\(date.timeIntervalSince1970)", content: content, trigger: trigger)
+        
+        UNUserNotificationCenter.current().add(request)
+    }
+    
+    private func cancelNotifications() {
+        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+    }
+
     enum ActivationError: LocalizedError {
         case invalidFormat
         case networkError(String)
@@ -134,17 +194,10 @@ class LicenseService: ObservableObject {
             let activationResponse = try? decoder.decode(ActivationResponse.self, from: data)
             
             // Parse expiration date format: 2026-01-14T14:53:13.340Z
+            // Parse expiration date format: 2026-01-14T14:53:13.340Z
             var newExpirationDate: Date? = nil
             if let dateString = activationResponse?.expires_at {
-                 let isoFormatter = ISO8601DateFormatter()
-                 isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-                 newExpirationDate = isoFormatter.date(from: dateString)
-                 
-                 // Fallback if fractional seconds are missing or different format
-                 if newExpirationDate == nil {
-                     isoFormatter.formatOptions = [.withInternetDateTime]
-                     newExpirationDate = isoFormatter.date(from: dateString)
-                 }
+                 newExpirationDate = self.parseExpirationDate(dateString)
             }
             
             // Activation successful
@@ -155,6 +208,10 @@ class LicenseService: ObservableObject {
                 self.saveExpirationDate(newExpirationDate)
                 self.saveToKeychain(key: trimmedKey)
                 self.saveToCloud(key: trimmedKey)
+                
+                if let expiration = newExpirationDate {
+                    self.scheduleExpirationNotifications(for: expiration)
+                }
             }
             
             return true
@@ -192,42 +249,19 @@ class LicenseService: ObservableObject {
                     
                     var newExpirationDate: Date? = nil
                     if let dateString = statusResponse.expires_at {
-                         // 1. Try ISO8601 with fractional seconds
-                         let isoFormatter = ISO8601DateFormatter()
-                         isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-                         newExpirationDate = isoFormatter.date(from: dateString)
-                         
-                         // 2. Try ISO8601 standard
-                         if newExpirationDate == nil {
-                             isoFormatter.formatOptions = [.withInternetDateTime]
-                             newExpirationDate = isoFormatter.date(from: dateString)
-                         }
-                         
-                         // 3. Try manual formatter for slight variations
-                         if newExpirationDate == nil {
-                             let formatter = DateFormatter()
-                             formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSSSS" // Python might return this
-                             formatter.locale = Locale(identifier: "en_US_POSIX")
-                             formatter.timeZone = TimeZone(secondsFromGMT: 0)
-                             newExpirationDate = formatter.date(from: dateString)
-                         }
-
-                         // 4. Try simple SQL format
-                         if newExpirationDate == nil {
-                            let formatter = DateFormatter()
-                            formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-                            formatter.locale = Locale(identifier: "en_US_POSIX")
-                            formatter.timeZone = TimeZone(secondsFromGMT: 0)
-                            newExpirationDate = formatter.date(from: dateString)
-                         }
-                         
-                         print("LicenseService: Parsed date string '\(dateString)' -> \(String(describing: newExpirationDate))")
+                        newExpirationDate = self.parseExpirationDate(dateString)
                     }
+                    
+                    print("LicenseService: Checked status. Date: \(String(describing: newExpirationDate))")
                     
                     await MainActor.run {
                         self.isPro = statusResponse.is_valid
                         self.expirationDate = newExpirationDate
                         self.saveExpirationDate(newExpirationDate)
+                        
+                        if let expiration = newExpirationDate {
+                             self.scheduleExpirationNotifications(for: expiration)
+                        }
                         
                         if !statusResponse.is_valid {
                             Log.license.warning("License key is no longer valid")
@@ -242,6 +276,60 @@ class LicenseService: ObservableObject {
             Log.license.error("Failed to check license status: \(error.localizedDescription)")
         }
     }
+
+private func parseExpirationDate(_ dateString: String) -> Date? {
+    var newExpirationDate: Date? = nil
+    
+    // 1. Try ISO8601 with fractional seconds
+    let isoFormatter = ISO8601DateFormatter()
+    isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    newExpirationDate = isoFormatter.date(from: dateString)
+    
+    // 2. Try ISO8601 standard
+    if newExpirationDate == nil {
+        isoFormatter.formatOptions = [.withInternetDateTime]
+        newExpirationDate = isoFormatter.date(from: dateString)
+    }
+    
+    // 3. Try manual formatter for slight variations (Python Default)
+    if newExpirationDate == nil {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSSSS"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        newExpirationDate = formatter.date(from: dateString)
+    }
+    
+    // 3.1 Try 3 digits fractional
+    if newExpirationDate == nil {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSS"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        newExpirationDate = formatter.date(from: dateString)
+    }
+
+    // 4. Try simple SQL format
+    if newExpirationDate == nil {
+       let formatter = DateFormatter()
+       formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+       formatter.locale = Locale(identifier: "en_US_POSIX")
+       formatter.timeZone = TimeZone(secondsFromGMT: 0)
+       newExpirationDate = formatter.date(from: dateString)
+    }
+    
+    // 5. Fallback: Try removing fractional part if nothing else works
+    if newExpirationDate == nil {
+        let truncated = dateString.components(separatedBy: ".").first ?? dateString
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        newExpirationDate = formatter.date(from: truncated)
+    }
+    
+    return newExpirationDate
+}
     
     /// Removes the license key (log out / reset).
     func removeKey() {
@@ -249,6 +337,7 @@ class LicenseService: ObservableObject {
         self.isPro = false
         self.expirationDate = nil
         self.removeExpirationDate()
+        self.cancelNotifications()
         
         deleteFromKeychain()
         removeFromCloud()
