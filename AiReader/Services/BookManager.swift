@@ -93,6 +93,9 @@ class BookManager: ObservableObject {
                  }
                  
                  do {
+                     // CACHE: Save fast JSON format
+                     try saveToCache(content: content, for: newBook)
+                     
                      try await databaseService.saveBook(newBook, content: content)
                      await loadBooks()
                      return true
@@ -112,6 +115,20 @@ class BookManager: ObservableObject {
         }
     }
     
+    // MARK: - Caching Logic
+    
+    private func getCachedContentURL(for book: Book) -> URL {
+        let cacheDir = documentsDirectory.appendingPathComponent("BookCache")
+        try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
+        return cacheDir.appendingPathComponent("\(book.id.uuidString).json")
+    }
+    
+    private func saveToCache(content: BookContent, for book: Book) throws {
+        let cacheURL = getCachedContentURL(for: book)
+        let data = try JSONEncoder().encode(content)
+        try data.write(to: cacheURL)
+    }
+
     private func parseImportedBook(at url: URL, fileName: String) async -> Result<(Book, BookContent), Error> {
         return await MainActor.run {
             guard let parser = ParserFactory.parser(for: url),
@@ -165,6 +182,10 @@ class BookManager: ObservableObject {
         do {
             try FileManager.default.removeItem(at: book.url)
             try? FileManager.default.removeItem(at: book.coverUrl)
+            
+            // Remove cache
+            try? FileManager.default.removeItem(at: getCachedContentURL(for: book))
+            
             coverCache.removeObject(forKey: book.fileName as NSString)
             
             books.removeAll { $0.id == book.id }
@@ -214,10 +235,25 @@ class BookManager: ObservableObject {
     }
     
     func loadContent(for book: Book) async -> BookContent? {
+        let cacheURL = getCachedContentURL(for: book)
+        
+        // A. Try fast JSON load
+        if let data = try? Data(contentsOf: cacheURL),
+           let content = try? JSONDecoder().decode(BookContent.self, from: data) {
+            Log.general.info("Fast loaded from JSON cache")
+            return content
+        }
+        
+        // B. Fallback to parsing original
+        Log.general.warning("Cache missing, parsing original file...")
         guard let parser = ParserFactory.parser(for: book.url),
               let (_, content) = parser.parse(at: book.url) else {
             return nil
         }
+        
+        // Restore cache for next time
+        try? saveToCache(content: content, for: book)
+        
         return content
     }
     
