@@ -31,7 +31,11 @@ class TranslationManager: ObservableObject {
     @Published var chapterTranslationProgress: [Int: Double] = [:]
     
     /// Target language for translations (e.g. "ru", "en", "de")
-    var targetLanguage: String = AppConfiguration.API.defaultTargetLanguage
+    @Published var targetLanguage: String = UserDefaults.standard.string(forKey: "targetTranslationLanguage") ?? AppConfiguration.API.defaultTargetLanguage {
+        didSet {
+            UserDefaults.standard.set(targetLanguage, forKey: "targetTranslationLanguage")
+        }
+    }
     
     private let service = TranslationService()
     private var bookId: UUID?

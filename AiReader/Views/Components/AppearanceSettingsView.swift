@@ -563,6 +563,9 @@ private extension AppearanceSettingsView {
     var translationTab: some View {
         ScrollView {
             VStack(spacing: 20) {
+                // Language selection
+                languageSection
+                
                 // Display mode
                 translationModeSection
                 
@@ -574,6 +577,41 @@ private extension AppearanceSettingsView {
         }
     }
     
+    var languageSection: some View {
+        SettingsCard(title: "Язык перевода", icon: "text.bubble.fill") {
+            Menu {
+                Picker("Выберите язык", selection: $translationManager.targetLanguage) {
+                    ForEach(AppConfiguration.Language.allCases) { lang in
+                        Text("\(lang.flag) \(lang.displayName)")
+                            .tag(lang.rawValue)
+                    }
+                }
+            } label: {
+                HStack {
+                    Text("На какой язык переводить")
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                    
+                    Spacer()
+                    
+                    if let selectedLang = AppConfiguration.Language(rawValue: translationManager.targetLanguage) {
+                        HStack(spacing: 8) {
+                            Text(selectedLang.displayName)
+                                .font(.subheadline.weight(.medium))
+                            Text(selectedLang.flag)
+                                .font(.subheadline)
+                        }
+                        .foregroundStyle(.blue)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color.blue.opacity(0.1))
+                        .clipShape(Capsule())
+                    }
+                }
+            }
+        }
+    }
+
     var translationModeSection: some View {
         SettingsCard(title: "Режим отображения", icon: "globe") {
             VStack(spacing: 14) {
