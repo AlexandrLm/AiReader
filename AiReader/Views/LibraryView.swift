@@ -21,13 +21,6 @@ enum LibrarySortOption: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-enum LibraryDisplayMode: String, CaseIterable {
-    case grid, list
-    
-    var toggleIcon: String {
-        self == .grid ? "list.bullet" : "square.grid.2x2"
-    }
-}
 
 // MARK: - LibraryView
 
@@ -39,7 +32,6 @@ struct LibraryView: View {
     @State private var searchText = ""
     @State private var selectedFilter: LibraryFilter = .all
     @State private var sortOption: LibrarySortOption = .recent
-    @State private var displayMode: LibraryDisplayMode = .grid
     @State private var showAbout = false
     @State private var toast: ToastItem?
     @State private var isImporting = false
@@ -54,10 +46,6 @@ struct LibraryView: View {
         formatter.locale = Locale(identifier: "ru_RU")
         return formatter
     }()
-    
-    private let columns = [
-        GridItem(.adaptive(minimum: 150, maximum: 180), spacing: 24, alignment: .top)
-    ]
     
     private var filteredAndSortedBooks: [Book] {
         var books = bookManager.books
@@ -279,29 +267,16 @@ private extension LibraryView {
             
             Spacer()
             
-            HStack(spacing: 16) {
-                Button {
-                    Haptics.selection()
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                        displayMode = displayMode == .grid ? .list : .grid
+            Menu {
+                Picker("Сортировка", selection: $sortOption) {
+                    ForEach(LibrarySortOption.allCases) { option in
+                        Text(option.rawValue).tag(option)
                     }
-                } label: {
-                    Image(systemName: displayMode.toggleIcon)
-                        .font(.title2)
-                        .foregroundColor(.blue)
                 }
-                
-                Menu {
-                    Picker("Сортировка", selection: $sortOption) {
-                        ForEach(LibrarySortOption.allCases) { option in
-                            Text(option.rawValue).tag(option)
-                        }
-                    }
-                } label: {
-                    Image(systemName: "arrow.up.arrow.down.circle")
-                        .font(.title2)
-                        .foregroundColor(.blue)
-                }
+            } label: {
+                Image(systemName: "arrow.up.arrow.down.circle")
+                    .font(.title2)
+                    .foregroundColor(.blue)
             }
         }
         .padding(.horizontal)
@@ -311,50 +286,32 @@ private extension LibraryView {
     var booksContent: some View {
         let books = filteredAndSortedBooks
         
-        switch displayMode {
-        case .grid:
-            LazyVGrid(columns: columns, spacing: 30) {
-                ForEach(Array(books.enumerated()), id: \.element.id) { index, book in
-                    bookLink(book: book, index: index) {
-                        BookGridItem(book: book)
+        LazyVStack(spacing: 12) {
+            ForEach(books) { book in
+                NavigationLink(destination: ReaderView(book: book)) {
+                    BookListItem(book: book)
+                }
+                .buttonStyle(ScaleButtonStyle())
+                .contextMenu {
+                    Button(role: .destructive) {
+                        Haptics.medium()
+                        bookToDelete = book
+                        showDeleteConfirmation = true
+                    } label: {
+                        Label("Удалить", systemImage: "trash")
+                    }
+                    
+                    Button {
+                        Haptics.light()
+                        // Mark as finished toggle
+                    } label: {
+                        Label(book.isFinished ? "Отметить непрочитанной" : "Отметить прочитанной", systemImage: book.isFinished ? "book.closed" : "checkmark.circle")
                     }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 100)
-            
-        case .list:
-            List {
-                ForEach(Array(books.enumerated()), id: \.element.id) { index, book in
-                    NavigationLink(destination: ReaderView(book: book)) {
-                        BookListItem(book: book)
-                    }
-                    .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
-                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button(role: .destructive) {
-                            Haptics.medium()
-                            bookToDelete = book
-                            showDeleteConfirmation = true
-                        } label: {
-                            Label("Удалить", systemImage: "trash")
-                        }
-                    }
-                    .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                        Button {
-                            Haptics.light()
-                            // Mark as finished toggle
-                        } label: {
-                            Label(book.isFinished ? "Не прочитано" : "Прочитано", systemImage: book.isFinished ? "book.closed" : "checkmark.circle")
-                        }
-                        .tint(.green)
-                    }
-                }
-            }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .padding(.bottom, 60)
         }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 100)
     }
     
     func bookLink<Content: View>(
@@ -551,73 +508,67 @@ struct HeroBookCard: View {
     @State private var isAppearing = false
     
     var body: some View {
-        ZStack {
-            gradientBackground
-            
-            // Glassmorphism overlay
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(.ultraThinMaterial.opacity(0.3))
-                .blur(radius: 0.5)
-            
-            cardContent
-        }
-        .frame(height: 180)
-        .padding(.horizontal)
-        .shadow(color: gradientColors.start.opacity(0.4), radius: 20, y: 12)
-        .scaleEffect(isAppearing ? 1.0 : 0.95)
-        .opacity(isAppearing ? 1.0 : 0)
-        .task(id: book.id) { 
-            await updateGradient()
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) {
-                isAppearing = true
+        cardContent
+            .background(gradientBackground)
+            .padding(.horizontal)
+            .shadow(color: gradientColors.start.opacity(0.4), radius: 20, y: 12)
+            .scaleEffect(isAppearing ? 1.0 : 0.95)
+            .opacity(isAppearing ? 1.0 : 0)
+            .task(id: book.id) {
+                await updateGradient()
+                withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) {
+                    isAppearing = true
+                }
             }
-        }
     }
     
     private var gradientBackground: some View {
-        GeometryReader { _ in
+        GeometryReader { proxy in
             ZStack {
                 LinearGradient(
                     colors: [gradientColors.start, gradientColors.end],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
-                .animation(.easeInOut(duration: 0.5), value: gradientColors.start)
                 
                 // Animated decorative circles
                 Circle()
                     .fill(gradientColors.start.opacity(0.5))
                     .frame(width: 220, height: 220)
                     .blur(radius: 70)
-                    .offset(x: -60, y: -60)
+                    .position(x: 40, y: 40)
                 
                 Circle()
                     .fill(gradientColors.end.opacity(0.5))
                     .frame(width: 200, height: 200)
                     .blur(radius: 70)
-                    .offset(x: 120, y: 90)
+                    .position(x: proxy.size.width - 40, y: proxy.size.height - 40)
                 
                 // Subtle noise texture effect
                 Circle()
                     .fill(.white.opacity(0.1))
                     .frame(width: 100, height: 100)
                     .blur(radius: 40)
-                    .offset(x: 50, y: -20)
+                    .position(x: proxy.size.width / 2, y: 40)
+                    
+                // Glassmorphism overlay
+                Rectangle()
+                    .fill(.ultraThinMaterial.opacity(0.3))
             }
-            .mask(RoundedRectangle(cornerRadius: 28, style: .continuous))
         }
+        .mask(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
     
     private var cardContent: some View {
-        HStack(spacing: 24) {
-            BookCoverView(book: book, size: CGSize(width: 90, height: 135))
-                .shadow(color: .black.opacity(0.3), radius: 15, y: 10)
+        HStack(spacing: 16) {
+            BookCoverView(book: book, size: CGSize(width: 70, height: 105))
+                .shadow(color: .black.opacity(0.3), radius: 10, y: 8)
                 .overlay(
                     RoundedRectangle(cornerRadius: 8)
                         .stroke(.white.opacity(0.2), lineWidth: 1)
                 )
             
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(book.title)
                     .font(.title3)
                     .fontWeight(.bold)
@@ -625,6 +576,7 @@ struct HeroBookCard: View {
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                     .shadow(color: .black.opacity(0.3), radius: 3)
+                    .fixedSize(horizontal: false, vertical: true)
                 
                 Text(book.author)
                     .font(.subheadline)
@@ -632,13 +584,14 @@ struct HeroBookCard: View {
                     .foregroundColor(.white.opacity(0.85))
                     .lineLimit(1)
                 
-                Spacer()
+                Spacer(minLength: 8)
                 
                 progressSection
             }
-            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 6)
         }
-        .padding(24)
+        .padding(16)
     }
     
     private var progressSection: some View {
@@ -703,61 +656,6 @@ struct HeroBookCard: View {
 
 // MARK: - BookGridItem
 
-struct BookGridItem: View {
-    let book: Book
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ZStack(alignment: .topTrailing) {
-                BookCoverView(book: book, size: CGSize(width: 160, height: 240))
-                    .aspectRatio(2/3, contentMode: .fill)
-                    .cornerRadius(16)
-                    .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
-                
-                if book.isFinished {
-                    finishedBadge
-                }
-            }
-            
-            bookInfo
-        }
-    }
-    
-    private var finishedBadge: some View {
-        Image(systemName: "checkmark.circle.fill")
-            .font(.title2)
-            .foregroundColor(.green)
-            .background(Circle().fill(Color.white).padding(2))
-            .padding(8)
-    }
-    
-    private var bookInfo: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(book.title)
-                .font(.system(.subheadline, design: .rounded))
-                .fontWeight(.bold)
-                .foregroundColor(.primary)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-                .frame(height: 40, alignment: .topLeading)
-            
-            Text(book.author)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .lineLimit(1)
-            
-            if book.progress > 0 && !book.isFinished {
-                ProgressView(value: book.progress)
-                    .progressViewStyle(LinearProgressViewStyle())
-                    .tint(.blue)
-                    .scaleEffect(x: 1, y: 2, anchor: .center)
-                    .frame(height: 4)
-                    .padding(.top, 4)
-            }
-        }
-        .padding(.horizontal, 4)
-    }
-}
 
 // MARK: - BookListItem
 
@@ -766,60 +664,89 @@ struct BookListItem: View {
     
     var body: some View {
         HStack(spacing: 16) {
-            BookCoverView(book: book, size: CGSize(width: 60, height: 90))
-                .shadow(color: .black.opacity(0.1), radius: 4, y: 2)
+            // Увеличенная обложка
+            BookCoverView(book: book, size: CGSize(width: 70, height: 105))
+                .shadow(color: .black.opacity(0.15), radius: 6, y: 3)
             
-            bookInfo
+            VStack(alignment: .leading, spacing: 8) {
+                // Название книги
+                Text(book.title)
+                    .font(.system(.headline, design: .rounded))
+                    .fontWeight(.bold)
+                    .foregroundColor(.primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                
+                // Автор
+                Text(book.author)
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                
+                Spacer()
+                
+                // Прогресс
+                if book.progress > 0 {
+                    HStack(spacing: 10) {
+                        // Кастомный прогресс-бар
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule()
+                                    .fill(Color.blue.opacity(0.15))
+                                
+                                Capsule()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [.blue, .blue.opacity(0.7)],
+                                            startPoint: .leading,
+                                            endPoint: .trailing
+                                        )
+                                    )
+                                    .frame(width: geo.size.width * book.progress)
+                            }
+                        }
+                        .frame(height: 6)
+                        .frame(maxWidth: 100)
+                        
+                        Text("\(Int(book.progress * 100))%")
+                            .font(.caption.bold())
+                            .foregroundColor(.blue)
+                            .monospacedDigit()
+                    }
+                }
+            }
+            .padding(.vertical, 4)
             
             Spacer()
             
-            statusIndicator
-        }
-        .padding(12)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .cornerRadius(16)
-    }
-    
-    private var bookInfo: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(book.title)
-                .font(.system(.body, design: .rounded))
-                .fontWeight(.semibold)
-                .foregroundColor(.primary)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-            
-            Text(book.author)
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-                .lineLimit(1)
-            
-            if book.progress > 0 {
-                HStack(spacing: 8) {
-                    ProgressView(value: book.progress)
-                        .progressViewStyle(LinearProgressViewStyle())
-                        .tint(.blue)
-                        .frame(maxWidth: 120)
-                    
-                    Text("\(Int(book.progress * 100))%")
+            // Статус
+            VStack {
+                if book.isFinished {
+                    Image(systemName: "checkmark.seal.fill")
+                        .font(.title2)
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [.green, .mint],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                } else {
+                    Image(systemName: "chevron.right")
                         .font(.caption)
-                        .foregroundColor(.secondary)
+                        .foregroundColor(.secondary.opacity(0.5))
                 }
             }
         }
-    }
-    
-    @ViewBuilder
-    private var statusIndicator: some View {
-        if book.isFinished {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.title3)
-                .foregroundColor(.green)
-        } else {
-            Image(systemName: "chevron.right")
-                .font(.caption)
-                .foregroundColor(.gray.opacity(0.5))
-        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(Color.primary.opacity(0.04), lineWidth: 1)
+        )
     }
 }
 
