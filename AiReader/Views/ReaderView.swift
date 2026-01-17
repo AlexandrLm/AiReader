@@ -322,10 +322,10 @@ private struct ReaderSheetModifiers: ViewModifier {
                 chapters: content.chapters,
                 currentParagraphIndex: viewModel.currentVisibleIndex,
                 totalParagraphs: content.paragraphs.count,
-                onSelect: { index in
+                onSelect: { chapterIndex, paragraphIndex in
                     viewModel.showTOC = false
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                        viewModel.navigateToParagraph(index, isPagedMode: isPagedMode)
+                        viewModel.navigateToChapter(chapterIndex, paragraphIndex: paragraphIndex, isPagedMode: isPagedMode)
                     }
                 }
             )

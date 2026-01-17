@@ -4,7 +4,8 @@ struct ChaptersView: View {
     let chapters: [Chapter]
     let currentParagraphIndex: Int
     let totalParagraphs: Int
-    let onSelect: (Int) -> Void
+    /// Callback with (chapterIndex, paragraphIndex) for smart navigation
+    let onSelect: (Int, Int) -> Void
     
     @Environment(\.dismiss) private var dismiss
     @State private var searchText = ""
@@ -62,7 +63,7 @@ struct ChaptersView: View {
                                 progress: progress,
                                 onSelect: {
                                     Haptics.light()
-                                    onSelect(chapter.startIndex)
+                                    onSelect(idx, chapter.startIndex)
                                     dismiss()
                                 }
                             )
@@ -109,7 +110,9 @@ struct ChaptersView: View {
     private func currentChapterBanner(_ chapter: Chapter) -> some View {
         Button {
             Haptics.light()
-            onSelect(chapter.startIndex)
+            if let chapterIdx = chapters.firstIndex(where: { $0.id == chapter.id }) {
+                onSelect(chapterIdx, chapter.startIndex)
+            }
             dismiss()
         } label: {
             HStack(spacing: 12) {
@@ -280,7 +283,7 @@ struct ChapterRow: View {
         ],
         currentParagraphIndex: 75,
         totalParagraphs: 200,
-        onSelect: { _ in }
+        onSelect: { _, _ in }
     )
 }
 
@@ -289,6 +292,6 @@ struct ChapterRow: View {
         chapters: [],
         currentParagraphIndex: 0,
         totalParagraphs: 100,
-        onSelect: { _ in }
+        onSelect: { _, _ in }
     )
 }

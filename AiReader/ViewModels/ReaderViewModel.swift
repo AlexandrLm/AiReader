@@ -13,6 +13,9 @@ class ReaderViewModel: ObservableObject {
     @Published var isPaginationCalculating = false
     @Published var paginationStatusMessage: String = ""
     
+    // MARK: - Smart Chapter Navigation Index
+    private var chapterToPageIndex: [Int: Int] = [:]
+    
     @Published var unifiedTextStorage: NSTextStorage?
     @Published var paragraphRanges: [NSRange] = []
     var paragraphIndexMap: [UUID: Int] = [:]
@@ -113,6 +116,7 @@ class ReaderViewModel: ObservableObject {
         self.isPaginationCalculating = false
         
         restorePageIndex()
+        buildChapterIndex()
     }
     
     func prepareUnifiedContent(settings: ReaderSettings, theme: ReaderTheme, translations: [UUID: String] = [:], showLoading: Bool = true) async {
@@ -209,15 +213,72 @@ class ReaderViewModel: ObservableObject {
         saveProgressInternal(index)
         
         if isPagedMode {
-             if let pageIdx = pages.firstIndex(where: { $0.startParagraphIndex <= index && $0.endParagraphIndex >= index }) {
-                 currentPageIndex = pageIdx
-             } else if let pageIdx = pages.firstIndex(where: { $0.startParagraphIndex >= index }) {
-                 currentPageIndex = pageIdx
-             } else {
-                 currentPageIndex = max(0, pages.count - 1)
-             }
+            if let pageIdx = findPageIndex(forParagraph: index) {
+                currentPageIndex = pageIdx
+            } else {
+                currentPageIndex = max(0, pages.count - 1)
+            }
         } else {
             scrollTarget = index
+        }
+    }
+    
+    /// Navigate directly to a chapter using pre-computed index for O(1) lookup
+    func navigateToChapter(_ chapterIndex: Int, paragraphIndex: Int, isPagedMode: Bool) {
+        currentVisibleIndex = paragraphIndex
+        saveProgressInternal(paragraphIndex)
+        
+        if isPagedMode {
+            // Try cached O(1) lookup first
+            if let cachedPageIdx = chapterToPageIndex[chapterIndex] {
+                currentPageIndex = cachedPageIdx
+            } else if let pageIdx = findPageIndex(forParagraph: paragraphIndex) {
+                // Fallback to binary search O(log n)
+                currentPageIndex = pageIdx
+                // Cache for future use
+                chapterToPageIndex[chapterIndex] = pageIdx
+            } else {
+                currentPageIndex = max(0, pages.count - 1)
+            }
+        } else {
+            scrollTarget = paragraphIndex
+        }
+    }
+    
+    /// O(log n) page lookup using binary search - much faster than linear search for large books
+    private func findPageIndex(forParagraph paragraphIndex: Int) -> Int? {
+        guard !pages.isEmpty else { return nil }
+        
+        var low = 0
+        var high = pages.count - 1
+        
+        while low <= high {
+            let mid = (low + high) / 2
+            let page = pages[mid]
+            
+            if paragraphIndex >= page.startParagraphIndex &&
+               paragraphIndex <= page.endParagraphIndex {
+                return mid
+            } else if paragraphIndex < page.startParagraphIndex {
+                high = mid - 1
+            } else {
+                low = mid + 1
+            }
+        }
+        
+        // Fallback: return closest valid page
+        return min(max(0, low), pages.count - 1)
+    }
+    
+    /// Build chapter-to-page index after pagination for instant chapter navigation
+    private func buildChapterIndex() {
+        guard let content = bookContent else { return }
+        chapterToPageIndex.removeAll()
+        
+        for (chapterIdx, chapter) in content.chapters.enumerated() {
+            if let pageIdx = findPageIndex(forParagraph: chapter.startIndex) {
+                chapterToPageIndex[chapterIdx] = pageIdx
+            }
         }
     }
     
