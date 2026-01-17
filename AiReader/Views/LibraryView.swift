@@ -37,6 +37,8 @@ struct LibraryView: View {
     @State private var isImporting = false
     @State private var bookToDelete: Book?
     @State private var showDeleteConfirmation = false
+    @State private var cachedBooks: [Book] = []
+    @State private var cachedRecentBook: Book?
     
     @Namespace private var animation
     
@@ -48,6 +50,19 @@ struct LibraryView: View {
     }()
     
     private var filteredAndSortedBooks: [Book] {
+        cachedBooks
+    }
+    
+    private var recentlyReadBook: Book? {
+        cachedRecentBook
+    }
+    
+    private func updateCachedBooks() {
+        // Update recently read book
+        cachedRecentBook = bookManager.books
+            .filter { $0.lastReadDate != nil && !$0.isFinished }
+            .max { ($0.lastReadDate ?? .distantPast) < ($1.lastReadDate ?? .distantPast) }
+        
         var books = bookManager.books
         
         switch selectedFilter {
@@ -75,14 +90,7 @@ struct LibraryView: View {
             books.reverse()
         }
         
-        return books
-    }
-    
-    private var recentlyReadBook: Book? {
-        bookManager.books
-            .lazy
-            .filter { $0.lastReadDate != nil && !$0.isFinished }
-            .max { $0.lastReadDate! < $1.lastReadDate! }
+        cachedBooks = books
     }
     
     private var sectionTitle: String {
@@ -141,9 +149,22 @@ struct LibraryView: View {
         }
         .sheet(isPresented: $showAbout) { AboutView() }
         .toast($toast)
-        .task { await bookManager.preloadCovers(for: filteredAndSortedBooks) }
+        .task {
+            updateCachedBooks()
+            await bookManager.preloadCovers(for: filteredAndSortedBooks)
+        }
+        .onChange(of: bookManager.books) { _, _ in
+            updateCachedBooks()
+        }
         .onChange(of: selectedFilter) { _, _ in
+            updateCachedBooks()
             Task { await bookManager.preloadCovers(for: filteredAndSortedBooks) }
+        }
+        .onChange(of: sortOption) { _, _ in
+            updateCachedBooks()
+        }
+        .onChange(of: searchText) { _, _ in
+            updateCachedBooks()
         }
     }
 }
@@ -293,19 +314,22 @@ private extension LibraryView {
                 }
                 .buttonStyle(ScaleButtonStyle())
                 .contextMenu {
+                    Button {
+                        Haptics.light()
+                        toggleFinished(book)
+                    } label: {
+                        Label(
+                            book.isFinished ? "Отметить непрочитанной" : "Отметить прочитанной",
+                            systemImage: book.isFinished ? "book.closed" : "checkmark.circle"
+                        )
+                    }
+                    
                     Button(role: .destructive) {
                         Haptics.medium()
                         bookToDelete = book
                         showDeleteConfirmation = true
                     } label: {
                         Label("Удалить", systemImage: "trash")
-                    }
-                    
-                    Button {
-                        Haptics.light()
-                        // Mark as finished toggle
-                    } label: {
-                        Label(book.isFinished ? "Отметить непрочитанной" : "Отметить прочитанной", systemImage: book.isFinished ? "book.closed" : "checkmark.circle")
                     }
                 }
             }
@@ -314,30 +338,7 @@ private extension LibraryView {
         .padding(.bottom, 100)
     }
     
-    func bookLink<Content: View>(
-        book: Book,
-        index: Int,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        NavigationLink(destination: ReaderView(book: book)) {
-            content()
-        }
-        .buttonStyle(ScaleButtonStyle())
-        .transition(.asymmetric(
-            insertion: .scale(scale: 0.8).combined(with: .opacity),
-            removal: .opacity
-        ))
-        .accessibilityLabel("Открыть \(book.title)")
-        .accessibilityHint("Автор: \(book.author). Прогресс: \(Int(book.progress * 100)) процентов")
-        .contextMenu {
-            Button(role: .destructive) {
-                bookToDelete = book
-                showDeleteConfirmation = true
-            } label: {
-                Label("Удалить", systemImage: "trash")
-            }
-        }
-    }
+
     
     var floatingAddButton: some View {
         VStack {
@@ -443,6 +444,27 @@ private extension LibraryView {
 // MARK: - Actions
 
 private extension LibraryView {
+    
+    func toggleFinished(_ book: Book) {
+        let newPosition: Int
+        let message: String
+        
+        if book.isFinished {
+            // Mark as unread - reset position to 0
+            newPosition = 0
+            message = "Отмечена как непрочитанная"
+        } else {
+            // Mark as finished - set position to end
+            newPosition = book.totalParagraphs
+            message = "Отмечена как прочитанная"
+        }
+        
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            bookManager.saveProgress(for: book.id, position: newPosition, total: book.totalParagraphs)
+            updateCachedBooks()
+        }
+        toast = ToastItem(message: message, type: .success)
+    }
     
     func handleFileImport(_ result: Result<[URL], Error>) {
         switch result {
