@@ -183,13 +183,11 @@ struct LicenseSettingsView: View {
         VStack(spacing: 12) {
             if licenseService.isPro {
                 Button {
-                    if let url = URL(string: "https://t.me/RuneReader_bot") {
-                        UIApplication.shared.open(url)
-                    }
+                    UIApplication.shared.open(AppConfiguration.API.supportURL)
                 } label: {
                     HStack {
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                        Text("Продлить подписку")
+                        Image(systemName: "lifepbuoy")
+                        Text("Управление доступом")
                     }
                     .font(.headline)
                     .foregroundStyle(.white)
@@ -226,11 +224,9 @@ struct LicenseSettingsView: View {
                 }
                 
                 Button {
-                    if let url = URL(string: "https://t.me/RuneReader_bot") {
-                        UIApplication.shared.open(url)
-                    }
+                    UIApplication.shared.open(AppConfiguration.API.supportURL)
                 } label: {
-                    Text("Получить ключ")
+                    Text("Связаться с поддержкой")
                         .font(.headline)
                         .foregroundStyle(.blue)
                         .padding()

@@ -58,6 +58,12 @@ enum AppConfiguration {
         /// Change this to your production URL before release
         static let baseURL = "https://47f9b01a8358.ngrok-free.app"
         
+        /// Landing page URL for corporate access/help
+        static let landingURL = URL(string: "https://rune-app.com")!
+        
+        /// Support URL (Telegram bot)
+        static let supportURL = URL(string: "https://t.me/RuneReader_bot")!
+        
         static var translateEndpoint: String { "\(baseURL)/api/v1/translate" }
         static var activateEndpoint: String { "\(baseURL)/api/v1/activate" }
         static var checkKeyStatusEndpoint: String { "\(baseURL)/api/v1/keys/status" }

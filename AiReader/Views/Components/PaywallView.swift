@@ -73,11 +73,11 @@ struct PaywallView: View {
                             .animation(.spring(response: 0.6, dampingFraction: 0.7), value: appearAnimation)
                             
                             VStack(spacing: 12) {
-                                Text("Активация Rune")
+                                Text("Вход в аккаунт")
                                     .font(.system(size: 28, weight: .bold, design: .rounded))
                                     .foregroundStyle(.white)
                                 
-                                Text("Вставьте ключ доступа, чтобы разблокировать все возможности нейросетевого перевода.")
+                                Text("Введите ваш ключ доступа для активации PRO-функций.")
                                     .font(.system(size: 16, weight: .regular))
                                     .foregroundStyle(.white.opacity(0.7))
                                     .multilineTextAlignment(.center)
@@ -185,12 +185,12 @@ struct PaywallView: View {
                             .opacity(appearAnimation ? 1 : 0)
                             .animation(.easeOut(duration: 0.5).delay(0.3), value: appearAnimation)
                             
-                            Button(action: openBotLink) {
+                            Button(action: openHelpLink) {
                                 HStack(spacing: 4) {
-                                    Text("Нет ключа?")
+                                    Image(systemName: "questionmark.circle")
                                         .foregroundColor(.white.opacity(0.5))
-                                    Text("Получить в Telegram")
-                                        .foregroundColor(.blue)
+                                    Text("Нужна помощь с входом?")
+                                        .foregroundColor(.white.opacity(0.5))
                                 }
                                 .font(.subheadline)
                                 .fontWeight(.medium)
@@ -224,10 +224,8 @@ struct PaywallView: View {
         }
     }
     
-    private func openBotLink() {
-        if let url = URL(string: "https://t.me/RuneReader_bot") {
-            UIApplication.shared.open(url)
-        }
+    private func openHelpLink() {
+        UIApplication.shared.open(AppConfiguration.API.supportURL)
     }
     
     private func activateKey() {
