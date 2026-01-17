@@ -81,6 +81,7 @@ class TranslationManager: ObservableObject {
     }
     
     func ensureTranslation(for currentIndex: Int) {
+        self.lastActiveParagraphIndex = currentIndex
         translationTrigger.send(currentIndex)
     }
     
@@ -107,12 +108,11 @@ class TranslationManager: ObservableObject {
             return
         }
         
-        self.lastActiveParagraphIndex = currentIndex
-        
         let lastTranslatedIndex = getLastTranslatedIndex()
         let bufferThreshold = 40
         
-        if lastTranslatedIndex > currentIndex + bufferThreshold {
+        // Use lastActiveParagraphIndex (actual user position) instead of currentIndex (prefetch cursor)
+        if lastTranslatedIndex > self.lastActiveParagraphIndex + bufferThreshold {
             return
         }
         
