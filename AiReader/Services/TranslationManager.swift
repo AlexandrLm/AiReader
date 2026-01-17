@@ -378,40 +378,48 @@ class TranslationManager: ObservableObject {
             return
         }
         
-        var progress: [Int: Double] = [:]
+        // Capture data needed for background calculation to avoid MainActor isolation issues
         let paragraphs = content.paragraphs
         let chapters = content.chapters
+        let currentTranslations = self.translations
         
-        for (chapterIndex, chapter) in chapters.enumerated() {
-            let startIdx = chapter.startIndex
-            let endIdx = chapterIndex + 1 < chapters.count 
-                ? chapters[chapterIndex + 1].startIndex 
-                : paragraphs.count
+        Task.detached(priority: .userInitiated) {
+            var progress: [Int: Double] = [:]
             
-            guard startIdx < endIdx else {
-                progress[chapterIndex] = 0
-                continue
-            }
-            
-            var translated = 0
-            var total = 0
-            
-            for i in startIdx..<endIdx {
-                let para = paragraphs[i]
-                // Skip empty paragraphs
-                if para.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            for (chapterIndex, chapter) in chapters.enumerated() {
+                let startIdx = chapter.startIndex
+                let endIdx = chapterIndex + 1 < chapters.count 
+                    ? chapters[chapterIndex + 1].startIndex 
+                    : paragraphs.count
+                
+                guard startIdx < endIdx else {
+                    progress[chapterIndex] = 0
                     continue
                 }
-                total += 1
-                if translations[para.id] != nil {
-                    translated += 1
+                
+                var translated = 0
+                var total = 0
+                
+                for i in startIdx..<endIdx {
+                    let para = paragraphs[i]
+                    // Skip empty paragraphs
+                    if para.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        continue
+                    }
+                    total += 1
+                    if currentTranslations[para.id] != nil {
+                        translated += 1
+                    }
                 }
+                
+                progress[chapterIndex] = total > 0 ? Double(translated) / Double(total) : 0
             }
             
-            progress[chapterIndex] = total > 0 ? Double(translated) / Double(total) : 0
+            let finalProgress = progress
+            await MainActor.run { [weak self] in
+                self?.chapterTranslationProgress = finalProgress
+            }
         }
-        
-        chapterTranslationProgress = progress
     }
     
     // MARK: - Selection Translation

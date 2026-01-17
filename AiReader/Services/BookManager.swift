@@ -225,9 +225,8 @@ class BookManager: ObservableObject {
         guard let pending = pendingSave else { return }
         pendingSave = nil
         
-        Task {
-            await databaseService.updateProgress(bookId: pending.bookId, position: pending.position, total: pending.total)
-        }
+        // Use synchronous save for force save (e.g. on disappear) to be more robust
+        databaseService.updateProgressSync(bookId: pending.bookId, position: pending.position, total: pending.total)
     }
     
     func getProgress(for bookId: UUID) -> Int {

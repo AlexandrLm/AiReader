@@ -35,16 +35,12 @@ class FB2Parser: NSObject, XMLParserDelegate {
             return nil
         }
         
-        if let result = tryParseWithEncoding(data: data, encoding: .utf8) {
-            return result
-        }
+        let encodings: [String.Encoding] = [.utf8, .windowsCP1251, .isoLatin1]
         
-        if let result = tryParseWithEncoding(data: data, encoding: .windowsCP1251) {
-            return result
-        }
-        
-        if let result = tryParseWithEncoding(data: data, encoding: .isoLatin1) {
-            return result
+        for encoding in encodings {
+            if let result = tryParseWithEncoding(data: data, encoding: encoding) {
+                return result
+            }
         }
         
         return nil
@@ -55,76 +51,82 @@ class FB2Parser: NSObject, XMLParserDelegate {
             return nil
         }
         
-        if let result = tryParseCoverWithEncoding(data: data, encoding: .utf8) {
-            return result
-        }
+        let encodings: [String.Encoding] = [.utf8, .windowsCP1251, .isoLatin1]
         
-        if let result = tryParseCoverWithEncoding(data: data, encoding: .windowsCP1251) {
-            return result
-        }
-        
-        if let result = tryParseCoverWithEncoding(data: data, encoding: .isoLatin1) {
-            return result
+        for encoding in encodings {
+            if let result = tryParseCoverWithEncoding(data: data, encoding: encoding) {
+                return result
+            }
         }
         
         return nil
     }
     
     private func tryParseWithEncoding(data: Data, encoding: String.Encoding) -> (Book, BookContent)? {
-        guard let string = String(data: data, encoding: encoding) else {
-            return nil
+        let parser: XMLParser
+        
+        if encoding == .utf8 {
+            // Already UTF-8, parse directly
+            parser = XMLParser(data: data)
+        } else {
+            // Recode to UTF-8
+            guard let string = String(data: data, encoding: encoding),
+                  let recodedData = string.data(using: .utf8) else {
+                return nil
+            }
+            parser = XMLParser(data: recodedData)
         }
         
-        if let recodedData = string.data(using: .utf8) {
-            let parser = XMLParser(data: recodedData)
-            parser.delegate = self
-            parser.shouldResolveExternalEntities = true
+        parser.delegate = self
+        parser.shouldResolveExternalEntities = true
+        
+        if parser.parse() {
+            let author = formatAuthor()
+            let book = Book(
+                title: bookTitle.isEmpty ? "Unknown Title" : bookTitle,
+                author: author,
+                fileName: ""
+            )
             
-            if parser.parse() {
-                let author = formatAuthor()
-                let book = Book(
-                    title: bookTitle.isEmpty ? "Unknown Title" : bookTitle,
-                    author: author,
-                    fileName: ""
-                )
-                
-                let paragraphsWithStableIds = paragraphs.enumerated().map { index, paragraph in
-                    paragraph.withStableId(index: index)
-                }
-                
-                var content = BookContent(paragraphs: paragraphsWithStableIds)
-                content.chapters = chapters
-                
-                resetState()
-                return (book, content)
+            let paragraphsWithStableIds = paragraphs.enumerated().map { index, paragraph in
+                paragraph.withStableId(index: index)
             }
+            
+            var content = BookContent(paragraphs: paragraphsWithStableIds)
+            content.chapters = chapters
+            
+            resetState()
+            return (book, content)
         }
         
         return nil
     }
     
     private func tryParseCoverWithEncoding(data: Data, encoding: String.Encoding) -> Data? {
-        guard let string = String(data: data, encoding: encoding) else {
-            return nil
-        }
+        let parser: XMLParser
         
-        if let recodedData = string.data(using: .utf8) {
-            self.parseImages = true
-            let parser = XMLParser(data: recodedData)
-            parser.delegate = self
-            parser.shouldResolveExternalEntities = true
-            parser.parse()
-            
-            var coverData: Data? = nil
-            if let coverId = coverImageId {
-                coverData = binaries[coverId]
+        if encoding == .utf8 {
+            parser = XMLParser(data: data)
+        } else {
+            guard let string = String(data: data, encoding: encoding),
+                  let recodedData = string.data(using: .utf8) else {
+                return nil
             }
-            
-            resetState()
-            return coverData
+            parser = XMLParser(data: recodedData)
         }
         
-        return nil
+        self.parseImages = true
+        parser.delegate = self
+        parser.shouldResolveExternalEntities = true
+        parser.parse()
+        
+        var coverData: Data? = nil
+        if let coverId = coverImageId {
+            coverData = binaries[coverId]
+        }
+        
+        resetState()
+        return coverData
     }
     
     private func resetState() {

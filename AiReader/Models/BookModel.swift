@@ -120,18 +120,6 @@ enum ReaderTheme: String, CaseIterable, Identifiable, Sendable {
         }
     }
     
-    var iconName: String {
-        switch self {
-        case .white: return "circle.fill"
-        case .paper: return "doc.fill"
-        case .sepia: return "cup.and.saucer.fill"
-        case .solarized: return "sun.max.fill"
-        case .nord: return "snow"
-        case .dark: return "moon.fill"
-        case .black: return "circle.inset.filled"
-        }
-    }
-    
     static let horizontalPadding: CGFloat = 20
     static let verticalPadding: CGFloat = 20
     static var defaultContentInsets: UIEdgeInsets {

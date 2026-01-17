@@ -6,9 +6,6 @@ struct RenderPage: Identifiable {
     let range: NSRange
     let textStorage: NSTextStorage
     
-    // Unique version for detecting stale pages during layout updates
-    let version: UUID = UUID()
-    
     let contentInsets: UIEdgeInsets
     
     let startParagraphIndex: Int

@@ -27,6 +27,52 @@ class LicenseService: ObservableObject {
         return store
     }
     
+    // MARK: - Static Formatters
+    
+    private static let iso8601WithFractional: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+    
+    private static let iso8601Standard: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f
+    }()
+    
+    private static let pythonDefaultFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSSSS"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(secondsFromGMT: 0)
+        return f
+    }()
+    
+    private static let threeDigitFractionalFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSS"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(secondsFromGMT: 0)
+        return f
+    }()
+    
+    private static let simpleSQLFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(secondsFromGMT: 0)
+        return f
+    }()
+    
+    private static let truncatedISOFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(secondsFromGMT: 0)
+        return f
+    }()
+    
     /// Flag to track if iCloud KVS is actually working
     private var isCloudAvailable: Bool = false
     
@@ -278,57 +324,34 @@ class LicenseService: ObservableObject {
     }
 
 private func parseExpirationDate(_ dateString: String) -> Date? {
-    var newExpirationDate: Date? = nil
-    
     // 1. Try ISO8601 with fractional seconds
-    let isoFormatter = ISO8601DateFormatter()
-    isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    newExpirationDate = isoFormatter.date(from: dateString)
+    if let date = Self.iso8601WithFractional.date(from: dateString) {
+        return date
+    }
     
     // 2. Try ISO8601 standard
-    if newExpirationDate == nil {
-        isoFormatter.formatOptions = [.withInternetDateTime]
-        newExpirationDate = isoFormatter.date(from: dateString)
+    if let date = Self.iso8601Standard.date(from: dateString) {
+        return date
     }
     
     // 3. Try manual formatter for slight variations (Python Default)
-    if newExpirationDate == nil {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSSSS"
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        newExpirationDate = formatter.date(from: dateString)
+    if let date = Self.pythonDefaultFormatter.date(from: dateString) {
+        return date
     }
     
     // 3.1 Try 3 digits fractional
-    if newExpirationDate == nil {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSS"
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        newExpirationDate = formatter.date(from: dateString)
+    if let date = Self.threeDigitFractionalFormatter.date(from: dateString) {
+        return date
     }
 
     // 4. Try simple SQL format
-    if newExpirationDate == nil {
-       let formatter = DateFormatter()
-       formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-       formatter.locale = Locale(identifier: "en_US_POSIX")
-       formatter.timeZone = TimeZone(secondsFromGMT: 0)
-       newExpirationDate = formatter.date(from: dateString)
+    if let date = Self.simpleSQLFormatter.date(from: dateString) {
+        return date
     }
     
     // 5. Fallback: Try removing fractional part if nothing else works
-    if newExpirationDate == nil {
-        let truncated = dateString.components(separatedBy: ".").first ?? dateString
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        newExpirationDate = formatter.date(from: truncated)
-    }
-    
-    return newExpirationDate
+    let truncated = dateString.components(separatedBy: ".").first ?? dateString
+    return Self.truncatedISOFormatter.date(from: truncated)
 }
     
     /// Removes the license key (log out / reset).

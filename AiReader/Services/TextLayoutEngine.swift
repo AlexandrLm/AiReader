@@ -464,24 +464,6 @@ actor TextLayoutEngine {
         return result
     }
     
-    private final class FontCache: @unchecked Sendable {
-        private let cache = NSCache<NSString, UIFont>()
-        
-        init() {
-            cache.countLimit = 50 
-        }
-        
-        func get(_ key: String) -> UIFont? {
-            cache.object(forKey: key as NSString)
-        }
-        
-        func set(_ key: String, font: UIFont) {
-            cache.setObject(font, forKey: key as NSString)
-        }
-    }
-    
-    private static let fontCache = FontCache()
-    
     private nonisolated func getFont(settings: ReaderSettings, size: CGFloat, bold: Bool = false) -> UIFont {
         return settings.fontDesign.uiFont(size: size, bold: bold)
     }

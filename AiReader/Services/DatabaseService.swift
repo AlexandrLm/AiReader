@@ -35,6 +35,21 @@ class DatabaseService {
         }.value
     }
     
+    /// Synchronous version for critical saves (like app termination)
+    func updateProgressSync(bookId: UUID, position: Int, total: Int? = nil) {
+        let descriptor = FetchDescriptor<SDBook>(predicate: #Predicate { $0.id == bookId })
+        
+        if let book = try? modelContext.fetch(descriptor).first {
+            book.lastReadPosition = position
+            book.lastReadDate = Date()
+            if let total = total {
+                 book.totalParagraphs = total
+            }
+            try? modelContext.save()
+            Log.database.info("Synchronous progress save for \(bookId)")
+        }
+    }
+    
     func saveBook(_ book: Book, content: BookContent) async throws {
         // Perform saving on a background context to avoid blocking UI
         let container = self.modelContainer
