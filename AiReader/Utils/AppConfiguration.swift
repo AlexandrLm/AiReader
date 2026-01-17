@@ -56,7 +56,7 @@ enum AppConfiguration {
     enum API {
         /// Base URL for the translation/license proxy server
         /// Change this to your production URL before release
-        static let baseURL = "https://47f9b01a8358.ngrok-free.app"
+        static let baseURL = "https://d00331835db5.ngrok-free.app"
         
         /// Landing page URL for corporate access/help
         static let landingURL = URL(string: "https://rune-app.com")!

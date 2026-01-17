@@ -88,6 +88,7 @@ class TranslationManager: ObservableObject {
         guard currentIndex >= 0 else { return }
         guard let content = bookContent else { return }
         guard !isTranslating else { return }
+        guard displayMode != .off else { return } // Stop if translation is disabled
         
         // License Check
         guard LicenseService.shared.isPro else {
