@@ -47,12 +47,10 @@ actor TextLayoutEngine {
     }
     
     private var layoutCache: [LayoutCacheKey: LayoutResult] = [:]
-    private var layoutCacheV2: [Int: LayoutResultV2] = [:] 
     private let maxCacheSize = 3
     
     func clearCache() {
         layoutCache.removeAll()
-        layoutCacheV2.removeAll()
     }
     
     func layoutBook(

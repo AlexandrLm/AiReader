@@ -2,7 +2,6 @@ import SwiftUI
 
 struct RuneLogoView: View {
     var size: CGFloat = 44
-    var color: Color = .blue // Parameter kept for compatibility but unused for the image
     
     var body: some View {
         Image("AppLogo")

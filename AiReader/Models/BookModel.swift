@@ -168,9 +168,3 @@ struct CoverGradient {
         return palettes[index]
     }
 }
-
-struct LibraryState {
-    var books: [Book] = []
-    var isLoading: Bool = false
-    var errorMessage: String? = nil
-}

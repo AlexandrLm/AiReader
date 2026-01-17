@@ -18,11 +18,9 @@ class EPUBParser: NSObject, XMLParserDelegate {
     private var inParagraph: Bool = false
     private var inHeader: Bool = false
     
-    private var tempDir: URL?
     
     func parseFile(at url: URL) -> (Book, BookContent)? {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        self.tempDir = tempDir
         
         defer {
             try? FileManager.default.removeItem(at: tempDir)

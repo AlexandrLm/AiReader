@@ -86,9 +86,4 @@ class DatabaseService {
         }
     }
     
-    func deleteAll() {
-        try? modelContext.delete(model: SDBook.self)
-        try? modelContext.delete(model: Translation.self)
-        try? modelContext.save()
-    }
 }

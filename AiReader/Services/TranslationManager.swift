@@ -353,18 +353,6 @@ class TranslationManager: ObservableObject {
         }
     }
     
-    func reset() {
-        translations.removeAll()
-        chapterTranslationProgress.removeAll()
-        isTranslating = false
-        errorMessage = nil
-        lastActiveParagraphIndex = -1
-        bookContent = nil
-        bookId = nil
-
-        modelContext = nil
-    }
-    
     func clearTranslations() {
         guard let context = modelContext, let bookId = bookId else { return }
         

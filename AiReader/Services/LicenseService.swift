@@ -357,11 +357,6 @@ private func parseExpirationDate(_ dateString: String) -> Date? {
         UserDefaults.standard.removeObject(forKey: expirationDateKey)
     }
     
-    private func validateKey(_ key: String) -> Bool {
-        // TODO: Add robust validation logic (e.g. format check)
-        return !key.isEmpty
-    }
-    
     // MARK: - iCloud Sync
     
     @objc private func iCloudStoreDidChange(notification: Notification) {

@@ -94,11 +94,4 @@ struct TextAttributes {
         return design.uiFont(size: baseSize, bold: isBold)
     }
     
-    private nonisolated static func applyWeight(to descriptor: UIFontDescriptor, weight: UIFont.Weight) -> UIFontDescriptor {
-        var attributes = descriptor.fontAttributes
-        var traits = (attributes[.traits] as? [UIFontDescriptor.TraitKey: Any]) ?? [:]
-        traits[.weight] = weight
-        attributes[.traits] = traits
-        return UIFontDescriptor(fontAttributes: attributes)
-    }
 }
