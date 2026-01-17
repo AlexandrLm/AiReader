@@ -474,18 +474,11 @@ class TranslationManager: ObservableObject {
         return translated.text
     }
     
-    /// Cycle through display modes: off -> replace -> parallel -> off
     func toggleTranslation() {
         if displayMode == .off {
             displayMode = preferredDisplayMode
         } else {
             displayMode = .off
         }
-    }
-    
-    func cycleDisplayMode() {
-        // Deprecated: Use toggleTranslation() for 2-state toggle
-        // Or keep for settings? Settings sets mode directly.
-        displayMode = displayMode.next
     }
 }
