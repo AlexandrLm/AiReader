@@ -27,6 +27,10 @@ class ReaderViewModel: ObservableObject {
     @Published var currentPageIndex: Int = 0
     @Published var scrollTarget: Int?
     
+    // Cache layout params for re-pagination
+    private var lastPageSize: CGSize = .zero
+    private var lastSafeArea: UIEdgeInsets = .zero
+    
     @Published var showControls = true
     @Published var showSettings = false
     @Published var showTOC = false
@@ -79,6 +83,9 @@ class ReaderViewModel: ObservableObject {
     
     /// Synchronizes content with the current reading mode (paged vs scroll).
     func ensureContentForMode(settings: ReaderSettings, theme: ReaderTheme, translations: [UUID: String], displayMode: TranslationDisplayMode, size: CGSize, safeArea: UIEdgeInsets, forceRebuild: Bool = false) async {
+        self.lastPageSize = size
+        self.lastSafeArea = safeArea
+        
         if settings.isPagedMode {
             if forceRebuild || pages.isEmpty || textStorage == nil {
                 await calculatePages(size: size, safeArea: safeArea, settings: settings, theme: theme, translations: translations, displayMode: displayMode)
@@ -160,6 +167,14 @@ class ReaderViewModel: ObservableObject {
         let toRemove = appliedTranslations.subtracting(targetIDs)
         
         if toAdd.isEmpty && toRemove.isEmpty { return }
+        
+        if settings.isPagedMode {
+            // Paged Mode: Must re-calculate pages because text flow changes
+            // Simple string replacement is invalid because it shifts page boundaries
+            await calculatePages(size: lastPageSize, safeArea: lastSafeArea, settings: settings, theme: theme, translations: newTranslations, displayMode: displayMode)
+            restorePageIndex()
+            return // Skip standard update logic
+        }
         
         var updates: [(Int, Paragraph, ParagraphUpdateAction)] = []
         

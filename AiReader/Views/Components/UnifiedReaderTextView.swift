@@ -71,18 +71,13 @@ struct UnifiedReaderTextView: UIViewRepresentable {
             context.coordinator.lastTextLength = newLength
             
             let textToUpdate = attributedText
-            let currentProgress = uiView.contentSize.height > 0 
-                ? uiView.contentOffset.y / uiView.contentSize.height 
-                : 0
-            
             DispatchQueue.main.async {
                 uiView.attributedText = textToUpdate
                 
-                if currentProgress > 0.01 {
-                    let newHeight = uiView.contentSize.height
-                    let targetOffset = currentProgress * newHeight
-                    let maxOffset = max(0, newHeight - uiView.bounds.height)
-                    uiView.contentOffset.y = min(targetOffset, maxOffset)
+                // Fix: Anchor to the current paragraph index instead of relative percentage
+                // This prevents the view from "jumping" when content above expands
+                if context.coordinator.parent.currentParagraphIndex >= 0 {
+                    context.coordinator.restoreScrollPosition(to: context.coordinator.parent.currentParagraphIndex, in: uiView)
                 }
             }
         }
@@ -243,6 +238,40 @@ struct UnifiedReaderTextView: UIViewRepresentable {
                 }
             }
             return nil
+        }
+        
+        func restoreScrollPosition(to paragraphIndex: Int, in textView: UITextView) {
+            guard paragraphIndex < parent.paragraphRanges.count else { return }
+            let range = parent.paragraphRanges[paragraphIndex]
+            
+            guard range.location < textView.attributedText.length else { return }
+            
+            guard let layoutManager = textView.textLayoutManager,
+                  let storage = layoutManager.textContentManager as? NSTextContentStorage else {
+                return
+            }
+            
+            let documentStart = storage.documentRange.location
+            guard let targetLocation = storage.location(documentStart, offsetBy: range.location) else {
+                return
+            }
+            
+            var targetRect: CGRect? = nil
+            layoutManager.enumerateTextLayoutFragments(
+                from: targetLocation,
+                options: [.ensuresLayout]
+            ) { fragment in
+                targetRect = fragment.layoutFragmentFrame
+                return false
+            }
+            
+            if let rect = targetRect {
+                let targetY = max(0, rect.origin.y + textView.textContainerInset.top - 20) // 20pt padding
+                let maxY = max(0, textView.contentSize.height - textView.bounds.height)
+                let clampedY = min(targetY, maxY)
+                
+                textView.setContentOffset(CGPoint(x: 0, y: clampedY), animated: false)
+            }
         }
     }
 }

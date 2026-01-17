@@ -109,7 +109,7 @@ class TranslationManager: ObservableObject {
         }
         
         let lastTranslatedIndex = getLastTranslatedIndex()
-        let bufferThreshold = 40
+        let bufferThreshold = 100
         
         // Use lastActiveParagraphIndex (actual user position) instead of currentIndex (prefetch cursor)
         if lastTranslatedIndex > self.lastActiveParagraphIndex + bufferThreshold {
