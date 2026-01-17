@@ -15,6 +15,15 @@ class TranslationManager: ObservableObject {
     @Published var displayMode: TranslationDisplayMode = .replace {
         didSet {
             UserDefaults.standard.set(displayMode.rawValue, forKey: "translationDisplayMode")
+            if displayMode != .off {
+                preferredDisplayMode = displayMode
+            }
+        }
+    }
+    
+    private var preferredDisplayMode: TranslationDisplayMode = .replace {
+        didSet {
+            UserDefaults.standard.set(preferredDisplayMode.rawValue, forKey: "preferredTranslationDisplayMode")
         }
     }
     
@@ -41,6 +50,12 @@ class TranslationManager: ObservableObject {
         if let savedMode = UserDefaults.standard.string(forKey: "translationDisplayMode"),
            let mode = TranslationDisplayMode(rawValue: savedMode) {
             self.displayMode = mode
+        }
+        
+        if let savedPreferred = UserDefaults.standard.string(forKey: "preferredTranslationDisplayMode"),
+           let mode = TranslationDisplayMode(rawValue: savedPreferred),
+           mode != .off {
+            self.preferredDisplayMode = mode
         }
         setupDebounce()
     }
@@ -455,7 +470,17 @@ class TranslationManager: ObservableObject {
     }
     
     /// Cycle through display modes: off -> replace -> parallel -> off
+    func toggleTranslation() {
+        if displayMode == .off {
+            displayMode = preferredDisplayMode
+        } else {
+            displayMode = .off
+        }
+    }
+    
     func cycleDisplayMode() {
+        // Deprecated: Use toggleTranslation() for 2-state toggle
+        // Or keep for settings? Settings sets mode directly.
         displayMode = displayMode.next
     }
 }

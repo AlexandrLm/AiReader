@@ -280,12 +280,7 @@ struct ReaderControls: View {
         Button {
             Haptics.medium()
             withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                translationManager.cycleDisplayMode()
-            }
-            // Trigger translation if switching to a mode that needs it
-            if translationManager.displayMode != .off {
-                let currentPos = viewModel.currentVisibleIndex
-                translationManager.ensureTranslation(for: currentPos)
+                translationManager.toggleTranslation()
             }
         } label: {
             HStack(spacing: 8) {
@@ -307,16 +302,13 @@ struct ReaderControls: View {
                             .scaleEffect(0.7)
                             .tint(modeColor)
                     } else {
-                        Image(systemName: modeIcon)
-                            .font(.system(size: 18))
+                        Image(systemName: "globe")
+                            .font(.system(size: 20))
+                            .symbolVariant(translationManager.displayMode != .off ? .fill : .none)
                             .symbolEffect(.bounce, value: translationManager.displayMode)
                     }
                 }
                 .frame(width: 24, height: 24)
-                
-                Text(modeLabel)
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .contentTransition(.numericText())
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -329,21 +321,7 @@ struct ReaderControls: View {
     
     // MARK: - Mode Display Properties
     
-    private var modeIcon: String {
-        switch translationManager.displayMode {
-        case .off: return "globe"
-        case .replace: return "globe.europe.africa.fill"
-        case .parallel: return "rectangle.split.1x2.fill"
-        }
-    }
-    
-    private var modeLabel: String {
-        switch translationManager.displayMode {
-        case .off: return "EN"
-        case .replace: return "RU"
-        case .parallel: return "EN|RU"
-        }
-    }
+
     
     private var modeColor: Color {
         switch translationManager.displayMode {
