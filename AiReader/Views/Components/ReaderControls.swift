@@ -279,33 +279,71 @@ struct ReaderControls: View {
     private var translationButton: some View {
         Button {
             Haptics.medium()
-            viewModel.showTranslationMode.toggle()
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                viewModel.showTranslationMode.toggle()
+            }
             if viewModel.showTranslationMode {
                 let currentPos = viewModel.currentVisibleIndex
                 translationManager.ensureTranslation(for: currentPos)
             }
         } label: {
             HStack(spacing: 8) {
-                if translationManager.isTranslating && viewModel.showTranslationMode {
-                    ProgressView()
-                        .scaleEffect(0.7)
-                        .tint(themeName == "nord" ? .white : .blue)
-                } else {
-                    Image(systemName: viewModel.showTranslationMode ? "translate" : "globe")
-                        .font(.system(size: 18))
+                ZStack {
+                    if translationManager.isTranslating && viewModel.showTranslationMode {
+                        // Пульсирующий круг анимации
+                        Circle()
+                            .fill(Color.blue.opacity(0.3))
+                            .frame(width: 28, height: 28)
+                            .scaleEffect(translationManager.isTranslating ? 1.3 : 1.0)
+                            .opacity(translationManager.isTranslating ? 0 : 0.5)
+                            .animation(
+                                .easeInOut(duration: 0.8)
+                                .repeatForever(autoreverses: false),
+                                value: translationManager.isTranslating
+                            )
+                        
+                        ProgressView()
+                            .scaleEffect(0.7)
+                            .tint(.blue)
+                    } else {
+                        Image(systemName: viewModel.showTranslationMode ? "globe.europe.africa.fill" : "globe")
+                            .font(.system(size: 18))
+                            .symbolEffect(.bounce, value: viewModel.showTranslationMode)
+                    }
                 }
+                .frame(width: 24, height: 24)
                 
                 Text(viewModel.showTranslationMode ? "RU" : "EN")
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .contentTransition(.numericText())
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 10)
             .background(
-                Capsule()
-                    .fill(viewModel.showTranslationMode ? Color.blue.opacity(0.2) : Color.clear)
+                Group {
+                    if viewModel.showTranslationMode {
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color.blue.opacity(0.25), Color.purple.opacity(0.15)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(Color.blue.opacity(0.3), lineWidth: 1)
+                            )
+                    } else {
+                        Capsule()
+                            .fill(theme.textColor.opacity(0.08))
+                    }
+                }
             )
             .foregroundColor(viewModel.showTranslationMode ? .blue : theme.textColor)
+            .scaleEffect(viewModel.showTranslationMode ? 1.02 : 1.0)
         }
+        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: viewModel.showTranslationMode)
     }
     
     private func calculateProgress() -> Double {

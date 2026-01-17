@@ -154,9 +154,12 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         }
         
         @objc func handleTap(_ gesture: UITapGestureRecognizer) {
-            guard let textView = gesture.view as? UITextView else { return }
+            guard let textView = gesture.view as? ReaderUITextView else { return }
             
             let point = gesture.location(in: textView)
+            
+            // Show ripple effect for visual feedback
+            textView.showRipple(at: point)
             
             if let tapPosition = textView.closestPosition(to: point),
                let range = textView.tokenizer.rangeEnclosingPosition(
@@ -247,17 +250,17 @@ struct UnifiedReaderTextView: UIViewRepresentable {
 class ReaderUITextView: UITextView {
     var onCustomTranslate: ((String) -> Void)?
     
+    private var rippleLayer: CAShapeLayer?
+    
     override func buildMenu(with builder: UIMenuBuilder) {
         // Remove standard "Translate" action to block Apple's translation
-        builder.remove(menu: .lookup) // "Look Up" often contains Translate
-        
-        // Remove specific actions via raw identifiers if necessary,
-        // but 'remove(menu: .lookup)' handles the group properly.
-        // Direct .translate action identifier is not public in UIAction.Identifier on iOS 16.
-        // We rely on 'canPerformAction' to block specific selectors.
+        builder.remove(menu: .lookup)
         
         // Add our custom "AI Translate" action
-        let translateAction = UIAction(title: "AI Translate") { [weak self] action in
+        let translateAction = UIAction(
+            title: "🔮 AI-перевод",
+            image: UIImage(systemName: "sparkles")
+        ) { [weak self] action in
             guard let self = self,
                   let range = self.selectedTextRange,
                   let text = self.text(in: range),
@@ -267,11 +270,63 @@ class ReaderUITextView: UITextView {
         }
         
         let menu = UIMenu(options: .displayInline, children: [translateAction])
-        
-        // Insert at the top of the root menu for visibility
         builder.insertChild(menu, atStartOfMenu: .root) 
         
         super.buildMenu(with: builder)
+    }
+    
+    // Ripple effect for visual feedback
+    func showRipple(at point: CGPoint) {
+        // Remove any existing ripple
+        rippleLayer?.removeFromSuperlayer()
+        
+        let ripple = CAShapeLayer()
+        let initialSize: CGFloat = 20
+        let initialRect = CGRect(
+            x: point.x - initialSize / 2,
+            y: point.y - initialSize / 2,
+            width: initialSize,
+            height: initialSize
+        )
+        
+        ripple.path = UIBezierPath(ovalIn: initialRect).cgPath
+        ripple.fillColor = tintColor.withAlphaComponent(0.15).cgColor
+        ripple.opacity = 1.0
+        
+        layer.addSublayer(ripple)
+        rippleLayer = ripple
+        
+        // Animate expansion and fade
+        let finalSize: CGFloat = 100
+        let finalRect = CGRect(
+            x: point.x - finalSize / 2,
+            y: point.y - finalSize / 2,
+            width: finalSize,
+            height: finalSize
+        )
+        
+        let pathAnimation = CABasicAnimation(keyPath: "path")
+        pathAnimation.toValue = UIBezierPath(ovalIn: finalRect).cgPath
+        pathAnimation.duration = 0.4
+        pathAnimation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        
+        let opacityAnimation = CABasicAnimation(keyPath: "opacity")
+        opacityAnimation.toValue = 0
+        opacityAnimation.duration = 0.4
+        opacityAnimation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        
+        let group = CAAnimationGroup()
+        group.animations = [pathAnimation, opacityAnimation]
+        group.duration = 0.4
+        group.isRemovedOnCompletion = true
+        
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            self?.rippleLayer?.removeFromSuperlayer()
+            self?.rippleLayer = nil
+        }
+        ripple.add(group, forKey: "ripple")
+        CATransaction.commit()
     }
     
     // For older iOS versions or valid action checking
