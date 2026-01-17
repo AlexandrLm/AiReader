@@ -672,20 +672,12 @@ struct HeroBookCard: View {
     }
     
     private func updateGradient() async {
-        // P1 FIX: Move expensive image processing to background thread
-        let bm = bookManager
-        let b = book
-        let computedGradient = await Task.detached(priority: .userInitiated) { () -> (start: Color, end: Color)? in
-            if let image = bm.loadCover(for: b),
-               let avgColor = image.averageColor() {
-                return (Color(avgColor).opacity(0.85), Color(avgColor).opacity(0.5))
-            }
-            return nil
-        }.value
-        
-        if let gradient = computedGradient {
+        // Always call loadCover(for:) on the main actor
+        let image = bookManager.loadCover(for: book)
+        if let image,
+           let avgColor = image.averageColor() {
             withAnimation(.easeInOut(duration: 0.5)) {
-                gradientColors = gradient
+                gradientColors = (Color(avgColor).opacity(0.85), Color(avgColor).opacity(0.5))
             }
         } else {
             let gradient = CoverGradient.generate(for: book)
@@ -818,13 +810,7 @@ struct BookCoverView: View {
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .task(id: book.id) {
             coverImage = nil
-            // P1 FIX: Use detached task to avoid blocking main thread during I/O
-            let bm = bookManager
-            let b = book
-            let image = await Task.detached(priority: .userInitiated) {
-                bm.loadCover(for: b)
-            }.value
-            coverImage = image
+            coverImage = bookManager.loadCover(for: book)
         }
     }
     
