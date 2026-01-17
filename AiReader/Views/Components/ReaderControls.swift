@@ -280,19 +280,20 @@ struct ReaderControls: View {
         Button {
             Haptics.medium()
             withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                viewModel.showTranslationMode.toggle()
+                translationManager.cycleDisplayMode()
             }
-            if viewModel.showTranslationMode {
+            // Trigger translation if switching to a mode that needs it
+            if translationManager.displayMode != .off {
                 let currentPos = viewModel.currentVisibleIndex
                 translationManager.ensureTranslation(for: currentPos)
             }
         } label: {
             HStack(spacing: 8) {
                 ZStack {
-                    if translationManager.isTranslating && viewModel.showTranslationMode {
-                        // Пульсирующий круг анимации
+                    if translationManager.isTranslating && translationManager.displayMode != .off {
+                        // Pulsing animation circle
                         Circle()
-                            .fill(Color.blue.opacity(0.3))
+                            .fill(modeColor.opacity(0.3))
                             .frame(width: 28, height: 28)
                             .scaleEffect(translationManager.isTranslating ? 1.3 : 1.0)
                             .opacity(translationManager.isTranslating ? 0 : 0.5)
@@ -304,46 +305,87 @@ struct ReaderControls: View {
                         
                         ProgressView()
                             .scaleEffect(0.7)
-                            .tint(.blue)
+                            .tint(modeColor)
                     } else {
-                        Image(systemName: viewModel.showTranslationMode ? "globe.europe.africa.fill" : "globe")
+                        Image(systemName: modeIcon)
                             .font(.system(size: 18))
-                            .symbolEffect(.bounce, value: viewModel.showTranslationMode)
+                            .symbolEffect(.bounce, value: translationManager.displayMode)
                     }
                 }
                 .frame(width: 24, height: 24)
                 
-                Text(viewModel.showTranslationMode ? "RU" : "EN")
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                Text(modeLabel)
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
                     .contentTransition(.numericText())
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(
-                Group {
-                    if viewModel.showTranslationMode {
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color.blue.opacity(0.25), Color.purple.opacity(0.15)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                            .overlay(
-                                Capsule()
-                                    .strokeBorder(Color.blue.opacity(0.3), lineWidth: 1)
-                            )
-                    } else {
-                        Capsule()
-                            .fill(theme.textColor.opacity(0.08))
-                    }
-                }
-            )
-            .foregroundColor(viewModel.showTranslationMode ? .blue : theme.textColor)
-            .scaleEffect(viewModel.showTranslationMode ? 1.02 : 1.0)
+            .background(modeBackground)
+            .foregroundColor(translationManager.displayMode != .off ? modeColor : theme.textColor)
+            .scaleEffect(translationManager.displayMode != .off ? 1.02 : 1.0)
         }
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: viewModel.showTranslationMode)
+        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: translationManager.displayMode)
+    }
+    
+    // MARK: - Mode Display Properties
+    
+    private var modeIcon: String {
+        switch translationManager.displayMode {
+        case .off: return "globe"
+        case .replace: return "globe.europe.africa.fill"
+        case .parallel: return "rectangle.split.1x2.fill"
+        }
+    }
+    
+    private var modeLabel: String {
+        switch translationManager.displayMode {
+        case .off: return "EN"
+        case .replace: return "RU"
+        case .parallel: return "EN|RU"
+        }
+    }
+    
+    private var modeColor: Color {
+        switch translationManager.displayMode {
+        case .off: return theme.textColor
+        case .replace: return .blue
+        case .parallel: return .purple
+        }
+    }
+    
+    @ViewBuilder
+    private var modeBackground: some View {
+        switch translationManager.displayMode {
+        case .off:
+            Capsule()
+                .fill(theme.textColor.opacity(0.08))
+        case .replace:
+            Capsule()
+                .fill(
+                    LinearGradient(
+                        colors: [Color.blue.opacity(0.25), Color.purple.opacity(0.15)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .overlay(
+                    Capsule()
+                        .strokeBorder(Color.blue.opacity(0.3), lineWidth: 1)
+                )
+        case .parallel:
+            Capsule()
+                .fill(
+                    LinearGradient(
+                        colors: [Color.purple.opacity(0.25), Color.indigo.opacity(0.15)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .overlay(
+                    Capsule()
+                        .strokeBorder(Color.purple.opacity(0.3), lineWidth: 1)
+                )
+        }
     }
     
     private func calculateProgress() -> Double {

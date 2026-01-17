@@ -11,6 +11,16 @@ class TranslationManager: ObservableObject {
     @Published var lastActiveParagraphIndex: Int = -1
     @Published var showAccessRequired: Bool = false
     
+    /// Current display mode (persisted in UserDefaults)
+    @Published var displayMode: TranslationDisplayMode = .replace {
+        didSet {
+            UserDefaults.standard.set(displayMode.rawValue, forKey: "translationDisplayMode")
+        }
+    }
+    
+    /// Translation progress by chapter index (0.0 - 1.0)
+    @Published var chapterTranslationProgress: [Int: Double] = [:]
+    
     /// Target language for translations (e.g. "ru", "en", "de")
     var targetLanguage: String = AppConfiguration.API.defaultTargetLanguage
     
@@ -27,6 +37,11 @@ class TranslationManager: ObservableObject {
     private let maxBatchChars = 2500
 
     init() {
+        // Restore display mode from UserDefaults
+        if let savedMode = UserDefaults.standard.string(forKey: "translationDisplayMode"),
+           let mode = TranslationDisplayMode(rawValue: savedMode) {
+            self.displayMode = mode
+        }
         setupDebounce()
     }
     
@@ -47,6 +62,7 @@ class TranslationManager: ObservableObject {
         self.modelContext = modelContext
         
         loadFromDatabase(bookId: book.id)
+        recalculateChapterProgress()
     }
     
     func ensureTranslation(for currentIndex: Int) {
@@ -167,6 +183,7 @@ class TranslationManager: ObservableObject {
                     }
                     
                     self.saveBatchToDatabase(translations: translationsToSave)
+                    self.recalculateChapterProgress()
                     self.isTranslating = false
                     
                     if endIdx < content.paragraphs.count {
@@ -318,6 +335,7 @@ class TranslationManager: ObservableObject {
     
     func reset() {
         translations.removeAll()
+        chapterTranslationProgress.removeAll()
         isTranslating = false
         errorMessage = nil
         lastActiveParagraphIndex = -1
@@ -331,6 +349,7 @@ class TranslationManager: ObservableObject {
         guard let context = modelContext, let bookId = bookId else { return }
         
         translations.removeAll()
+        chapterTranslationProgress.removeAll()
         isTranslating = false
         errorMessage = nil
         
@@ -340,5 +359,103 @@ class TranslationManager: ObservableObject {
         } catch {
             print("Failed to clear translations from DB: \(error)")
         }
+    }
+    
+    // MARK: - Chapter Progress Calculation
+    
+    /// Recalculates translation progress for each chapter
+    func recalculateChapterProgress() {
+        guard let content = bookContent, !content.chapters.isEmpty else {
+            chapterTranslationProgress = [:]
+            return
+        }
+        
+        var progress: [Int: Double] = [:]
+        let paragraphs = content.paragraphs
+        let chapters = content.chapters
+        
+        for (chapterIndex, chapter) in chapters.enumerated() {
+            let startIdx = chapter.startIndex
+            let endIdx = chapterIndex + 1 < chapters.count 
+                ? chapters[chapterIndex + 1].startIndex 
+                : paragraphs.count
+            
+            guard startIdx < endIdx else {
+                progress[chapterIndex] = 0
+                continue
+            }
+            
+            var translated = 0
+            var total = 0
+            
+            for i in startIdx..<endIdx {
+                let para = paragraphs[i]
+                // Skip empty paragraphs
+                if para.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    continue
+                }
+                total += 1
+                if translations[para.id] != nil {
+                    translated += 1
+                }
+            }
+            
+            progress[chapterIndex] = total > 0 ? Double(translated) / Double(total) : 0
+        }
+        
+        chapterTranslationProgress = progress
+    }
+    
+    // MARK: - Selection Translation
+    
+    /// Translate a specific text selection (doesn't use cached translation)
+    func translateSelection(text: String, paragraphId: UUID? = nil) async throws -> String {
+        guard LicenseService.shared.isPro else {
+            showAccessRequired = true
+            throw TranslationError.unauthorized
+        }
+        
+        let activeKey = LicenseService.shared.licenseKey ?? ""
+        let deviceId = LicenseService.shared.deviceId
+        
+        guard !activeKey.isEmpty else {
+            showAccessRequired = true
+            throw TranslationError.unauthorized
+        }
+        
+        // Create a temporary segment for translation
+        let segmentId = paragraphId?.uuidString ?? UUID().uuidString
+        let segment = TranslationSegment(id: segmentId, text: text)
+        
+        let context = """
+        Context: Quick translation of selected text from '\(bookTitle)' by \(bookAuthor).
+        Translate naturally, preserving meaning and style.
+        """
+        
+        let result = try await service.translateBatch(
+            segments: [segment],
+            context: context,
+            licenseKey: activeKey,
+            deviceId: deviceId,
+            targetLanguage: targetLanguage
+        )
+        
+        guard let translated = result.first else {
+            throw TranslationError.noData
+        }
+        
+        // Optionally save to database if paragraphId provided
+        if let paraId = paragraphId, let bookId = bookId {
+            translations[paraId] = translated.text
+            saveBatchToDatabase(translations: [(paraId, translated.text)])
+            recalculateChapterProgress()
+        }
+        
+        return translated.text
+    }
+    
+    /// Cycle through display modes: off -> replace -> parallel -> off
+    func cycleDisplayMode() {
+        displayMode = displayMode.next
     }
 }

@@ -4,6 +4,8 @@ struct ChaptersView: View {
     let chapters: [Chapter]
     let currentParagraphIndex: Int
     let totalParagraphs: Int
+    /// Translation progress by chapter index (0.0 - 1.0)
+    var translationProgress: [Int: Double] = [:]
     /// Callback with (chapterIndex, paragraphIndex) for smart navigation
     let onSelect: (Int, Int) -> Void
     
@@ -61,6 +63,7 @@ struct ChaptersView: View {
                                 chapterNumber: idx + 1,
                                 isCurrent: isCurrent,
                                 progress: progress,
+                                translationProgress: translationProgress[idx] ?? 0,
                                 onSelect: {
                                     Haptics.light()
                                     onSelect(idx, chapter.startIndex)
@@ -208,6 +211,7 @@ struct ChapterRow: View {
     let chapterNumber: Int
     let isCurrent: Bool
     let progress: Double
+    let translationProgress: Double
     let onSelect: () -> Void
     
     var body: some View {
@@ -249,6 +253,25 @@ struct ChapterRow: View {
                         }
                         .foregroundColor(.green)
                     }
+                    
+                    // Translation progress indicator
+                    if translationProgress > 0 {
+                        HStack(spacing: 6) {
+                            Image(systemName: "globe")
+                                .font(.caption2)
+                            if translationProgress >= 1 {
+                                Text("Переведено")
+                                    .font(.caption2)
+                            } else {
+                                ProgressView(value: translationProgress)
+                                    .tint(.purple)
+                                    .frame(maxWidth: 60)
+                                Text("\(Int(translationProgress * 100))%")
+                                    .font(.caption2)
+                            }
+                        }
+                        .foregroundColor(.purple.opacity(0.8))
+                    }
                 }
                 
                 Spacer()
@@ -283,6 +306,7 @@ struct ChapterRow: View {
         ],
         currentParagraphIndex: 75,
         totalParagraphs: 200,
+        translationProgress: [0: 1.0, 1: 0.6, 2: 0.2],
         onSelect: { _, _ in }
     )
 }

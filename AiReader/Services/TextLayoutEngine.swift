@@ -59,7 +59,8 @@ actor TextLayoutEngine {
         theme: ReaderTheme,
         pageSize: CGSize,
         safeAreaInsets: UIEdgeInsets = .zero,
-        translations: [UUID: String] = [:]
+        translations: [UUID: String] = [:],
+        displayMode: TranslationDisplayMode = .replace
     ) -> LayoutResult {
         
         let cacheKey = LayoutCacheKey(
@@ -78,7 +79,7 @@ actor TextLayoutEngine {
         Log.layout.debug("Computing layout for \(content.paragraphs.count) paragraphs...")
         let startTime = CFAbsoluteTimeGetCurrent()
         
-        let (fullText, paragraphIndexMap, paragraphRanges) = constructAttributedText(from: content, settings: settings, theme: theme, translations: translations)
+        let (fullText, paragraphIndexMap, paragraphRanges) = constructAttributedText(from: content, settings: settings, theme: theme, translations: translations, displayMode: displayMode)
         let textStorage = NSTextStorage(attributedString: fullText)
         
         let layoutManager = NSLayoutManager()
@@ -185,7 +186,8 @@ actor TextLayoutEngine {
         content: BookContent,
         settings: ReaderSettings,
         theme: ReaderTheme,
-        translations: [UUID: String] = [:] 
+        translations: [UUID: String] = [:],
+        displayMode: TranslationDisplayMode = .replace
     ) -> LayoutResultV2 {
         let result = NSMutableAttributedString()
         var indexMap: [UUID: Int] = [:]
@@ -199,7 +201,8 @@ actor TextLayoutEngine {
                 paragraph: paragraph,
                 translation: translations[paragraph.id],
                 settings: settings,
-                theme: theme
+                theme: theme,
+                displayMode: displayMode
             )
             
             result.append(paraString)
@@ -226,7 +229,8 @@ actor TextLayoutEngine {
         updates: [(index: Int, paragraph: Paragraph, action: ParagraphUpdateAction)],
         currentRanges: [NSRange],
         settings: ReaderSettings,
-        theme: ReaderTheme
+        theme: ReaderTheme,
+        displayMode: TranslationDisplayMode = .replace
     ) -> [NSRange] {
         var mutableRanges = currentRanges
         
@@ -257,7 +261,8 @@ actor TextLayoutEngine {
                 paragraph: update.paragraph,
                 translation: translationText,
                 settings: settings,
-                theme: theme
+                theme: theme,
+                displayMode: displayMode
             )
             
             let originalLength = currentRange.length
@@ -278,7 +283,7 @@ actor TextLayoutEngine {
         return mutableRanges
     }
     
-    private func constructAttributedText(from content: BookContent, settings: ReaderSettings, theme: ReaderTheme, translations: [UUID: String]) -> (NSAttributedString, [UUID: Int], [NSRange]) {
+    private func constructAttributedText(from content: BookContent, settings: ReaderSettings, theme: ReaderTheme, translations: [UUID: String], displayMode: TranslationDisplayMode = .replace) -> (NSAttributedString, [UUID: Int], [NSRange]) {
         let result = NSMutableAttributedString()
         var indexMap: [UUID: Int] = [:]
         var paragraphRanges: [NSRange] = []
@@ -291,7 +296,8 @@ actor TextLayoutEngine {
                 paragraph: paragraph,
                 translation: translations[paragraph.id],
                 settings: settings,
-                theme: theme
+                theme: theme,
+                displayMode: displayMode
             )
             
             result.append(paraString)
@@ -309,29 +315,152 @@ actor TextLayoutEngine {
         paragraph: Paragraph,
         translation: String?,
         settings: ReaderSettings,
+        theme: ReaderTheme,
+        displayMode: TranslationDisplayMode = .replace
+    ) -> NSMutableAttributedString {
+        let hasTranslation = translation != nil
+        
+        // Determine what to display based on mode
+        switch displayMode {
+        case .off:
+            // Always show original, ignore translation
+            return createSingleParagraph(
+                text: paragraph.content,
+                type: paragraph.type,
+                paragraphId: paragraph.id,
+                isTranslated: false,
+                settings: settings,
+                theme: theme
+            )
+            
+        case .replace:
+            // Show translation if available, otherwise original (current behavior)
+            let displayText = translation ?? paragraph.content
+            return createSingleParagraph(
+                text: displayText,
+                type: paragraph.type,
+                paragraphId: paragraph.id,
+                isTranslated: hasTranslation,
+                settings: settings,
+                theme: theme
+            )
+            
+        case .parallel:
+            // Show both: original (smaller, grey) + translation (normal)
+            if let translatedText = translation {
+                return createParallelParagraph(
+                    original: paragraph.content,
+                    translation: translatedText,
+                    type: paragraph.type,
+                    paragraphId: paragraph.id,
+                    settings: settings,
+                    theme: theme
+                )
+            } else {
+                // No translation yet - show original normally
+                return createSingleParagraph(
+                    text: paragraph.content,
+                    type: paragraph.type,
+                    paragraphId: paragraph.id,
+                    isTranslated: false,
+                    settings: settings,
+                    theme: theme
+                )
+            }
+        }
+    }
+    
+    /// Creates a single styled paragraph (for off/replace modes)
+    private nonisolated func createSingleParagraph(
+        text: String,
+        type: ParagraphType,
+        paragraphId: UUID,
+        isTranslated: Bool,
+        settings: ReaderSettings,
         theme: ReaderTheme
     ) -> NSMutableAttributedString {
-        let isTranslated = translation != nil
-        let displayText = translation ?? paragraph.content
         var paraString: NSMutableAttributedString
         
-        switch paragraph.type {
+        switch type {
         case .header:
-            paraString = makeHeaderAttrString(displayText, settings: settings, theme: theme, isTranslated: isTranslated)
+            paraString = makeHeaderAttrString(text, settings: settings, theme: theme, isTranslated: isTranslated)
         case .subtitle:
-            paraString = makeSubtitleAttrString(displayText, settings: settings, theme: theme, isTranslated: isTranslated)
+            paraString = makeSubtitleAttrString(text, settings: settings, theme: theme, isTranslated: isTranslated)
         case .text:
-            paraString = makeBodyAttrString(displayText, settings: settings, theme: theme, isTranslated: isTranslated)
+            paraString = makeBodyAttrString(text, settings: settings, theme: theme, isTranslated: isTranslated)
         }
         
         let fullRange = NSRange(location: 0, length: paraString.length)
-        paraString.addAttribute(.paragraphId, value: paragraph.id, range: fullRange)
+        paraString.addAttribute(.paragraphId, value: paragraphId, range: fullRange)
         
         if isTranslated {
             paraString.addAttribute(.isTranslated, value: true, range: fullRange)
         }
         
         return paraString
+    }
+    
+    /// Creates a parallel paragraph with original (small, grey) + translation (normal)
+    private nonisolated func createParallelParagraph(
+        original: String,
+        translation: String,
+        type: ParagraphType,
+        paragraphId: UUID,
+        settings: ReaderSettings,
+        theme: ReaderTheme
+    ) -> NSMutableAttributedString {
+        let result = NSMutableAttributedString()
+        
+        // Original text styling - smaller and grey
+        let originalFontSize = settings.fontSize * 0.75
+        let originalFont = settings.fontDesign.uiFont(size: originalFontSize, bold: type == .header || type == .subtitle)
+        let originalColor = theme.uiTextColor.withAlphaComponent(0.5)
+        
+        let originalStyle = NSMutableParagraphStyle()
+        originalStyle.alignment = type == .header || type == .subtitle ? .center : .justified
+        originalStyle.paragraphSpacing = 4
+        originalStyle.lineSpacing = settings.lineSpacing * 0.8
+        if type == .text {
+            originalStyle.firstLineHeadIndent = originalFontSize * 1.5
+        }
+        
+        let originalAttrs: [NSAttributedString.Key: Any] = [
+            .font: originalFont,
+            .foregroundColor: originalColor,
+            .paragraphStyle: originalStyle
+        ]
+        
+        let originalStr = NSAttributedString(string: original + "\n", attributes: originalAttrs)
+        result.append(originalStr)
+        
+        // Translation text styling - normal with slight tint
+        let translationFont = settings.fontDesign.uiFont(size: settings.fontSize, bold: type == .header || type == .subtitle)
+        let translationColor = blendColors(theme.uiTextColor, with: theme.uiTintColor, ratio: 0.15)
+        
+        let translationStyle = NSMutableParagraphStyle()
+        translationStyle.alignment = type == .header || type == .subtitle ? .center : .justified
+        translationStyle.paragraphSpacing = settings.paragraphSpacing
+        translationStyle.lineSpacing = settings.lineSpacing
+        if type == .text {
+            translationStyle.firstLineHeadIndent = settings.fontSize * 1.5
+        }
+        translationStyle.hyphenationFactor = 1.0
+        
+        let translationAttrs: [NSAttributedString.Key: Any] = [
+            .font: translationFont,
+            .foregroundColor: translationColor,
+            .paragraphStyle: translationStyle
+        ]
+        
+        let translationStr = NSAttributedString(string: translation, attributes: translationAttrs)
+        result.append(translationStr)
+        
+        // Add paragraph ID and translated marker to entire range
+        let fullRange = NSRange(location: 0, length: result.length)
+        result.addAttribute(.paragraphId, value: paragraphId, range: fullRange)
+        result.addAttribute(.isTranslated, value: true, range: fullRange)
+        
+        return result
     }
     
     private final class FontCache: @unchecked Sendable {
