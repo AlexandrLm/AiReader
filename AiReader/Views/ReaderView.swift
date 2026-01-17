@@ -336,7 +336,7 @@ private struct ReaderSheetModifiers: ViewModifier {
                     lineSpacing: $lineSpacing,
                     paragraphSpacing: $paragraphSpacing,
                     isPagedMode: $isPagedMode,
-                    onClearTranslations: translationManager.clearTranslations
+                    translationManager: translationManager
                 )
                 .presentationDetents([.fraction(0.75), .large])
                 .presentationDragIndicator(.visible)

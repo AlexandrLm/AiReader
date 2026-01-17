@@ -10,7 +10,7 @@ struct AppearanceSettingsView: View {
     
     @Environment(\.dismiss) private var dismiss
     
-    var onClearTranslations: () -> Void
+    @ObservedObject var translationManager: TranslationManager
     
     private let themes = ReaderTheme.allCases
     
@@ -149,23 +149,43 @@ private extension AppearanceSettingsView {
     
     var translationSection: some View {
         SettingsCard(title: "AI Перевод", icon: "sparkles") {
-            Button(role: .destructive) {
-                Haptics.warning()
-                onClearTranslations()
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "trash")
-                        .font(.subheadline.weight(.medium))
-                    Text("Сбросить кэш")
-                        .font(.subheadline.weight(.medium))
+            VStack(spacing: 16) {
+                HStack(spacing: 0) {
+                    ForEach(TranslationDisplayMode.allCases, id: \.self) { mode in
+                        modeButton(
+                            title: mode.displayName,
+                            icon: mode.icon,
+                            isSelected: translationManager.displayMode == mode
+                        ) {
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                                translationManager.displayMode = mode
+                            }
+                            Haptics.selection()
+                        }
+                    }
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(Color.red.opacity(0.1))
-                .foregroundStyle(.red)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(4)
+                .background(Color(uiColor: .tertiarySystemFill))
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                
+                Button(role: .destructive) {
+                    Haptics.warning()
+                    translationManager.clearTranslations()
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "trash")
+                            .font(.subheadline.weight(.medium))
+                        Text("Сбросить кэш")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(Color.red.opacity(0.1))
+                    .foregroundStyle(.red)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
     }
 
