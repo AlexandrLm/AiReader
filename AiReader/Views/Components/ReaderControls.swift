@@ -7,10 +7,14 @@ struct ReaderControls: View {
     var themeName: String
     var isPagedMode: Bool
     var onDismiss: () -> Void
+    var onShowSearch: () -> Void // New callback
     
     @State private var showProgressSlider = false
     @State private var sliderProgress: Double = 0.0
     @State private var isDraggingSlider = false
+    
+    // Average reading speed (words per minute)
+    private let wordsPerMinute = 200
     
     var body: some View {
         ZStack {
@@ -58,6 +62,20 @@ struct ReaderControls: View {
             
             Spacer()
             
+            // Search Button
+            Button(action: {
+                Haptics.light()
+                onShowSearch()
+            }) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(theme.textColor)
+                    .padding(10)
+                    .background(.ultraThinMaterial)
+                    .clipShape(Circle())
+                    .shadow(color: .black.opacity(0.1), radius: 5, y: 2)
+            }
+        
             HStack(spacing: 8) {
                 Image(systemName: "book.fill")
                     .font(.caption)
@@ -146,11 +164,19 @@ struct ReaderControls: View {
                 
                 Spacer()
                 
-                Text(currentChapterName)
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .foregroundColor(theme.textColor)
-                    .lineLimit(1)
+                VStack(spacing: 2) {
+                    Text(currentChapterName)
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                        .foregroundColor(theme.textColor)
+                        .lineLimit(1)
+                    
+                    if let timeLeft = timeLeftInChapter {
+                        Text(timeLeft)
+                            .font(.caption2)
+                            .foregroundColor(theme.textColor.opacity(0.6))
+                    }
+                }
                 
                 Spacer()
                 
@@ -165,32 +191,53 @@ struct ReaderControls: View {
                 .disabled(!hasNextChapter)
             }
             
-            HStack(spacing: 12) {
-                Text("0%")
-                    .font(.caption2)
-                    .foregroundColor(theme.textColor.opacity(0.6))
+            ZStack(alignment: .leading) {
+                // Background Track
+                Rectangle()
+                    .fill(theme.textColor.opacity(0.1))
+                    .frame(height: 4)
+                    .cornerRadius(2)
                 
-                Slider(
-                    value: $sliderProgress,
-                    in: 0...1,
-                    onEditingChanged: { editing in
-                        isDraggingSlider = editing
-                        if editing {
-                            Haptics.selection()
-                        } else {
-                            Haptics.soft()
-                            navigateToProgress(sliderProgress)
-                        }
+                // Chapter Markers
+                if let content = viewModel.bookContent {
+                    let total = Double(content.paragraphs.count)
+                    ForEach(content.chapters.dropFirst()) { chapter in
+                        let position = Double(chapter.startIndex) / total
+                        Rectangle()
+                            .fill(theme.textColor.opacity(0.3))
+                            .frame(width: 2, height: 8)
+                            .offset(x: UIScreen.main.bounds.width * 0.8 * position) // approx width adjustment
                     }
-                )
-                .tint(theme.tintColor)
-                .accessibilityLabel("Навигация по книге")
-                .accessibilityValue("\(Int(sliderProgress * 100)) процентов")
+                }
                 
-                Text("100%")
-                    .font(.caption2)
-                    .foregroundColor(theme.textColor.opacity(0.6))
+                // Progress Fill - handled by Slider mostly, but custom visual could be here
             }
+            .overlay(
+                 HStack(spacing: 12) {
+                    Text("0%")
+                        .font(.caption2)
+                        .foregroundColor(theme.textColor.opacity(0.6))
+                    
+                    Slider(
+                        value: $sliderProgress,
+                        in: 0...1,
+                        onEditingChanged: { editing in
+                            isDraggingSlider = editing
+                            if editing {
+                                Haptics.selection()
+                            } else {
+                                Haptics.soft()
+                                navigateToProgress(sliderProgress)
+                            }
+                        }
+                    )
+                    .tint(theme.tintColor)
+                    
+                    Text("100%")
+                        .font(.caption2)
+                        .foregroundColor(theme.textColor.opacity(0.6))
+                }
+            )
             
             if isDraggingSlider {
                 let previewText = isPagedMode
@@ -289,6 +336,35 @@ struct ReaderControls: View {
         let chapter = content.chapters.last { $0.startIndex <= currentPara }
         
         return chapter?.title ?? "Текст"
+    }
+    
+    private var timeLeftInChapter: String? {
+        guard let content = viewModel.bookContent else { return nil }
+        
+        let currentPara = viewModel.currentVisibleIndex
+        
+        // Find current chapter end
+        let chapters = content.chapters
+        guard let currentChapterIndex = chapters.lastIndex(where: { $0.startIndex <= currentPara }) else { return nil }
+        
+        let nextChapterStart = (currentChapterIndex + 1 < chapters.count) 
+            ? chapters[currentChapterIndex + 1].startIndex 
+            : content.paragraphs.count
+        
+        let paragraphsLeft = nextChapterStart - currentPara
+        if paragraphsLeft <= 0 { return "Глава прочитана" }
+        
+        // Roughly 30 words per paragraph on average (can vary wildly, but it's an estimate)
+        // Better: Estimate based on actual word count if possible, but paragraph count is faster
+        // Let's assume average paragraph is 30 words.
+        let wordsLeft = paragraphsLeft * 40 // Adjusted for typical book paragraph size
+        let minutesLeft = max(1, wordsLeft / wordsPerMinute)
+        
+        if minutesLeft > 60 {
+             return "Осталось > 1 ч"
+        } else {
+             return "Осталось \(minutesLeft) мин"
+        }
     }
     
     private var hasPreviousChapter: Bool {

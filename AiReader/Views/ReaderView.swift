@@ -32,6 +32,7 @@ struct ReaderView: View {
     @State private var viewSize: CGSize = .zero
     @State private var safeArea: UIEdgeInsets = .zero
     @State private var contentOpacity: Double = 1.0
+    @State private var showSearch = false
     
     // MARK: - Debounce Tasks
     
@@ -149,13 +150,21 @@ struct ReaderView: View {
                     theme: theme,
                     themeName: themeName,
                     isPagedMode: isPagedMode,
-                    onDismiss: { dismiss() }
+                    onDismiss: { dismiss() },
+                    onShowSearch: { showSearch = true }
                 )
             }
             
             if !viewModel.showControls {
                 progressIndicator
             }
+        }
+        .sheet(isPresented: $showSearch) {
+            SearchView(
+                viewModel: viewModel,
+                theme: theme,
+                onDismiss: { showSearch = false }
+            )
         }
     }
     
