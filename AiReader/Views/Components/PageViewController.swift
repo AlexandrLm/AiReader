@@ -265,6 +265,7 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
         
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
         tap.delegate = self
+        tap.cancelsTouchesInView = false
         tv.addGestureRecognizer(tap)
         
         view.addSubview(tv)
@@ -297,9 +298,18 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
     }
     
     @objc func handleTap(_ gesture: UITapGestureRecognizer) {
+        // Always call onTap even if page/textView is not available
+        guard let onTap = onTap else { return }
+        
         guard let page = page,
-              let textView = gesture.view as? UITextView,
-              let onTap = onTap else {
+              let textView = gesture.view as? UITextView else {
+            // Still trigger the tap callback for UI toggle
+            onTap(-1, nil)
+            return
+        }
+        
+        // Check if there's an active text selection - don't toggle controls if selecting
+        if let selectedRange = textView.selectedTextRange, !selectedRange.isEmpty {
             return
         }
         

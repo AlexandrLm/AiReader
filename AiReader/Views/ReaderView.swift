@@ -297,7 +297,8 @@ private struct ReaderEventModifiers: ViewModifier {
         guard translationManager.displayMode != .off else { return }
         translationUpdateTask?.cancel()
         translationUpdateTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 100_000_000)
+            // P0 FIX: Increased debounce 100ms → 300ms to reduce layout thrashing
+            try? await Task.sleep(nanoseconds: 300_000_000)
             if !Task.isCancelled {
                 onUpdateTranslations()
             }

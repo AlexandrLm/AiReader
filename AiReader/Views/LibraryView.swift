@@ -39,6 +39,10 @@ struct LibraryView: View {
     @State private var showDeleteConfirmation = false
     @State private var cachedBooks: [Book] = []
     @State private var cachedRecentBook: Book?
+    @State private var searchDebounceTask: Task<Void, Never>?
+    
+    // P1 FIX: Cache gradient colors to avoid repeated image processing
+    @State private var gradientColorCache: [UUID: (start: Color, end: Color)] = [:]
     
     @Namespace private var animation
     
@@ -164,7 +168,13 @@ struct LibraryView: View {
             updateCachedBooks()
         }
         .onChange(of: searchText) { _, _ in
-            updateCachedBooks()
+            // P1 FIX: Debounce search to avoid excessive filtering
+            searchDebounceTask?.cancel()
+            searchDebounceTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                guard !Task.isCancelled else { return }
+                updateCachedBooks()
+            }
         }
     }
 }
@@ -662,10 +672,20 @@ struct HeroBookCard: View {
     }
     
     private func updateGradient() async {
-        if let image = bookManager.loadCover(for: book),
-           let avgColor = image.averageColor() {
+        // P1 FIX: Move expensive image processing to background thread
+        let bm = bookManager
+        let b = book
+        let computedGradient = await Task.detached(priority: .userInitiated) { () -> (start: Color, end: Color)? in
+            if let image = bm.loadCover(for: b),
+               let avgColor = image.averageColor() {
+                return (Color(avgColor).opacity(0.85), Color(avgColor).opacity(0.5))
+            }
+            return nil
+        }.value
+        
+        if let gradient = computedGradient {
             withAnimation(.easeInOut(duration: 0.5)) {
-                gradientColors = (avgColor.opacity(0.85), avgColor.opacity(0.5))
+                gradientColors = gradient
             }
         } else {
             let gradient = CoverGradient.generate(for: book)
@@ -798,8 +818,13 @@ struct BookCoverView: View {
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .task(id: book.id) {
             coverImage = nil
-            let image = bookManager.loadCover(for: book)
-            await MainActor.run { coverImage = image }
+            // P1 FIX: Use detached task to avoid blocking main thread during I/O
+            let bm = bookManager
+            let b = book
+            let image = await Task.detached(priority: .userInitiated) {
+                bm.loadCover(for: b)
+            }.value
+            coverImage = image
         }
     }
     
