@@ -27,8 +27,9 @@ actor TextLayoutEngine {
         let pageSize: CGSize
         let paragraphCount: Int
         let translationsCount: Int
+        let displayMode: TranslationDisplayMode
         
-        init(settings: ReaderSettings, theme: ReaderTheme, pageSize: CGSize, content: BookContent, translations: [UUID: String]) {
+        init(settings: ReaderSettings, theme: ReaderTheme, pageSize: CGSize, content: BookContent, translations: [UUID: String], displayMode: TranslationDisplayMode) {
             var hasher = Hasher()
             hasher.combine(settings.fontSize)
             hasher.combine(settings.fontDesign)
@@ -41,6 +42,7 @@ actor TextLayoutEngine {
             self.pageSize = pageSize
             self.paragraphCount = content.paragraphs.count
             self.translationsCount = translations.count
+            self.displayMode = displayMode
         }
     }
     
@@ -68,7 +70,8 @@ actor TextLayoutEngine {
             theme: theme,
             pageSize: pageSize,
             content: content,
-            translations: translations
+            translations: translations,
+            displayMode: displayMode
         )
         
         if let cached = layoutCache[cacheKey] {

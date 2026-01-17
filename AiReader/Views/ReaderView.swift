@@ -34,6 +34,13 @@ struct ReaderView: View {
     @State private var contentOpacity: Double = 1.0
     @State private var showSearch = false
     
+    // MARK: - Selection Translation State
+    
+    @State private var selectedTextOriginal: String = ""
+    @State private var selectedTextTranslation: String = ""
+    @State private var showTranslationResult = false
+    @State private var isTranslatingSelection = false
+    
     // MARK: - Debounce Tasks
     
     @State private var translationUpdateTask: Task<Void, Never>?
@@ -56,7 +63,7 @@ struct ReaderView: View {
     }
     
     private var currentTranslations: [UUID: String] {
-        viewModel.showTranslationMode ? translationManager.translations : [:]
+        translationManager.displayMode != .off ? translationManager.translations : [:]
     }
     
     // MARK: - Init
@@ -159,12 +166,39 @@ struct ReaderView: View {
                 progressIndicator
             }
         }
+
         .sheet(isPresented: $showSearch) {
             SearchView(
                 viewModel: viewModel,
                 theme: theme,
                 onDismiss: { showSearch = false }
             )
+        }
+        .sheet(isPresented: $showTranslationResult) {
+            TranslationResultView(
+                originalText: selectedTextOriginal,
+                translation: selectedTextTranslation,
+                onClose: { showTranslationResult = false }
+            )
+        }
+        .overlay {
+            if isTranslatingSelection {
+                ZStack {
+                    Color.black.opacity(0.3).ignoresSafeArea()
+                    VStack(spacing: 16) {
+                        ProgressView()
+                            .scaleEffect(1.5)
+                            .tint(.white)
+                        Text("Переводим...")
+                            .font(.headline)
+                            .foregroundColor(.white)
+                    }
+                    .padding(30)
+                    .background(Color.black.opacity(0.7))
+                    .cornerRadius(20)
+                }
+                .transition(.opacity)
+            }
         }
     }
     
@@ -176,7 +210,7 @@ struct ReaderView: View {
             translationManager.configure(book: book, content: content, modelContext: modelContext)
         }
         
-        await viewModel.prepareUnifiedContent(settings: currentSettings, theme: theme, translations: currentTranslations)
+        await viewModel.prepareUnifiedContent(settings: currentSettings, theme: theme, translations: currentTranslations, displayMode: translationManager.displayMode)
     }
     
     private func handleModeChange() {
@@ -220,8 +254,8 @@ private struct ReaderEventModifiers: ViewModifier {
     
     func body(content: Content) -> some View {
         content
-            .onChange(of: viewModel.showTranslationMode) { _, isTranslation in
-                handleTranslationModeChange(isTranslation)
+            .onChange(of: translationManager.displayMode) { _, newMode in
+                handleTranslationModeChange(newMode)
             }
             .onChange(of: translationManager.translations) { _, _ in
                 handleTranslationsChange()
@@ -233,7 +267,7 @@ private struct ReaderEventModifiers: ViewModifier {
             .onChange(of: themeName) { _, _ in onDebouncedUpdate() }
             .onChange(of: isPagedMode) { _, _ in onModeChange() }
             .onChange(of: viewModel.currentPageIndex) { _, _ in
-                if isPagedMode && viewModel.showTranslationMode {
+                if isPagedMode && translationManager.displayMode != .off {
                     translationManager.ensureTranslation(for: viewModel.currentVisibleIndex)
                 }
             }
@@ -242,16 +276,16 @@ private struct ReaderEventModifiers: ViewModifier {
                 handleScenePhaseChange(oldPhase: oldPhase, newPhase: newPhase)
             }
             .onChange(of: translationManager.showAccessRequired) { _, isRequired in
-                guard isRequired, viewModel.showTranslationMode else { return }
-                withAnimation { viewModel.showTranslationMode = false }
+                guard isRequired, translationManager.displayMode != .off else { return }
+                withAnimation { translationManager.displayMode = .off }
             }
     }
     
-    private func handleTranslationModeChange(_ isTranslation: Bool) {
-        if isTranslation {
+    private func handleTranslationModeChange(_ mode: TranslationDisplayMode) {
+        if mode != .off {
             if !LicenseService.shared.isPro {
                 translationManager.showAccessRequired = true
-                viewModel.showTranslationMode = false
+                translationManager.displayMode = .off
                 return
             }
             translationManager.ensureTranslation(for: viewModel.currentVisibleIndex)
@@ -260,7 +294,7 @@ private struct ReaderEventModifiers: ViewModifier {
     }
     
     private func handleTranslationsChange() {
-        guard viewModel.showTranslationMode else { return }
+        guard translationManager.displayMode != .off else { return }
         translationUpdateTask?.cancel()
         translationUpdateTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 100_000_000)
@@ -322,6 +356,7 @@ private struct ReaderSheetModifiers: ViewModifier {
                 chapters: content.chapters,
                 currentParagraphIndex: viewModel.currentVisibleIndex,
                 totalParagraphs: content.paragraphs.count,
+                translationProgress: translationManager.chapterTranslationProgress,
                 onSelect: { chapterIndex, paragraphIndex in
                     viewModel.showTOC = false
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
@@ -348,6 +383,7 @@ extension ReaderView {
                 settings: currentSettings,
                 theme: theme,
                 translations: currentTranslations,
+                displayMode: translationManager.displayMode,
                 size: viewSize,
                 safeArea: safeArea,
                 forceRebuild: forceRebuild
@@ -360,7 +396,8 @@ extension ReaderView {
             await viewModel.applyTranslationUpdates(
                 newTranslations: currentTranslations,
                 settings: currentSettings,
-                theme: theme
+                theme: theme,
+                displayMode: translationManager.displayMode
             )
         }
     }
@@ -440,7 +477,7 @@ extension ReaderView {
         if viewModel.scrollTarget != nil {
             viewModel.scrollTarget = nil
         }
-        if viewModel.showTranslationMode {
+        if translationManager.displayMode != .off {
             translationManager.ensureTranslation(for: index)
         }
     }
@@ -450,7 +487,30 @@ extension ReaderView {
             translationManager.showAccessRequired = true
             return
         }
-        Haptics.success()
+        
+        guard !text.isEmpty else { return }
+        
+        Haptics.medium()
+        selectedTextOriginal = text
+        isTranslatingSelection = true
+        
+        Task {
+            do {
+                let translated = try await translationManager.translateSelection(text: text)
+                await MainActor.run {
+                    self.selectedTextTranslation = translated
+                    self.isTranslatingSelection = false
+                    self.showTranslationResult = true
+                    Haptics.success()
+                }
+            } catch {
+                await MainActor.run {
+                    self.isTranslatingSelection = false
+                    self.translationManager.errorMessage = "Не удалось перевести: \(error.localizedDescription)"
+                    Haptics.error()
+                }
+            }
+        }
     }
     
     private func handleTap(paragraphId: UUID?) {
@@ -462,7 +522,7 @@ extension ReaderView {
               let pIndex = viewModel.paragraphIndexMap[pid] else { return }
         
         viewModel.currentVisibleIndex = pIndex
-        if viewModel.showTranslationMode {
+        if translationManager.displayMode != .off {
             translationManager.ensureTranslation(for: pIndex)
         }
     }
