@@ -324,15 +324,36 @@ private extension LibraryView {
             .padding(.bottom, 100)
             
         case .list:
-            LazyVStack(spacing: 12) {
+            List {
                 ForEach(Array(books.enumerated()), id: \.element.id) { index, book in
-                    bookLink(book: book, index: index) {
+                    NavigationLink(destination: ReaderView(book: book)) {
                         BookListItem(book: book)
+                    }
+                    .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button(role: .destructive) {
+                            Haptics.medium()
+                            bookToDelete = book
+                            showDeleteConfirmation = true
+                        } label: {
+                            Label("Удалить", systemImage: "trash")
+                        }
+                    }
+                    .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                        Button {
+                            Haptics.light()
+                            // Mark as finished toggle
+                        } label: {
+                            Label(book.isFinished ? "Не прочитано" : "Прочитано", systemImage: book.isFinished ? "book.closed" : "checkmark.circle")
+                        }
+                        .tint(.green)
                     }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 100)
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .padding(.bottom, 60)
         }
     }
     
@@ -527,16 +548,30 @@ struct HeroBookCard: View {
     let book: Book
     @EnvironmentObject private var bookManager: BookManager
     @State private var gradientColors: (start: Color, end: Color) = (.blue.opacity(0.6), .purple.opacity(0.6))
+    @State private var isAppearing = false
     
     var body: some View {
         ZStack {
             gradientBackground
+            
+            // Glassmorphism overlay
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(.ultraThinMaterial.opacity(0.3))
+                .blur(radius: 0.5)
+            
             cardContent
         }
         .frame(height: 180)
         .padding(.horizontal)
-        .shadow(color: gradientColors.start.opacity(0.3), radius: 15, y: 10)
-        .task(id: book.id) { await updateGradient() }
+        .shadow(color: gradientColors.start.opacity(0.4), radius: 20, y: 12)
+        .scaleEffect(isAppearing ? 1.0 : 0.95)
+        .opacity(isAppearing ? 1.0 : 0)
+        .task(id: book.id) { 
+            await updateGradient()
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) {
+                isAppearing = true
+            }
+        }
     }
     
     private var gradientBackground: some View {
@@ -549,17 +584,25 @@ struct HeroBookCard: View {
                 )
                 .animation(.easeInOut(duration: 0.5), value: gradientColors.start)
                 
+                // Animated decorative circles
                 Circle()
-                    .fill(gradientColors.start.opacity(0.4))
-                    .frame(width: 200, height: 200)
-                    .blur(radius: 60)
-                    .offset(x: -50, y: -50)
+                    .fill(gradientColors.start.opacity(0.5))
+                    .frame(width: 220, height: 220)
+                    .blur(radius: 70)
+                    .offset(x: -60, y: -60)
                 
                 Circle()
-                    .fill(gradientColors.end.opacity(0.4))
-                    .frame(width: 180, height: 180)
-                    .blur(radius: 60)
-                    .offset(x: 100, y: 80)
+                    .fill(gradientColors.end.opacity(0.5))
+                    .frame(width: 200, height: 200)
+                    .blur(radius: 70)
+                    .offset(x: 120, y: 90)
+                
+                // Subtle noise texture effect
+                Circle()
+                    .fill(.white.opacity(0.1))
+                    .frame(width: 100, height: 100)
+                    .blur(radius: 40)
+                    .offset(x: 50, y: -20)
             }
             .mask(RoundedRectangle(cornerRadius: 28, style: .continuous))
         }
@@ -568,21 +611,25 @@ struct HeroBookCard: View {
     private var cardContent: some View {
         HStack(spacing: 24) {
             BookCoverView(book: book, size: CGSize(width: 90, height: 135))
-                .shadow(color: .black.opacity(0.25), radius: 12, y: 8)
+                .shadow(color: .black.opacity(0.3), radius: 15, y: 10)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(.white.opacity(0.2), lineWidth: 1)
+                )
             
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text(book.title)
                     .font(.title3)
                     .fontWeight(.bold)
                     .foregroundColor(.white)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                    .shadow(radius: 2)
+                    .shadow(color: .black.opacity(0.3), radius: 3)
                 
                 Text(book.author)
                     .font(.subheadline)
                     .fontWeight(.medium)
-                    .foregroundColor(.white.opacity(0.9))
+                    .foregroundColor(.white.opacity(0.85))
                     .lineLimit(1)
                 
                 Spacer()
@@ -595,22 +642,47 @@ struct HeroBookCard: View {
     }
     
     private var progressSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("\(Int(book.progress * 100))%")
-                .font(.caption.bold())
-                .foregroundColor(.white)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("\(Int(book.progress * 100))%")
+                    .font(.caption.bold())
+                    .foregroundColor(.white)
+                
+                Spacer()
+                
+                // "Continue" badge
+                HStack(spacing: 4) {
+                    Image(systemName: "play.fill")
+                        .font(.caption2)
+                    Text("Продолжить")
+                        .font(.caption2)
+                        .fontWeight(.medium)
+                }
+                .foregroundColor(.white.opacity(0.9))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(.white.opacity(0.2))
+                .clipShape(Capsule())
+            }
             
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color.white.opacity(0.3))
+                        .fill(Color.white.opacity(0.25))
                     
                     Capsule()
-                        .fill(Color.white)
+                        .fill(
+                            LinearGradient(
+                                colors: [.white, .white.opacity(0.8)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
                         .frame(width: geo.size.width * book.progress)
+                        .shadow(color: .white.opacity(0.5), radius: 2)
                 }
             }
-            .frame(height: 5)
+            .frame(height: 6)
         }
     }
     
@@ -618,7 +690,7 @@ struct HeroBookCard: View {
         if let image = bookManager.loadCover(for: book),
            let avgColor = image.averageColor() {
             withAnimation(.easeInOut(duration: 0.5)) {
-                gradientColors = (avgColor.opacity(0.8), avgColor.opacity(0.4))
+                gradientColors = (avgColor.opacity(0.85), avgColor.opacity(0.5))
             }
         } else {
             let gradient = CoverGradient.generate(for: book)
