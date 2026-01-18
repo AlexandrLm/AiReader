@@ -10,7 +10,6 @@ struct SubscriptionSettingsView: View {
     
     // Sheet states
     @State private var showPaywall = false
-    @State private var showCustomerCenter = false
     @State private var showRestoreAlert = false
     @State private var restoreMessage = ""
     
@@ -74,9 +73,6 @@ struct SubscriptionSettingsView: View {
             if customerInfo.entitlements[RevenueCatSubscriptionManager.proEntitlementID]?.isActive == true {
                 triggerConfetti()
             }
-        }
-        .sheet(isPresented: $showCustomerCenter) {
-            CustomerCenterView()
         }
         .alert("Восстановление покупок", isPresented: $showRestoreAlert) {
             Button("OK", role: .cancel) {}
@@ -222,13 +218,11 @@ struct SubscriptionSettingsView: View {
                     
                     // Subscription details
                     if subscriptionManager.isPro {
-                        if let daysLeft = subscriptionManager.daysUntilExpiration {
+                        if let renewalMessage = subscriptionManager.smartRenewalMessage {
                             HStack(spacing: 4) {
                                 Image(systemName: "calendar")
                                     .font(.caption)
-                                Text(subscriptionManager.willRenew
-                                     ? "Продлится через \(daysLeft) дн."
-                                     : "Истекает через \(daysLeft) дн.")
+                                Text(renewalMessage)
                                     .font(.caption)
                             }
                             .foregroundStyle(subscriptionManager.isSubscriptionExpiringSoon ? .orange : .secondary)
@@ -358,7 +352,7 @@ struct SubscriptionSettingsView: View {
                         title: "Управление"
                     ) {
                         Haptics.light()
-                        showCustomerCenter = true
+                        UIApplication.shared.open(subscriptionManager.managementURL)
                     }
                 }
             }

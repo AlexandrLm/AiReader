@@ -270,6 +270,26 @@ final class RevenueCatSubscriptionManager: NSObject, ObservableObject {
         }
     }
     
+    /// Smart renewal message handling "Today", "Tomorrow" and days count
+    var smartRenewalMessage: String? {
+        guard let expirationDate = subscriptionExpirationDate else { return nil }
+        
+        let calendar = Calendar.current
+        if calendar.isDateInToday(expirationDate) {
+            return willRenew ? "Продлится сегодня" : "Истекает сегодня"
+        } else if calendar.isDateInTomorrow(expirationDate) {
+            return willRenew ? "Продлится завтра" : "Истекает завтра"
+        } else {
+            let days = max(2, daysUntilExpiration ?? 0)
+            return willRenew ? "Продлится через \(days) дн." : "Истекает через \(days) дн."
+        }
+    }
+    
+    /// URL to manage subscriptions in the App Store
+    var managementURL: URL {
+        return URL(string: "https://apps.apple.com/account/subscriptions")!
+    }
+    
     // MARK: - Proxy Authentication
     
     /// Get the RevenueCat app user ID for proxy authentication
