@@ -85,12 +85,14 @@ struct EnergyBarView: View {
                 if showingTooltip {
                     tooltipView
                         .offset(y: 60)
+                        .zIndex(100)
                         .transition(.asymmetric(
                             insertion: .scale(scale: 0.8).combined(with: .opacity),
                             removal: .opacity
                         ))
                 }
             }
+            .zIndex(showingTooltip ? 100 : 0)
             .onChange(of: energyManager.currentEnergy) { oldValue, newValue in
                 let diff = newValue - oldValue
                 if diff > 0 {
