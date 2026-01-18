@@ -10,6 +10,7 @@ struct ReaderView: View {
     let book: Book
     
     @EnvironmentObject var bookManager: BookManager
+    @EnvironmentObject var subscriptionManager: RevenueCatSubscriptionManager
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
@@ -237,6 +238,7 @@ struct ReaderView: View {
 private struct ReaderEventModifiers: ViewModifier {
     @ObservedObject var viewModel: ReaderViewModel
     @ObservedObject var translationManager: TranslationManager
+    @EnvironmentObject var subscriptionManager: RevenueCatSubscriptionManager
     let isPagedMode: Bool
     let fontSize: Double
     let fontDesign: ReaderFont
@@ -283,7 +285,7 @@ private struct ReaderEventModifiers: ViewModifier {
     
     private func handleTranslationModeChange(_ mode: TranslationDisplayMode) {
         if mode != .off {
-            if !LicenseService.shared.isPro {
+            if !LicenseService.shared.isPro && !subscriptionManager.isPro {
                 translationManager.showAccessRequired = true
                 translationManager.displayMode = .off
                 return
@@ -320,6 +322,7 @@ private struct ReaderEventModifiers: ViewModifier {
 private struct ReaderSheetModifiers: ViewModifier {
     @ObservedObject var viewModel: ReaderViewModel
     @ObservedObject var translationManager: TranslationManager
+    @EnvironmentObject var subscriptionManager: RevenueCatSubscriptionManager
     @Binding var themeName: String
     @Binding var fontSize: Double
     @Binding var fontDesign: ReaderFont
@@ -346,7 +349,8 @@ private struct ReaderSheetModifiers: ViewModifier {
                 tocSheet
             }
             .sheet(isPresented: $translationManager.showAccessRequired) {
-                PaywallView()
+                // Use the wrapper view that handles the RevenueCat paywall
+                RevenueCatPaywallView()
             }
     }
     
@@ -484,7 +488,8 @@ extension ReaderView {
     }
     
     private func handleTranslateSelection(_ text: String) {
-        guard LicenseService.shared.isPro else {
+        // Check both license key and subscription status
+        guard LicenseService.shared.isPro || subscriptionManager.isPro else {
             translationManager.showAccessRequired = true
             return
         }

@@ -96,18 +96,8 @@ class TranslationManager: ObservableObject {
         guard displayMode != .off else { return } // Stop if translation is disabled
         
         // License Check
-        guard LicenseService.shared.isPro else {
+        guard LicenseService.shared.isPro || RevenueCatSubscriptionManager.shared.isPro else {
             // Only trigger paywall if we actually need to translate something
-            // Check if we already have translations for this range to avoid annoyance?
-            // For now, strict gate: if they activate translation mode, they need a key.
-            // But this method is called often. We should only show paywall once or if explicitly requested?
-            // translationTrigger comes from "ensureTranslation".
-            // If the user turned on "AI Translation", they expect it.
-            
-            // To avoid spamming the paywall on every scroll, we might check if we've shown it recently
-            // Or only show it if the user explicitly toggled the mode.
-            // But here we are deep in the logic.
-            // Let's sets showAccessRequired = true, the View will handle presentation (and dedup).
             showAccessRequired = true
             return
         }
@@ -163,8 +153,8 @@ class TranslationManager: ObservableObject {
         
         Task {
             do {
-                // Use License Key if available
-                let activeKey = LicenseService.shared.licenseKey ?? ""
+                // Use License Key if available, or placeholder if RevenueCat Pro
+                let activeKey = LicenseService.shared.licenseKey ?? (RevenueCatSubscriptionManager.shared.isPro ? "SUB_USER" : "")
                 let deviceId = LicenseService.shared.deviceId
                 
                 guard !activeKey.isEmpty else {
@@ -426,12 +416,12 @@ class TranslationManager: ObservableObject {
     
     /// Translate a specific text selection (doesn't use cached translation)
     func translateSelection(text: String, paragraphId: UUID? = nil) async throws -> String {
-        guard LicenseService.shared.isPro else {
+        guard LicenseService.shared.isPro || RevenueCatSubscriptionManager.shared.isPro else {
             showAccessRequired = true
             throw TranslationError.unauthorized
         }
         
-        let activeKey = LicenseService.shared.licenseKey ?? ""
+        let activeKey = LicenseService.shared.licenseKey ?? (RevenueCatSubscriptionManager.shared.isPro ? "SUB_USER" : "")
         let deviceId = LicenseService.shared.deviceId
         
         guard !activeKey.isEmpty else {

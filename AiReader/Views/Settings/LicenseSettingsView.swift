@@ -35,7 +35,7 @@ struct LicenseSettingsView: View {
         .navigationTitle("Авторизация")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingPaywall) {
-            PaywallView()
+            LicensePaywallView()
         }
         .task {
             await licenseService.checkStatus()

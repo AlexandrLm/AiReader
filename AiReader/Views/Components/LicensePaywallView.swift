@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct PaywallView: View {
+struct LicensePaywallView: View {
     @Environment(\.dismiss) var dismiss
     @StateObject private var licenseService = LicenseService.shared
     @State private var inputKey: String = ""
@@ -267,6 +267,6 @@ struct PaywallView: View {
 }
 
 #Preview {
-    PaywallView()
+    LicensePaywallView()
         .preferredColorScheme(.dark)
 }
