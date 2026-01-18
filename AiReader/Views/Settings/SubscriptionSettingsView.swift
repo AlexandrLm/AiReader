@@ -2,75 +2,81 @@ import SwiftUI
 import RevenueCat
 import RevenueCatUI
 
-/// Settings view for managing subscriptions with Customer Center integration
+/// Premium Subscription Settings View with beautiful animations and glassmorphism
 struct SubscriptionSettingsView: View {
     @EnvironmentObject private var subscriptionManager: RevenueCatSubscriptionManager
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     
+    // Sheet states
     @State private var showPaywall = false
     @State private var showCustomerCenter = false
     @State private var showRestoreAlert = false
     @State private var restoreMessage = ""
     
+    // Animation states
+    @State private var animateHeader = false
+    @State private var animateFeatures = false
+    @State private var shimmerOffset: CGFloat = -200
+    @State private var pulseScale: CGFloat = 1.0
+    @State private var showConfetti = false
+    
     var body: some View {
-        List {
-            // MARK: - Subscription Status Section
-            Section {
-                subscriptionStatusView
-            } header: {
-                Text("Статус подписки")
+        ZStack {
+            // Animated background
+            backgroundView
+            
+            ScrollView {
+                VStack(spacing: 28) {
+                    // Hero Header
+                    heroHeader
+                    
+                    // Status Card
+                    statusCard
+                        .offset(y: animateHeader ? 0 : 30)
+                        .opacity(animateHeader ? 1 : 0)
+                    
+                    // Action Buttons
+                    actionButtons
+                        .offset(y: animateHeader ? 0 : 40)
+                        .opacity(animateHeader ? 1 : 0)
+                    
+                    // Features Grid
+                    featuresSection
+                    
+                    // Footer
+                    footerSection
+                }
+                .padding(.horizontal)
+                .padding(.top, 20)
+                .padding(.bottom, 40)
             }
             
-            // MARK: - Actions Section
-            Section {
-                if !subscriptionManager.isPro {
-                    upgradeButton
-                }
-                
-                restorePurchasesButton
-                
-                if subscriptionManager.isPro {
-                    manageSubscriptionButton
-                }
-            } header: {
-                Text("Действия")
+            // Loading overlay
+            if subscriptionManager.isLoading {
+                loadingOverlay
             }
             
-            // MARK: - Features Section
-            Section {
-                featureRow(icon: "book.fill", title: "Безлимитные книги", description: "Добавляйте столько книг, сколько хотите")
-                featureRow(icon: "translate", title: "Безлимитные переводы", description: "Переводите любой текст без ограничений")
-                featureRow(icon: "sparkles", title: "AI функции", description: "Доступ ко всем AI-функциям")
-                featureRow(icon: "icloud.fill", title: "Облачная синхронизация", description: "Синхронизация библиотеки между устройствами")
-            } header: {
-                Text("Возможности Rune Pro")
+            // Confetti celebration
+            if showConfetti {
+                ConfettiView()
+                    .allowsHitTesting(false)
             }
         }
         .navigationTitle("Подписка")
         .navigationBarTitleDisplayMode(.inline)
-        .overlay {
-            if subscriptionManager.isLoading {
-                ProgressView()
-                    .scaleEffect(1.5)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.black.opacity(0.3))
-            }
-        }
+        .onAppear(perform: startAnimations)
         .revenueCatPaywallSheet(isPresented: $showPaywall) { customerInfo in
-            // Purchase completed
-            print("Purchase completed: \(customerInfo.entitlements)")
+            if customerInfo.entitlements[RevenueCatSubscriptionManager.proEntitlementID]?.isActive == true {
+                triggerConfetti()
+            }
         } onRestoreCompleted: { customerInfo in
-            // Restore completed from paywall
-            print("Restored: \(customerInfo.entitlements)")
+            if customerInfo.entitlements[RevenueCatSubscriptionManager.proEntitlementID]?.isActive == true {
+                triggerConfetti()
+            }
         }
         .sheet(isPresented: $showCustomerCenter) {
             CustomerCenterView()
-                .onCustomerCenterRestoreCompleted { customerInfo in
-                    print("Restore completed: \(customerInfo.entitlements)")
-                }
-                .onCustomerCenterFeedbackSurveyCompleted { optionId in
-                    print("Feedback survey completed: \(optionId)")
-                }
         }
         .alert("Восстановление покупок", isPresented: $showRestoreAlert) {
             Button("OK", role: .cancel) {}
@@ -79,109 +85,412 @@ struct SubscriptionSettingsView: View {
         }
     }
     
-    // MARK: - Subscription Status View
+    // MARK: - Background
     
-    @ViewBuilder
-    private var subscriptionStatusView: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(subscriptionManager.isPro ? "Rune Pro" : "Бесплатный план")
-                        .font(.headline)
-                    
-                    if subscriptionManager.isPro {
-                        Image(systemName: "checkmark.seal.fill")
-                            .foregroundStyle(.green)
-                    }
+    private var backgroundView: some View {
+        ZStack {
+            Color(uiColor: .systemGroupedBackground)
+                .ignoresSafeArea()
+            
+            GeometryReader { proxy in
+                let size = proxy.size
+                
+                // Animated gradient orbs
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [
+                                subscriptionManager.isPro ? .yellow.opacity(0.3) : .blue.opacity(0.2),
+                                .clear
+                            ],
+                            center: .center,
+                            startRadius: 0,
+                            endRadius: size.width * 0.6
+                        )
+                    )
+                    .frame(width: size.width * 1.2)
+                    .position(x: size.width * 0.8, y: -size.height * 0.1)
+                    .blur(radius: 60)
+                    .animation(.easeInOut(duration: 4).repeatForever(autoreverses: true), value: animateHeader)
+                
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [.purple.opacity(0.15), .clear],
+                            center: .center,
+                            startRadius: 0,
+                            endRadius: size.width * 0.5
+                        )
+                    )
+                    .frame(width: size.width)
+                    .position(x: size.width * 0.2, y: size.height * 0.5)
+                    .blur(radius: 50)
+            }
+            .ignoresSafeArea()
+        }
+    }
+    
+    // MARK: - Hero Header
+    
+    private var heroHeader: some View {
+        VStack(spacing: 16) {
+            // Animated Crown
+            ZStack {
+                // Glow effect for Pro users
+                if subscriptionManager.isPro {
+                    Circle()
+                        .fill(.yellow.opacity(0.3))
+                        .frame(width: 140, height: 140)
+                        .blur(radius: 30)
+                        .scaleEffect(pulseScale)
                 }
                 
-                if subscriptionManager.isPro {
-                    if let expirationDate = subscriptionManager.subscriptionExpirationDate {
-                        Text(subscriptionManager.willRenew ? "Продлится \(expirationDate.formatted(date: .abbreviated, time: .omitted))" : "Истекает \(expirationDate.formatted(date: .abbreviated, time: .omitted))")
+                // Crown with 3D effect
+                ZStack {
+                    // Shadow base
+                    Image(systemName: "crown.fill")
+                        .font(.system(size: 70))
+                        .foregroundStyle(.black.opacity(0.2))
+                        .offset(y: 5)
+                        .blur(radius: 5)
+                    
+                    // Main crown
+                    Image(systemName: "crown.fill")
+                        .font(.system(size: 70))
+                        .foregroundStyle(
+                            subscriptionManager.isPro
+                                ? LinearGradient(
+                                    colors: [.yellow, .orange, .yellow.opacity(0.8)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                                : LinearGradient(
+                                    colors: [.gray.opacity(0.4), .gray.opacity(0.2)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                        )
+                        .shadow(color: subscriptionManager.isPro ? .yellow.opacity(0.5) : .clear, radius: 10)
+                }
+                .scaleEffect(animateHeader ? 1 : 0.7)
+                .rotationEffect(.degrees(animateHeader ? 0 : -10))
+            }
+            
+            // Title
+            Text(subscriptionManager.isPro ? "Rune Pro" : "Станьте Pro")
+                .font(.system(size: 32, weight: .bold, design: .rounded))
+                .foregroundStyle(
+                    subscriptionManager.isPro
+                        ? LinearGradient(colors: [.yellow, .orange], startPoint: .leading, endPoint: .trailing)
+                        : LinearGradient(colors: [.primary, .primary], startPoint: .leading, endPoint: .trailing)
+                )
+            
+            // Subtitle
+            Text(subscriptionManager.isPro
+                 ? "Спасибо за поддержку! 💛"
+                 : "Разблокируйте весь потенциал Rune")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.top, 20)
+        .scaleEffect(animateHeader ? 1 : 0.9)
+        .opacity(animateHeader ? 1 : 0)
+    }
+    
+    // MARK: - Status Card
+    
+    private var statusCard: some View {
+        VStack(spacing: 16) {
+            HStack {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        // Status indicator
+                        Circle()
+                            .fill(subscriptionManager.isPro ? .green : .orange)
+                            .frame(width: 10, height: 10)
+                            .overlay(
+                                Circle()
+                                    .stroke(subscriptionManager.isPro ? .green.opacity(0.3) : .orange.opacity(0.3), lineWidth: 3)
+                                    .scaleEffect(pulseScale)
+                            )
+                        
+                        Text(subscriptionManager.isPro ? "Активна" : "Бесплатный план")
+                            .font(.headline)
+                            .fontWeight(.semibold)
+                    }
+                    
+                    // Subscription details
+                    if subscriptionManager.isPro {
+                        if let daysLeft = subscriptionManager.daysUntilExpiration {
+                            HStack(spacing: 4) {
+                                Image(systemName: "calendar")
+                                    .font(.caption)
+                                Text(subscriptionManager.willRenew
+                                     ? "Продлится через \(daysLeft) дн."
+                                     : "Истекает через \(daysLeft) дн.")
+                                    .font(.caption)
+                            }
+                            .foregroundStyle(subscriptionManager.isSubscriptionExpiringSoon ? .orange : .secondary)
+                        }
+                        
+                        if let typeName = subscriptionManager.subscriptionTypeDisplayName {
+                            Text("Тариф: \(typeName)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Text("Ограниченный функционал")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                }
+                
+                Spacer()
+                
+                // Pro badge or upgrade hint
+                if subscriptionManager.isPro {
+                    Image(systemName: "checkmark.seal.fill")
+                        .font(.title)
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [.green, .mint],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
                 } else {
-                    Text("Обновитесь, чтобы разблокировать все функции")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.title)
+                        .foregroundStyle(.blue)
                 }
             }
-            
-            Spacer()
-            
-            Image(systemName: subscriptionManager.isPro ? "crown.fill" : "crown")
-                .font(.title)
-                .foregroundStyle(subscriptionManager.isPro ? .yellow : .secondary)
         }
-        .padding(.vertical, 4)
+        .padding(20)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(.ultraThinMaterial)
+                .shadow(color: .black.opacity(0.05), radius: 15, y: 5)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(
+                    LinearGradient(
+                        colors: subscriptionManager.isPro
+                            ? [.yellow.opacity(0.3), .orange.opacity(0.1)]
+                            : [.white.opacity(0.3), .white.opacity(0.1)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1
+                )
+        )
     }
     
     // MARK: - Action Buttons
     
-    private var upgradeButton: some View {
-        Button {
-            showPaywall = true
-        } label: {
-            HStack {
-                Image(systemName: "star.fill")
-                    .foregroundStyle(.yellow)
-                Text("Перейти на Pro")
-                    .fontWeight(.semibold)
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .foregroundStyle(.secondary)
+    private var actionButtons: some View {
+        VStack(spacing: 12) {
+            if !subscriptionManager.isPro {
+                // Upgrade button with shimmer
+                Button {
+                    Haptics.medium()
+                    showPaywall = true
+                } label: {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [.blue, .purple],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                        
+                        // Shimmer effect
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        .clear,
+                                        .white.opacity(0.3),
+                                        .clear
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .offset(x: shimmerOffset)
+                            .mask(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            )
+                        
+                        HStack(spacing: 10) {
+                            Image(systemName: "sparkles")
+                                .font(.title3)
+                            Text("Перейти на Pro")
+                                .font(.headline)
+                                .fontWeight(.bold)
+                        }
+                        .foregroundColor(.white)
+                    }
+                    .frame(height: 56)
+                    .shadow(color: .blue.opacity(0.4), radius: 15, y: 8)
+                }
+                .scaleEffect(pulseScale * 0.98 + 0.02)
             }
-        }
-    }
-    
-    private var restorePurchasesButton: some View {
-        Button {
-            Task {
-                await restorePurchases()
-            }
-        } label: {
-            HStack {
-                Image(systemName: "arrow.clockwise")
-                Text("Восстановить покупки")
-                Spacer()
-            }
-        }
-    }
-    
-    private var manageSubscriptionButton: some View {
-        Button {
-            showCustomerCenter = true
-        } label: {
-            HStack {
-                Image(systemName: "gear")
-                Text("Управление подпиской")
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-    
-    // MARK: - Feature Row
-    
-    private func featureRow(icon: String, title: String, description: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.title2)
-                .foregroundStyle(.blue)
-                .frame(width: 30)
             
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                Text(description)
-                    .font(.caption)
+            // Secondary buttons
+            HStack(spacing: 12) {
+                // Restore button
+                SecondaryActionButton(
+                    icon: "arrow.clockwise",
+                    title: "Восстановить"
+                ) {
+                    Haptics.light()
+                    Task { await restorePurchases() }
+                }
+                
+                if subscriptionManager.isPro {
+                    // Manage subscription
+                    SecondaryActionButton(
+                        icon: "gear",
+                        title: "Управление"
+                    ) {
+                        Haptics.light()
+                        showCustomerCenter = true
+                    }
+                }
+            }
+        }
+    }
+    
+    // MARK: - Features Section
+    
+    private var featuresSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Возможности Pro")
+                .font(.title3)
+                .fontWeight(.bold)
+                .padding(.leading, 4)
+            
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
+                FeatureCard(
+                    icon: "book.fill",
+                    title: "Безлимит книг",
+                    description: "Добавляйте сколько угодно",
+                    gradient: [.blue, .cyan],
+                    delay: 0.0,
+                    animate: animateFeatures
+                )
+                
+                FeatureCard(
+                    icon: "translate",
+                    title: "Переводы",
+                    description: "Без ограничений",
+                    gradient: [.purple, .pink],
+                    delay: 0.1,
+                    animate: animateFeatures
+                )
+                
+                FeatureCard(
+                    icon: "sparkles",
+                    title: "AI функции",
+                    description: "Полный доступ",
+                    gradient: [.orange, .yellow],
+                    delay: 0.2,
+                    animate: animateFeatures
+                )
+                
+                FeatureCard(
+                    icon: "icloud.fill",
+                    title: "Синхронизация",
+                    description: "Между устройствами",
+                    gradient: [.green, .mint],
+                    delay: 0.3,
+                    animate: animateFeatures
+                )
+            }
+        }
+        .padding(.top, 8)
+    }
+    
+    // MARK: - Footer
+    
+    private var footerSection: some View {
+        VStack(spacing: 8) {
+            Text("Подписка автоматически продлевается")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+            
+            HStack(spacing: 16) {
+                Button("Условия") {}
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                
+                Text("•")
+                    .foregroundStyle(.tertiary)
+                
+                Button("Конфиденциальность") {}
+                    .font(.caption2)
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.top, 20)
+    }
+    
+    // MARK: - Loading Overlay
+    
+    private var loadingOverlay: some View {
+        ZStack {
+            Color.black.opacity(0.3)
+                .ignoresSafeArea()
+            
+            VStack(spacing: 16) {
+                ProgressView()
+                    .scaleEffect(1.5)
+                    .tint(.white)
+                
+                Text("Загрузка...")
+                    .font(.subheadline)
+                    .foregroundColor(.white)
+            }
+            .padding(30)
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+    }
+    
+    // MARK: - Animations
+    
+    private func startAnimations() {
+        // Header animation
+        withAnimation(.spring(response: 0.7, dampingFraction: 0.7)) {
+            animateHeader = true
+        }
+        
+        // Features stagger animation
+        withAnimation(.spring(response: 0.6, dampingFraction: 0.8).delay(0.3)) {
+            animateFeatures = true
+        }
+        
+        // Pulse animation
+        withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
+            pulseScale = 1.05
+        }
+        
+        // Shimmer animation
+        withAnimation(.linear(duration: 2).repeatForever(autoreverses: false)) {
+            shimmerOffset = 400
+        }
+    }
+    
+    private func triggerConfetti() {
+        Haptics.success()
+        showConfetti = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            showConfetti = false
+        }
     }
     
     // MARK: - Actions
@@ -190,17 +499,169 @@ struct SubscriptionSettingsView: View {
         do {
             let customerInfo = try await subscriptionManager.restorePurchases()
             if customerInfo.entitlements[RevenueCatSubscriptionManager.proEntitlementID]?.isActive == true {
-                restoreMessage = "Подписка Rune Pro успешно восстановлена!"
+                restoreMessage = "Подписка Rune Pro успешно восстановлена! 🎉"
+                triggerConfetti()
             } else {
                 restoreMessage = "Предыдущие покупки не найдены."
             }
             showRestoreAlert = true
         } catch {
-            restoreMessage = "Не удалось восстановить покупки: \(error.localizedDescription)"
+            restoreMessage = "Не удалось восстановить: \(error.localizedDescription)"
             showRestoreAlert = true
         }
     }
 }
+
+// MARK: - Secondary Action Button
+
+private struct SecondaryActionButton: View {
+    let icon: String
+    let title: String
+    let action: () -> Void
+    
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.subheadline)
+                Text(title)
+                    .font(.subheadline)
+                    .fontWeight(.medium)
+            }
+            .foregroundStyle(.primary)
+            .frame(maxWidth: .infinity)
+            .frame(height: 48)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(Color.primary.opacity(0.05), lineWidth: 1)
+            )
+        }
+    }
+}
+
+// MARK: - Feature Card
+
+private struct FeatureCard: View {
+    let icon: String
+    let title: String
+    let description: String
+    let gradient: [Color]
+    let delay: Double
+    let animate: Bool
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // Icon with gradient background
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: gradient,
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 44, height: 44)
+                
+                Image(systemName: icon)
+                    .font(.title3)
+                    .foregroundColor(.white)
+            }
+            .shadow(color: gradient[0].opacity(0.3), radius: 8, y: 4)
+            
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.primary)
+                
+                Text(description)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(.ultraThinMaterial)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(Color.white.opacity(0.2), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.03), radius: 10, y: 5)
+        .opacity(animate ? 1 : 0)
+        .offset(y: animate ? 0 : 30)
+        .animation(.spring(response: 0.6, dampingFraction: 0.8).delay(delay), value: animate)
+    }
+}
+
+// MARK: - Confetti View
+
+private struct ConfettiView: View {
+    @State private var particles: [ConfettiParticle] = []
+    
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack {
+                ForEach(particles) { particle in
+                    Circle()
+                        .fill(particle.color)
+                        .frame(width: particle.size, height: particle.size)
+                        .position(particle.position)
+                        .opacity(particle.opacity)
+                }
+            }
+            .onAppear {
+                createParticles(in: proxy.size)
+            }
+        }
+        .ignoresSafeArea()
+    }
+    
+    private func createParticles(in size: CGSize) {
+        let colors: [Color] = [.yellow, .orange, .pink, .purple, .blue, .green, .mint]
+        
+        for i in 0..<50 {
+            let particle = ConfettiParticle(
+                color: colors.randomElement()!,
+                size: CGFloat.random(in: 6...14),
+                position: CGPoint(
+                    x: CGFloat.random(in: 0...size.width),
+                    y: -20
+                ),
+                opacity: 1.0
+            )
+            particles.append(particle)
+            
+            // Animate each particle
+            let delay = Double(i) * 0.02
+            withAnimation(.easeOut(duration: 2.5).delay(delay)) {
+                if let index = particles.firstIndex(where: { $0.id == particle.id }) {
+                    particles[index].position.y = size.height + 50
+                    particles[index].position.x += CGFloat.random(in: -100...100)
+                    particles[index].opacity = 0
+                }
+            }
+        }
+    }
+}
+
+private struct ConfettiParticle: Identifiable {
+    let id = UUID()
+    let color: Color
+    let size: CGFloat
+    var position: CGPoint
+    var opacity: Double
+}
+
+
 
 // MARK: - Preview
 
