@@ -434,7 +434,7 @@ struct SubscriptionSettingsView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "brain")
                         .foregroundStyle(.gray)
-                    Text("Базовая модель GPT-4o-mini")
+                    Text("Базовая модель")
                         .font(.caption)
                 }
                 

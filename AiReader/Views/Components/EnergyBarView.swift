@@ -66,7 +66,7 @@ struct EnergyBarView: View {
                 // Daily bonus button or Watch ad button
                 if energyManager.isDailyBonusAvailable {
                     dailyBonusButton
-                } else if !energyManager.isOutOfEnergy {
+                } else {
                     watchAdButton
                 }
             }
