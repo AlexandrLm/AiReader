@@ -43,7 +43,7 @@ final class TranslationEnergyManager: ObservableObject {
     static let energyPerAd: Double = 50
     
     /// Characters that can be translated per 1 energy unit
-    static let charsPerEnergy: Double = 100
+    static let charsPerEnergy: Double = 300
     
     /// Passive regeneration per hour
     static let passiveRegenRatePerHour: Double = 5
