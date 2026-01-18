@@ -58,6 +58,18 @@ struct AboutView: View {
                                 Divider()
                                     .padding(.leading, 56)
                                 
+                                NavigationLink(destination: UserGuideView()) {
+                                    SettingsRow(
+                                        icon: "book.fill",
+                                        iconColor: .orange,
+                                        title: "Гайд по приложению",
+                                        subtitle: "Энергия и механики"
+                                    )
+                                }
+                                
+                                Divider()
+                                    .padding(.leading, 56)
+                                
                                 NavigationLink(destination: UserAgreementView()) {
                                     SettingsRow(
                                         icon: "doc.text.fill",
@@ -404,6 +416,81 @@ struct SettingsRow<Accessory: View>: View {
         }
         .padding(16)
         .contentShape(Rectangle()) // Makes the whole row tappable
+    }
+}
+
+// MARK: - User Guide View
+struct UserGuideView: View {
+    var body: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 0) {
+                    
+                    // Hero Section
+                    StoryHelper.HeroSection(
+                        title: "Гайд по Rune",
+                        subtitle: "Как работает энергия и переводы",
+                        gradient: LinearGradient(colors: [.orange.opacity(0.6), .red.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    )
+                    .frame(height: 300)
+                    
+                    VStack(spacing: 40) {
+                        
+                        // Intro
+                        VStack(spacing: 16) {
+                            Text("Добро пожаловать!")
+                                .font(.title2.bold())
+                            
+                            Text("AiReader — умная читалка, которая помогает читать книги на иностранных языках с помощью продвинутого ИИ-перевода.")
+                                .multilineTextAlignment(.center)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.bottom, 20)
+                        
+                        // Section 1: Energy
+                        StoryHelper.FeatureCard(
+                            icon: "bolt.fill",
+                            color: .yellow,
+                            title: "Как работает Энергия",
+                            description: "В основе бесплатной версии лежит механика Энергии — «топлива» для ИИ.\n\n• 1 единица ≈ 300 символов (один абзац)\n• Лимит: 100 единиц\n• Восстанавливается сама (+5 в час)"
+                        )
+                        
+                        // Section 2: Bonus
+                        StoryHelper.FeatureCard(
+                            icon: "gift.fill",
+                            color: .pink,
+                            title: "Как получить больше?",
+                            description: "Закончилась энергия? Есть способы пополнить запас:\n\n• Ежедневный бонус: +20 просто за вход (+бонус за серию дней)\n• Просмотр рекламы: +50 энергии мгновенно"
+                        )
+                        
+                        // Section 3: Pro
+                        StoryHelper.FeatureCard(
+                            icon: "crown.fill",
+                            color: .purple,
+                            title: "AiReader Pro",
+                            description: "Для тех, кто читает много.\n\n• Бесконечная энергия\n• Отключение рекламы\n• Доступ к лучшим моделям перевода"
+                        )
+                        
+                        // Closing
+                        VStack(spacing: 16) {
+                            RuneLogoView(size: 60)
+                            Text("Приятного чтения!")
+                                .font(.headline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.top, 40)
+                        .padding(.bottom, 60)
+                    }
+                    .padding(24)
+                    .background(Color(uiColor: .systemBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+                    .offset(y: -40) // Overlap effect
+                }
+            }
+            .background(Color(uiColor: .systemBackground))
+            .ignoresSafeArea()
+            .navigationBarTitleDisplayMode(.inline)
+        }
     }
 }
 
