@@ -20,7 +20,8 @@ class ReaderViewModel: ObservableObject {
     @Published var paragraphRanges: [NSRange] = []
     var paragraphIndexMap: [UUID: Int] = [:]
     
-    private var textStorage: NSTextStorage?
+    /// Shared NSTextStorage for paged mode - pages reference this via ranges
+    private(set) var pagedTextStorage: NSTextStorage?
     private var appliedTranslations: Set<UUID> = [] 
     
     @Published var currentVisibleIndex: Int = 0
@@ -87,7 +88,7 @@ class ReaderViewModel: ObservableObject {
         self.lastSafeArea = safeArea
         
         if settings.isPagedMode {
-            if forceRebuild || pages.isEmpty || textStorage == nil {
+            if forceRebuild || pages.isEmpty || pagedTextStorage == nil {
                 await calculatePages(size: size, safeArea: safeArea, settings: settings, theme: theme, translations: translations, displayMode: displayMode)
             }
             restorePageIndex()
@@ -115,7 +116,7 @@ class ReaderViewModel: ObservableObject {
             displayMode: displayMode
         )
         
-        self.textStorage = result.textStorage
+        self.pagedTextStorage = result.textStorage
         self.pages = result.pages
         self.paragraphRanges = result.paragraphRanges
         self.paragraphIndexMap = result.paragraphIndexMap
@@ -159,7 +160,7 @@ class ReaderViewModel: ObservableObject {
     func applyTranslationUpdates(newTranslations: [UUID: String], settings: ReaderSettings, theme: ReaderTheme, displayMode: TranslationDisplayMode) async {
         guard let content = bookContent else { return }
         
-        let storage = settings.isPagedMode ? textStorage : unifiedTextStorage
+        let storage = settings.isPagedMode ? pagedTextStorage : unifiedTextStorage
         guard let textStorage = storage, !paragraphRanges.isEmpty else { return }
         
         let targetIDs = Set(newTranslations.keys)

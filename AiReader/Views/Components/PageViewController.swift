@@ -10,6 +10,7 @@ import UIKit
 /// - Integrated haptic feedback on page turns
 struct PageViewController: UIViewControllerRepresentable {
     var pages: [RenderPage]
+    let sharedTextStorage: NSTextStorage?
     @Binding var currentPageIndex: Int
     let theme: ReaderTheme
     var onTap: ((Int, UUID?) -> Void)?
@@ -49,7 +50,7 @@ struct PageViewController: UIViewControllerRepresentable {
                 // Always update the current visible page with the latest data from 'pages'
                 // This ensures settings changes (font, etc.) are applied immediately
                 let updatedPage = pages[currentIndex]
-                currentVC.configure(page: updatedPage, theme: theme)
+                currentVC.configure(page: updatedPage, textStorage: sharedTextStorage, theme: theme)
             }
         }
         
@@ -98,9 +99,9 @@ struct PageViewController: UIViewControllerRepresentable {
         var isUserSwiping = false
         var lastSetPageIndex = -1
         
-        // Cache for view controllers (±2 pages)
+        // Cache for view controllers (±3 pages for smooth navigation)
         private var vcCache: [Int: SinglePageViewController] = [:]
-        private let cacheRadius = 2
+        private let cacheRadius = 3
         
         init(parent: PageViewController) {
             self.parent = parent
@@ -114,7 +115,7 @@ struct PageViewController: UIViewControllerRepresentable {
         func updateCachedPages(with newPages: [RenderPage], theme: ReaderTheme) {
             for (index, vc) in vcCache {
                 if index < newPages.count {
-                    vc.configure(page: newPages[index], theme: theme)
+                    vc.configure(page: newPages[index], textStorage: parent.sharedTextStorage, theme: theme)
                 }
             }
         }
@@ -132,6 +133,7 @@ struct PageViewController: UIViewControllerRepresentable {
             let page = parent.pages[index]
             let vc = SinglePageViewController()
             vc.page = page
+            vc.sharedTextStorage = parent.sharedTextStorage
             vc.theme = parent.theme
             vc.onTap = parent.onTap
             
@@ -142,8 +144,12 @@ struct PageViewController: UIViewControllerRepresentable {
             return vc
         }
         
+        /// Preloads adjacent pages asynchronously for smoother navigation
         private func preloadAdjacentPages(around index: Int) {
-            for offset in [-1, 1] {
+            // Preload ±2 pages for better experience
+            let offsets = [-2, -1, 1, 2]
+            
+            for offset in offsets {
                 let adjacentIndex = index + offset
                 guard adjacentIndex >= 0 && adjacentIndex < parent.pages.count else { continue }
                 
@@ -151,6 +157,7 @@ struct PageViewController: UIViewControllerRepresentable {
                     let page = parent.pages[adjacentIndex]
                     let vc = SinglePageViewController()
                     vc.page = page
+                    vc.sharedTextStorage = parent.sharedTextStorage
                     vc.theme = parent.theme
                     vc.onTap = parent.onTap
                     vcCache[adjacentIndex] = vc
@@ -217,13 +224,59 @@ struct PageViewController: UIViewControllerRepresentable {
                 let newIndex = page.id
                 lastSetPageIndex = newIndex
                 
-                Haptics.soft()
-                if newIndex == 0 || newIndex == parent.pages.count - 1 {
-                    Haptics.light()
+                // Enhanced haptics based on position
+                if newIndex == 0 {
+                    // Start of book - distinctive double tap
+                    Haptics.rigid()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                        Haptics.light()
+                    }
+                    showEdgePulse(on: visibleVC.view, edge: .left)
+                } else if newIndex == parent.pages.count - 1 {
+                    // End of book - distinctive double tap
+                    Haptics.rigid()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                        Haptics.light()
+                    }
+                    showEdgePulse(on: visibleVC.view, edge: .right)
+                } else {
+                    // Normal page turn
+                    Haptics.soft()
                 }
                 
                 DispatchQueue.main.async {
                     self.parent.currentPageIndex = newIndex
+                }
+            }
+        }
+        
+        /// Shows a subtle edge pulse effect to indicate book boundary
+        private func showEdgePulse(on view: UIView, edge: NSLayoutConstraint.Attribute) {
+            let pulseView = UIView()
+            pulseView.backgroundColor = UIColor(parent.theme.tintColor).withAlphaComponent(0.3)
+            pulseView.alpha = 0
+            pulseView.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(pulseView)
+            
+            NSLayoutConstraint.activate([
+                pulseView.topAnchor.constraint(equalTo: view.topAnchor),
+                pulseView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+                pulseView.widthAnchor.constraint(equalToConstant: 4)
+            ])
+            
+            if edge == .left {
+                pulseView.leadingAnchor.constraint(equalTo: view.leadingAnchor).isActive = true
+            } else {
+                pulseView.trailingAnchor.constraint(equalTo: view.trailingAnchor).isActive = true
+            }
+            
+            UIView.animate(withDuration: 0.15, delay: 0, options: .curveEaseOut) {
+                pulseView.alpha = 1
+            } completion: { _ in
+                UIView.animate(withDuration: 0.25, delay: 0.05, options: .curveEaseIn) {
+                    pulseView.alpha = 0
+                } completion: { _ in
+                    pulseView.removeFromSuperview()
                 }
             }
         }
@@ -232,6 +285,7 @@ struct PageViewController: UIViewControllerRepresentable {
 
 class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
     var page: RenderPage?
+    var sharedTextStorage: NSTextStorage?
     var theme: ReaderTheme?
     var onTap: ((Int, UUID?) -> Void)?
     
@@ -252,11 +306,11 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
             tv.backgroundColor = UIColor(theme.backgroundColor)
         }
         
-        if let page = page {
+        if let page = page, let storage = sharedTextStorage {
             tv.textContainerInset = page.contentInsets
             let charRange = page.range
-            if charRange.location + charRange.length <= page.textStorage.length {
-                tv.attributedText = page.textStorage.attributedSubstring(from: charRange)
+            if charRange.location + charRange.length <= storage.length {
+                tv.attributedText = storage.attributedSubstring(from: charRange)
             }
         }
         
@@ -270,6 +324,12 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
         
         view.addSubview(tv)
         self.textView = tv
+        
+        // Accessibility configuration
+        if let page = page {
+            view.accessibilityLabel = "Страница \(page.id + 1)"
+            view.accessibilityHint = "Проведите влево или вправо для перелистывания"
+        }
     }
     
     override func viewWillAppear(_ animated: Bool) {
@@ -280,20 +340,31 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
         }
     }
     
-    func configure(page: RenderPage, theme: ReaderTheme) {
+    func configure(page: RenderPage, textStorage: NSTextStorage?, theme: ReaderTheme) {
+        let themeChanged = self.theme?.rawValue != theme.rawValue
+        
         self.page = page
+        self.sharedTextStorage = textStorage
         self.theme = theme
         
         guard let textView = textView else { return }
         
-        view.backgroundColor = UIColor(theme.backgroundColor)
-        textView.backgroundColor = UIColor(theme.backgroundColor)
+        // Smooth theme transition when theme changes
+        if themeChanged {
+            UIView.animate(withDuration: 0.25, delay: 0, options: .curveEaseInOut) {
+                self.view.backgroundColor = UIColor(theme.backgroundColor)
+                textView.backgroundColor = UIColor(theme.backgroundColor)
+            }
+        } else {
+            view.backgroundColor = UIColor(theme.backgroundColor)
+            textView.backgroundColor = UIColor(theme.backgroundColor)
+        }
         
         textView.textContainerInset = page.contentInsets
         let charRange = page.range
-        // Ensure we don't crash if range is somehow out of bounds (though it shouldn't be with correct logic)
-        if charRange.location + charRange.length <= page.textStorage.length {
-            textView.attributedText = page.textStorage.attributedSubstring(from: charRange)
+        // Ensure we don't crash if range is somehow out of bounds
+        if let storage = textStorage, charRange.location + charRange.length <= storage.length {
+            textView.attributedText = storage.attributedSubstring(from: charRange)
         }
     }
     
@@ -302,6 +373,7 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
         guard let onTap = onTap else { return }
         
         guard let page = page,
+              let storage = sharedTextStorage,
               let textView = gesture.view as? UITextView else {
             // Still trigger the tap callback for UI toggle
             onTap(-1, nil)
@@ -319,8 +391,8 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
             let location = textView.offset(from: textView.beginningOfDocument, to: tapPosition)
             let globalIndex = page.range.location + location
             
-            if globalIndex < page.textStorage.length {
-                let paragraphId = page.textStorage.attribute(
+            if globalIndex < storage.length {
+                let paragraphId = storage.attribute(
                     .paragraphId,
                     at: globalIndex,
                     effectiveRange: nil

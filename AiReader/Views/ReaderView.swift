@@ -477,6 +477,7 @@ extension ReaderView {
     private var pagedContent: some View {
         PageViewController(
             pages: viewModel.pages,
+            sharedTextStorage: viewModel.pagedTextStorage,
             currentPageIndex: $viewModel.currentPageIndex,
             theme: theme,
             onTap: { _, paragraphId in handleTap(paragraphId: paragraphId) }
