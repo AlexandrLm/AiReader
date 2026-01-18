@@ -190,7 +190,7 @@ class TranslationManager: ObservableObject {
                         _ = TranslationEnergyManager.shared.consumeEnergy(charCount: totalCharsTranslated)
                         
                         #if DEBUG
-                        print("⚡ Energy consumed for \(totalCharsTranslated) chars, remaining: \(TranslationEnergyManager.shared.currentEnergy)")
+                        print("[Energy] Consumed for \(totalCharsTranslated) chars, remaining: \(TranslationEnergyManager.shared.currentEnergy)")
                         #endif
                     }
                     

@@ -120,7 +120,7 @@ final class TranslationEnergyManager: ObservableObject {
         trackCharsTranslated(charCount)
         
         #if DEBUG
-        print("⚡ Energy consumed: -\(String(format: "%.1f", energyNeeded)) (remaining: \(String(format: "%.1f", currentEnergy)))")
+        print("[Energy] Consumed: -\(String(format: "%.1f", energyNeeded)) (remaining: \(String(format: "%.1f", currentEnergy)))")
         #endif
         
         return true
@@ -149,7 +149,7 @@ final class TranslationEnergyManager: ObservableObject {
         let energyAdded = currentEnergy - previousEnergy
         
         #if DEBUG
-        print("⚡ Energy rewarded: +\(energyAdded) (total: \(currentEnergy))")
+        print("[Energy] Rewarded: +\(energyAdded) (total: \(currentEnergy))")
         #endif
         
         return energyAdded
@@ -279,7 +279,7 @@ final class TranslationEnergyManager: ObservableObject {
                     saveEnergy()
                     
                     #if DEBUG
-                    print("⚡ Passive regen: +\(String(format: "%.1f", regenAmount)) energy after \(Int(hoursPassed))h")
+                    print("[Energy] Passive regen: +\(String(format: "%.1f", regenAmount)) after \(Int(hoursPassed))h")
                     #endif
                 }
             }
