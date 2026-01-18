@@ -176,11 +176,22 @@ class TranslationManager: ObservableObject {
                     }
                     
                     var translationsToSave: [(UUID, String)] = []
+                    var totalCharsTranslated = 0
                     for segment in translatedSegments {
                         if let uuid = UUID(uuidString: segment.id) {
                             self.translations[uuid] = segment.text
                             translationsToSave.append((uuid, segment.text))
+                            totalCharsTranslated += segment.text.count
                         }
+                    }
+                    
+                    // CRITICAL FIX: Consume energy after successful translation
+                    if !RevenueCatSubscriptionManager.shared.isPro {
+                        _ = TranslationEnergyManager.shared.consumeEnergy(charCount: totalCharsTranslated)
+                        
+                        #if DEBUG
+                        print("⚡ Energy consumed for \(totalCharsTranslated) chars, remaining: \(TranslationEnergyManager.shared.currentEnergy)")
+                        #endif
                     }
                     
                     self.saveBatchToDatabase(translations: translationsToSave)

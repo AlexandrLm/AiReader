@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Animated energy bar component showing translation energy level
-/// Features gradient fill, pulsing animation at low levels, and charge animation
+/// Features gradient fill, pulsing animation at low levels, streak badge, and daily bonus
 struct EnergyBarView: View {
     @StateObject private var energyManager = TranslationEnergyManager.shared
     @StateObject private var subscriptionManager = RevenueCatSubscriptionManager.shared
@@ -12,15 +12,26 @@ struct EnergyBarView: View {
     @State private var isAnimatingCharge = false
     @State private var pulseScale: CGFloat = 1.0
     @State private var showingTooltip = false
+    @State private var showingDailyBonusOverlay = false
+    @State private var floatingNumber: Double = 0
+    @State private var showFloatingNumber = false
     
     private let barHeight: CGFloat = 8
     private let cornerRadius: CGFloat = 4
     
     var body: some View {
         if !subscriptionManager.isPro {
-            HStack(spacing: 12) {
-                // Energy icon with pulse
-                energyIcon
+            HStack(spacing: 10) {
+                // Energy icon with pulse + streak badge
+                ZStack(alignment: .topTrailing) {
+                    energyIcon
+                    
+                    // Streak fire badge
+                    if energyManager.currentStreak > 1 {
+                        streakBadge
+                            .offset(x: 8, y: -8)
+                    }
+                }
                 
                 // Progress bar
                 GeometryReader { geometry in
@@ -43,11 +54,19 @@ struct EnergyBarView: View {
                 }
                 .frame(height: barHeight)
                 
-                // Percentage text
-                energyText
+                // Percentage text with floating number
+                ZStack {
+                    energyText
+                    
+                    if showFloatingNumber {
+                        floatingNumberView
+                    }
+                }
                 
-                // Watch ad button
-                if !energyManager.isOutOfEnergy {
+                // Daily bonus button or Watch ad button
+                if energyManager.isDailyBonusAvailable {
+                    dailyBonusButton
+                } else if !energyManager.isOutOfEnergy {
                     watchAdButton
                 }
             }
@@ -65,11 +84,17 @@ struct EnergyBarView: View {
             .overlay(alignment: .bottom) {
                 if showingTooltip {
                     tooltipView
-                        .offset(y: 50)
+                        .offset(y: 60)
                         .transition(.asymmetric(
                             insertion: .scale(scale: 0.8).combined(with: .opacity),
                             removal: .opacity
                         ))
+                }
+            }
+            .onChange(of: energyManager.currentEnergy) { oldValue, newValue in
+                let diff = newValue - oldValue
+                if diff > 0 {
+                    showEnergyAdded(diff)
                 }
             }
         }
@@ -94,11 +119,67 @@ struct EnergyBarView: View {
             }
     }
     
+    private var streakBadge: some View {
+        HStack(spacing: 1) {
+            Text("🔥")
+                .font(.system(size: 8))
+            Text("\(energyManager.currentStreak)")
+                .font(.system(size: 8, weight: .bold, design: .rounded))
+                .foregroundColor(.white)
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 2)
+        .background(
+            Capsule()
+                .fill(
+                    LinearGradient(
+                        colors: [.orange, .red],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+        )
+    }
+    
     private var energyText: some View {
         Text("\(Int(energyManager.currentEnergy))%")
             .font(.system(size: 12, weight: .semibold, design: .rounded))
             .foregroundColor(textColor)
             .frame(minWidth: 36, alignment: .trailing)
+    }
+    
+    private var floatingNumberView: some View {
+        Text("+\(Int(floatingNumber))")
+            .font(.system(size: 14, weight: .bold, design: .rounded))
+            .foregroundColor(.green)
+            .offset(y: showFloatingNumber ? -20 : 0)
+            .opacity(showFloatingNumber ? 0 : 1)
+            .animation(.easeOut(duration: 0.8), value: showFloatingNumber)
+    }
+    
+    private var dailyBonusButton: some View {
+        Button {
+            claimDailyBonus()
+        } label: {
+            HStack(spacing: 4) {
+                Text("🎁")
+                    .font(.system(size: 11))
+                Text("Бонус")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+            }
+            .foregroundColor(.white)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(
+                Capsule()
+                    .fill(LinearGradient(
+                        colors: [Color.orange, Color.yellow.opacity(0.8)],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    ))
+            )
+        }
+        .buttonStyle(.plain)
     }
     
     private var watchAdButton: some View {
@@ -127,19 +208,42 @@ struct EnergyBarView: View {
     }
     
     private var tooltipView: some View {
-        VStack(spacing: 4) {
-            Text("⚡ Энергия перевода")
-                .font(.caption.bold())
+        VStack(spacing: 6) {
+            HStack {
+                Text("⚡ Энергия перевода")
+                    .font(.caption.bold())
+                
+                if energyManager.currentStreak > 1 {
+                    Text("🔥 \(energyManager.currentStreak) дней")
+                        .font(.caption2)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.orange.opacity(0.2)))
+                }
+            }
             
-            if energyManager.timeUntilNextRegen > 0 {
-                Text("+5 через \(formatTime(energyManager.timeUntilNextRegen))")
+            // Money saved
+            if energyManager.estimatedMoneySaved > 0 {
+                Text("Сэкономлено: $\(String(format: "%.2f", energyManager.estimatedMoneySaved))")
+                    .font(.caption2)
+                    .foregroundColor(.green)
+            }
+            
+            if energyManager.timeUntilNextRegen > 0 && energyManager.currentEnergy < TranslationEnergyManager.passiveRegenMax {
+                Text("+5 через \(energyManager.formattedTimeUntilRegen)")
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }
             
-            Text("Посмотрите рекламу для +50 энергии")
-                .font(.caption2)
-                .foregroundColor(.secondary)
+            if energyManager.isDailyBonusAvailable {
+                Text("🎁 Доступен ежедневный бонус!")
+                    .font(.caption2)
+                    .foregroundColor(.orange)
+            } else {
+                Text("Посмотрите рекламу для +50 энергии")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+            }
         }
         .padding(10)
         .background(
@@ -205,6 +309,30 @@ struct EnergyBarView: View {
         totalWidth * energyManager.energyPercentage
     }
     
+    // MARK: - Actions
+    
+    private func claimDailyBonus() {
+        if let bonus = energyManager.claimDailyBonus() {
+            let total = bonus.base + bonus.streakBonus
+            showEnergyAdded(total)
+            animateCharge()
+            Haptics.success()
+        }
+    }
+    
+    private func showEnergyAdded(_ amount: Double) {
+        floatingNumber = amount
+        showFloatingNumber = false
+        
+        withAnimation(.easeOut(duration: 0.1)) {
+            showFloatingNumber = true
+        }
+        
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            showFloatingNumber = false
+        }
+    }
+    
     // MARK: - Animations
     
     private func startPulseIfNeeded() {
@@ -231,23 +359,6 @@ struct EnergyBarView: View {
         
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
             isAnimatingCharge = false
-        }
-    }
-    
-    // MARK: - Helpers
-    
-    private func formatTime(_ seconds: TimeInterval) -> String {
-        let minutes = Int(seconds) / 60
-        let remainingSeconds = Int(seconds) % 60
-        
-        if minutes >= 60 {
-            let hours = minutes / 60
-            let remainingMinutes = minutes % 60
-            return "\(hours)ч \(remainingMinutes)м"
-        } else if minutes > 0 {
-            return "\(minutes)м"
-        } else {
-            return "\(remainingSeconds)с"
         }
     }
 }
@@ -283,21 +394,13 @@ extension Color {
 
 // MARK: - Preview
 
-#Preview("Energy Bar - Good") {
-    VStack {
+#Preview("Energy Bar") {
+    VStack(spacing: 20) {
         EnergyBarView()
             .padding()
-    }
-    .background(Color.gray.opacity(0.1))
-}
-
-#Preview("Energy Bar - Low") {
-    VStack {
+        
         EnergyBarView()
             .padding()
-            .onAppear {
-                // Simulate low energy for preview
-            }
     }
     .background(Color.gray.opacity(0.1))
 }

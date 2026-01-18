@@ -380,7 +380,7 @@ struct SubscriptionSettingsView: View {
                 
                 FeatureCard(
                     icon: "brain.head.profile",
-                    title: "GPT-4o",
+                    title: "AI+",
                     description: "Премиальная AI модель для лучшего качества",
                     gradient: [.purple, .pink],
                     delay: 0.1,
