@@ -285,7 +285,7 @@ private struct ReaderEventModifiers: ViewModifier {
     
     private func handleTranslationModeChange(_ mode: TranslationDisplayMode) {
         if mode != .off {
-            if !LicenseService.shared.isPro && !subscriptionManager.isPro {
+            if !subscriptionManager.isPro {
                 translationManager.showAccessRequired = true
                 translationManager.displayMode = .off
                 return
@@ -488,8 +488,8 @@ extension ReaderView {
     }
     
     private func handleTranslateSelection(_ text: String) {
-        // Check both license key and subscription status
-        guard LicenseService.shared.isPro || subscriptionManager.isPro else {
+        // Check subscription status (RevenueCat only)
+        guard subscriptionManager.isPro else {
             translationManager.showAccessRequired = true
             return
         }

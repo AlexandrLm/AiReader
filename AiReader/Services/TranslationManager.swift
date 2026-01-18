@@ -95,8 +95,8 @@ class TranslationManager: ObservableObject {
         guard !isTranslating else { return }
         guard displayMode != .off else { return } // Stop if translation is disabled
         
-        // License Check
-        guard LicenseService.shared.isPro || RevenueCatSubscriptionManager.shared.isPro else {
+        // Subscription Check (RevenueCat only)
+        guard RevenueCatSubscriptionManager.shared.isPro else {
             // Only trigger paywall if we actually need to translate something
             showAccessRequired = true
             return
@@ -153,20 +153,9 @@ class TranslationManager: ObservableObject {
         
         Task {
             do {
-                // Use License Key if available, or placeholder if RevenueCat Pro
-                let activeKey = LicenseService.shared.licenseKey ?? (RevenueCatSubscriptionManager.shared.isPro ? "SUB_USER" : "")
-                let deviceId = LicenseService.shared.deviceId
-                
-                guard !activeKey.isEmpty else {
-                    await MainActor.run { self.showAccessRequired = true }
-                    return 
-                }
-                
                 let translatedSegments = try await service.translateBatch(
                     segments: segments.map { TranslationSegment(id: $0.id.uuidString, text: $0.content) },
                     context: context,
-                    licenseKey: activeKey,
-                    deviceId: deviceId,
                     targetLanguage: self.targetLanguage
                 )
                 
@@ -416,15 +405,8 @@ class TranslationManager: ObservableObject {
     
     /// Translate a specific text selection (doesn't use cached translation)
     func translateSelection(text: String, paragraphId: UUID? = nil) async throws -> String {
-        guard LicenseService.shared.isPro || RevenueCatSubscriptionManager.shared.isPro else {
-            showAccessRequired = true
-            throw TranslationError.unauthorized
-        }
-        
-        let activeKey = LicenseService.shared.licenseKey ?? (RevenueCatSubscriptionManager.shared.isPro ? "SUB_USER" : "")
-        let deviceId = LicenseService.shared.deviceId
-        
-        guard !activeKey.isEmpty else {
+        // Subscription Check (RevenueCat only)
+        guard RevenueCatSubscriptionManager.shared.isPro else {
             showAccessRequired = true
             throw TranslationError.unauthorized
         }
@@ -441,8 +423,6 @@ class TranslationManager: ObservableObject {
         let result = try await service.translateBatch(
             segments: [segment],
             context: context,
-            licenseKey: activeKey,
-            deviceId: deviceId,
             targetLanguage: targetLanguage
         )
         

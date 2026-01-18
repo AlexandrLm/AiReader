@@ -195,6 +195,23 @@ final class RevenueCatSubscriptionManager: NSObject, ObservableObject {
     var willRenew: Bool {
         return customerInfo?.entitlements[Self.proEntitlementID]?.willRenew == true
     }
+    
+    // MARK: - Proxy Authentication
+    
+    /// Get the RevenueCat app user ID for proxy authentication
+    var appUserID: String {
+        return Purchases.shared.appUserID
+    }
+    
+    /// A unique device identifier for analytics and proxy requests
+    var deviceId: String {
+        if let stored = UserDefaults.standard.string(forKey: "AiReaderDeviceId") {
+            return stored
+        }
+        let newId = UUID().uuidString
+        UserDefaults.standard.set(newId, forKey: "AiReaderDeviceId")
+        return newId
+    }
 }
 
 // MARK: - PurchasesDelegate

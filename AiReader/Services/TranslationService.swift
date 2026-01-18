@@ -52,25 +52,25 @@ actor TranslationService {
     func translateBatch(
         segments: [TranslationSegment],
         context: String,
-        licenseKey: String,
-        deviceId: String,
         targetLanguage: String = AppConfiguration.API.defaultTargetLanguage
     ) async throws -> [TranslationSegment] {
         
         return try await withRetry(attempts: maxRetries) {
-            try await self.performTranslation(segments: segments, context: context, licenseKey: licenseKey, deviceId: deviceId, targetLanguage: targetLanguage)
+            try await self.performTranslation(segments: segments, context: context, targetLanguage: targetLanguage)
         }
     }
     
     private func performTranslation(
         segments: [TranslationSegment],
         context: String,
-        licenseKey: String,
-        deviceId: String,
         targetLanguage: String
     ) async throws -> [TranslationSegment] {
         
         guard let url = URL(string: translateURL) else { throw TranslationError.invalidURL }
+        
+        // Get authentication from RevenueCatSubscriptionManager
+        let appUserID = await RevenueCatSubscriptionManager.shared.appUserID
+        let deviceId = await RevenueCatSubscriptionManager.shared.deviceId
         
         let body = ProxyTranslateRequest(
             segments: segments,
@@ -80,7 +80,7 @@ actor TranslationService {
         
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.addValue("Bearer \(licenseKey)", forHTTPHeaderField: "Authorization")
+        request.addValue("Bearer \(appUserID)", forHTTPHeaderField: "Authorization")
         request.addValue(deviceId, forHTTPHeaderField: "X-Device-Id")
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
         let jsonData = try Self.encodeRequest(body)

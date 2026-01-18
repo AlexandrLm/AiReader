@@ -3,7 +3,7 @@ import SwiftUI
 struct AboutView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
-    @StateObject private var licenseService = LicenseService.shared
+    @EnvironmentObject private var subscriptionManager: RevenueCatSubscriptionManager
     
     // Animation states
     @State private var animateHeader = false
@@ -26,19 +26,19 @@ struct AboutView: View {
                         VStack(spacing: 24) {
                             // Settings Group
                             GlassGroup(title: "Настройки") {
-                                NavigationLink(destination: LicenseSettingsView()) {
+                                NavigationLink(destination: SubscriptionSettingsView()) {
                                     SettingsRow(
-                                        icon: "key.fill",
-                                        iconColor: .orange,
-                                        title: "Лицензия и Доступ",
-                                        subtitle: licenseSubtitle
+                                        icon: "crown.fill",
+                                        iconColor: .yellow,
+                                        title: "Подписка",
+                                        subtitle: subscriptionSubtitle
                                     ) {
-                                        if licenseService.isPro {
+                                        if subscriptionManager.isPro {
                                             Image(systemName: "checkmark.seal.fill")
                                                 .foregroundStyle(.green)
                                         } else {
-                                            Image(systemName: "exclamationmark.triangle.fill")
-                                                .foregroundStyle(.orange)
+                                            Image(systemName: "arrow.up.circle.fill")
+                                                .foregroundStyle(.blue)
                                         }
                                     }
                                 }
@@ -111,7 +111,7 @@ struct AboutView: View {
                 }
             }
             .task {
-                await licenseService.checkStatus()
+                await subscriptionManager.refreshCustomerInfo()
             }
         }
     }
@@ -153,12 +153,12 @@ struct AboutView: View {
         .padding(.vertical, 10)
     }
 
-    private var licenseSubtitle: String {
-        if !licenseService.isPro {
-            return "Базовая версия"
+    private var subscriptionSubtitle: String {
+        if !subscriptionManager.isPro {
+            return "Бесплатный план"
         }
         
-        if let expirationDate = licenseService.expirationDate {
+        if let expirationDate = subscriptionManager.subscriptionExpirationDate {
             let formatter = DateFormatter()
             formatter.dateStyle = .medium
             formatter.timeStyle = .none
@@ -166,7 +166,7 @@ struct AboutView: View {
             return "Активна до " + formatter.string(from: expirationDate)
         }
         
-        return "PRO активирован"
+        return "Rune Pro активирован"
     }
 }
 
@@ -409,4 +409,5 @@ struct SettingsRow<Accessory: View>: View {
 
 #Preview {
     AboutView()
+        .environmentObject(RevenueCatSubscriptionManager.shared)
 }
