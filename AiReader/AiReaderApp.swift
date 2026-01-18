@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import RevenueCat
 
 @main
 struct AiReaderApp: App {
@@ -21,6 +22,7 @@ struct AiReaderApp: App {
     }()
     
     @StateObject private var bookManager = BookManager(modelContainer: sharedModelContainer)
+    @StateObject private var subscriptionManager = RevenueCatSubscriptionManager.shared
     
     init() {
         // Fix for CoreData "Application Support" missing error
@@ -30,6 +32,9 @@ struct AiReaderApp: App {
                  try? fileManager.createDirectory(at: supportDir, withIntermediateDirectories: true)
              }
         }
+        
+        // Configure RevenueCat SDK
+        RevenueCatSubscriptionManager.shared.configure()
     }
 
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
@@ -38,6 +43,7 @@ struct AiReaderApp: App {
         WindowGroup {
             LibraryView()
                 .environmentObject(bookManager)
+                .environmentObject(subscriptionManager)
                 .modelContainer(Self.sharedModelContainer)
         }
     }

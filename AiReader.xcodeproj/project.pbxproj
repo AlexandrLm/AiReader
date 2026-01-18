@@ -6,6 +6,11 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		1F752B152F1C8A580096BBAB /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = 1F752B142F1C8A580096BBAB /* RevenueCat */; };
+		1F752B172F1C8A5C0096BBAB /* RevenueCatUI in Frameworks */ = {isa = PBXBuildFile; productRef = 1F752B162F1C8A5C0096BBAB /* RevenueCatUI */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		1FF4250C2F07FD5A00C516C3 /* AiReader.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AiReader.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -36,16 +41,26 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1F752B172F1C8A5C0096BBAB /* RevenueCatUI in Frameworks */,
+				1F752B152F1C8A580096BBAB /* RevenueCat in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		1F752B132F1C8A580096BBAB /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
 		1FF425032F07FD5A00C516C3 = {
 			isa = PBXGroup;
 			children = (
 				1FF4250E2F07FD5A00C516C3 /* AiReader */,
+				1F752B132F1C8A580096BBAB /* Frameworks */,
 				1FF4250D2F07FD5A00C516C3 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -78,6 +93,8 @@
 			);
 			name = AiReader;
 			packageProductDependencies = (
+				1F752B142F1C8A580096BBAB /* RevenueCat */,
+				1F752B162F1C8A5C0096BBAB /* RevenueCatUI */,
 			);
 			productName = AiReader;
 			productReference = 1FF4250C2F07FD5A00C516C3 /* AiReader.app */;
@@ -361,6 +378,19 @@
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		1F752B142F1C8A580096BBAB /* RevenueCat */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 1F752AAA2F1C86C80096BBAB /* XCRemoteSwiftPackageReference "purchases-ios-spm" */;
+			productName = RevenueCat;
+		};
+		1F752B162F1C8A5C0096BBAB /* RevenueCatUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 1F752AAA2F1C86C80096BBAB /* XCRemoteSwiftPackageReference "purchases-ios-spm" */;
+			productName = RevenueCatUI;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 1FF425042F07FD5A00C516C3 /* Project object */;
 }

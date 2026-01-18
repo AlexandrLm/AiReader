@@ -27,12 +27,14 @@ enum LibrarySortOption: String, CaseIterable, Identifiable {
 @MainActor
 struct LibraryView: View {
     @EnvironmentObject private var bookManager: BookManager
+    @EnvironmentObject private var subscriptionManager: RevenueCatSubscriptionManager
     
     @State private var showFileImporter = false
     @State private var searchText = ""
     @State private var selectedFilter: LibraryFilter = .all
     @State private var sortOption: LibrarySortOption = .recent
     @State private var showAbout = false
+    @State private var showSubscriptionSettings = false
     @State private var toast: ToastItem?
     @State private var isImporting = false
     @State private var bookToDelete: Book?
@@ -152,6 +154,18 @@ struct LibraryView: View {
             }
         }
         .sheet(isPresented: $showAbout) { AboutView() }
+        .sheet(isPresented: $showSubscriptionSettings) {
+            NavigationStack {
+                SubscriptionSettingsView()
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Готово") {
+                                showSubscriptionSettings = false
+                            }
+                        }
+                    }
+            }
+        }
         .toast($toast)
         .task {
             updateCachedBooks()
@@ -200,6 +214,16 @@ private extension LibraryView {
             }
             
             Spacer()
+            
+            // Subscription button
+            Button { showSubscriptionSettings.toggle() } label: {
+                Image(systemName: subscriptionManager.isPro ? "crown.fill" : "crown")
+                    .font(.title2)
+                    .foregroundStyle(subscriptionManager.isPro ? .yellow : .primary)
+                    .frame(width: 44, height: 44)
+                    .background(Color.gray.opacity(0.1))
+                    .clipShape(Circle())
+            }
             
             Button { showAbout.toggle() } label: {
                 Image(systemName: "info.circle")
