@@ -22,13 +22,14 @@ struct ReaderView: View {
     
     // MARK: - User Settings (AppStorage)
     
-    @AppStorage("readerFontSize") private var fontSize: Double = 18
-    @AppStorage("readerFontDesign") private var fontDesign: ReaderFont = .newYork
-    @AppStorage("readerThemeName") private var themeName: String = "paper"
-    @AppStorage("readerLineSpacing") private var lineSpacing: Double = 6
-    @AppStorage("readerParagraphSpacing") private var paragraphSpacing: Double = 16
-    @AppStorage("readerParallelMode") private var parallelMode: Bool = false
-    @AppStorage("readerModePaged") private var isPagedMode: Bool = true
+    @AppStorage(AppConfiguration.UserDefaultsKeys.fontSize) private var fontSize: Double = 18
+    @AppStorage(AppConfiguration.UserDefaultsKeys.fontDesign) private var fontDesign: ReaderFont = .newYork
+    @AppStorage(AppConfiguration.UserDefaultsKeys.themeName) private var themeName: String = "paper"
+    @AppStorage(AppConfiguration.UserDefaultsKeys.lineSpacing) private var lineSpacing: Double = 6
+    @AppStorage(AppConfiguration.UserDefaultsKeys.paragraphSpacing) private var paragraphSpacing: Double = 16
+    @AppStorage(AppConfiguration.UserDefaultsKeys.parallelMode) private var parallelMode: Bool = false
+    @AppStorage(AppConfiguration.UserDefaultsKeys.isPagedMode) private var isPagedMode: Bool = true
+
     
     // MARK: - View State
     

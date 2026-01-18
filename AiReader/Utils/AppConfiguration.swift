@@ -69,6 +69,21 @@ enum AppConfiguration {
         static let isPagedMode = true
     }
     
+    /// Centralized keys for @AppStorage to avoid hardcoded strings
+    enum UserDefaultsKeys {
+        static let fontSize = "readerFontSize"
+        static let fontDesign = "readerFontDesign"
+        static let themeName = "readerThemeName"
+        static let lineSpacing = "readerLineSpacing"
+        static let paragraphSpacing = "readerParagraphSpacing"
+        static let parallelMode = "readerParallelMode"
+        static let isPagedMode = "readerModePaged"
+        static let translationEnergy = "TranslationEnergy_Current"
+        static let lastEnergyUpdate = "TranslationEnergy_LastUpdate"
+        static let targetLanguage = "translationTargetLanguage"
+    }
+
+    
     enum FileTypes {
         static let supportedExtensions = ["fb2", "epub", "txt"]
         static let unsupportedErrorMessage = "Поддерживаются файлы .fb2, .epub, .txt"

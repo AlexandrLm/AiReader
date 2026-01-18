@@ -160,23 +160,13 @@ class BookManager: ObservableObject {
         isLoading = true
         do {
             let sdBooks = try databaseService.fetchBooks()
-            self.books = sdBooks.map { sdBook in
-                var book = Book(
-                    id: sdBook.id,
-                    title: sdBook.title,
-                    author: sdBook.author,
-                    fileName: sdBook.fileName
-                )
-                book.lastReadPosition = sdBook.lastReadPosition
-                book.lastReadDate = sdBook.lastReadDate
-                book.totalParagraphs = sdBook.totalParagraphs
-                return book
-            }
+            self.books = sdBooks.map { $0.domainModel }
         } catch {
             Log.database.error("Failed to load books: \(error.localizedDescription)")
         }
         isLoading = false
     }
+
     
     func deleteBook(_ book: Book) {
         do {

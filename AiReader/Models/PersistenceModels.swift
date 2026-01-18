@@ -62,3 +62,21 @@ final class SDParagraph {
         self.id = id
     }
 }
+
+// MARK: - Domain Model Mapping
+
+extension SDBook {
+    /// Converts SwiftData model to domain model for use in ViewModels and Views
+    var domainModel: Book {
+        var book = Book(
+            id: id,
+            title: title,
+            author: author,
+            fileName: fileName
+        )
+        book.lastReadPosition = lastReadPosition
+        book.lastReadDate = lastReadDate
+        book.totalParagraphs = totalParagraphs
+        return book
+    }
+}
