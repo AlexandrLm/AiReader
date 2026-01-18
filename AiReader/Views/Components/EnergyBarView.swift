@@ -208,49 +208,23 @@ struct EnergyBarView: View {
     }
     
     private var tooltipView: some View {
-        VStack(spacing: 6) {
-            HStack {
-                Text("⚡ Энергия перевода")
-                    .font(.caption.bold())
-                
-                if energyManager.currentStreak > 1 {
-                    Text("🔥 \(energyManager.currentStreak) дней")
-                        .font(.caption2)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(Color.orange.opacity(0.2)))
-                }
-            }
-            
-            // Money saved
-            if energyManager.estimatedMoneySaved > 0 {
-                Text("Сэкономлено: $\(String(format: "%.2f", energyManager.estimatedMoneySaved))")
-                    .font(.caption2)
-                    .foregroundColor(.green)
-            }
+        VStack(alignment: .leading, spacing: 4) {
+            Text("⚡ Энергия перевода")
+                .font(.caption.bold())
             
             if energyManager.timeUntilNextRegen > 0 && energyManager.currentEnergy < TranslationEnergyManager.passiveRegenMax {
                 Text("+5 через \(energyManager.formattedTimeUntilRegen)")
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }
-            
-            if energyManager.isDailyBonusAvailable {
-                Text("🎁 Доступен ежедневный бонус!")
-                    .font(.caption2)
-                    .foregroundColor(.orange)
-            } else {
-                Text("Посмотрите рекламу для +50 энергии")
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-            }
         }
-        .padding(10)
+        .padding(8)
         .background(
             RoundedRectangle(cornerRadius: 8)
                 .fill(.ultraThinMaterial)
                 .shadow(radius: 4)
         )
+        .frame(maxWidth: 180)
     }
     
     @ViewBuilder

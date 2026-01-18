@@ -144,25 +144,12 @@ struct RewardedAdOverlay: View {
     }
     
     private var statsRow: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 20) {
             // Total chars translated
             VStack(spacing: 2) {
                 Text("\(formatNumber(energyManager.totalCharsTranslated))")
                     .font(.system(size: 14, weight: .bold, design: .rounded))
                 Text("символов")
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-            }
-            
-            Divider()
-                .frame(height: 30)
-            
-            // Money saved
-            VStack(spacing: 2) {
-                Text("$\(String(format: "%.2f", energyManager.estimatedMoneySaved))")
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .foregroundColor(.green)
-                Text("сэкономлено")
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }
@@ -179,7 +166,7 @@ struct RewardedAdOverlay: View {
                     .foregroundColor(.secondary)
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 20)
         .padding(.vertical, 10)
         .background(
             RoundedRectangle(cornerRadius: 12)
