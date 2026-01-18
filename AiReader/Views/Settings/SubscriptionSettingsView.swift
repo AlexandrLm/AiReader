@@ -370,36 +370,36 @@ struct SubscriptionSettingsView: View {
             
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
                 FeatureCard(
-                    icon: "book.fill",
-                    title: "Безлимит книг",
-                    description: "Добавляйте сколько угодно",
+                    icon: "translate",
+                    title: "AI Перевод",
+                    description: "Перевод книг на лету",
                     gradient: [.blue, .cyan],
                     delay: 0.0,
                     animate: animateFeatures
                 )
                 
                 FeatureCard(
-                    icon: "translate",
-                    title: "Переводы",
-                    description: "Без ограничений",
+                    icon: "sparkles",
+                    title: "Качество",
+                    description: "Более качественный перевод",
                     gradient: [.purple, .pink],
                     delay: 0.1,
                     animate: animateFeatures
                 )
                 
                 FeatureCard(
-                    icon: "sparkles",
-                    title: "AI функции",
-                    description: "Полный доступ",
+                    icon: "infinity",
+                    title: "Без лимитов",
+                    description: "Переводите сколько угодно",
                     gradient: [.orange, .yellow],
                     delay: 0.2,
                     animate: animateFeatures
                 )
                 
                 FeatureCard(
-                    icon: "icloud.fill",
-                    title: "Синхронизация",
-                    description: "Между устройствами",
+                    icon: "bolt.fill",
+                    title: "Скорость",
+                    description: "Мгновенная обработка",
                     gradient: [.green, .mint],
                     delay: 0.3,
                     animate: animateFeatures
@@ -578,9 +578,12 @@ private struct FeatureCard: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
             }
+            
+            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
+        .frame(height: 160)
         .background(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(.ultraThinMaterial)
