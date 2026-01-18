@@ -95,10 +95,12 @@ class TranslationManager: ObservableObject {
         guard !isTranslating else { return }
         guard displayMode != .off else { return } // Stop if translation is disabled
         
-        // Subscription Check (RevenueCat only)
-        guard RevenueCatSubscriptionManager.shared.isPro else {
-            // Only trigger paywall if we actually need to translate something
-            showAccessRequired = true
+        // Access Check: Pro users or Free users with energy
+        let isPro = RevenueCatSubscriptionManager.shared.isPro
+        let hasEnergy = TranslationEnergyManager.shared.canTranslate(charCount: 100) // estimate
+        
+        if !isPro && !hasEnergy {
+            // Free user out of energy - handled by ReaderView overlay
             return
         }
         
@@ -194,9 +196,7 @@ class TranslationManager: ObservableObject {
                 
             } catch {
                 await MainActor.run { [weak self] in
-                    if let transError = error as? TranslationError, case .unauthorized = transError {
-                        self?.showAccessRequired = true
-                    }
+                    // Note: unauthorized errors for free users are now handled by energy overlay
                     self?.errorMessage = error.localizedDescription
                     self?.isTranslating = false
                 }
@@ -405,9 +405,12 @@ class TranslationManager: ObservableObject {
     
     /// Translate a specific text selection (doesn't use cached translation)
     func translateSelection(text: String, paragraphId: UUID? = nil) async throws -> String {
-        // Subscription Check (RevenueCat only)
-        guard RevenueCatSubscriptionManager.shared.isPro else {
-            showAccessRequired = true
+        // Access Check: Pro users or Free users with energy
+        let isPro = RevenueCatSubscriptionManager.shared.isPro
+        let hasEnergy = TranslationEnergyManager.shared.canTranslate(charCount: text.count)
+        
+        if !isPro && !hasEnergy {
+            // Free user out of energy
             throw TranslationError.unauthorized
         }
         
