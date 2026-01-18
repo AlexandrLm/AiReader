@@ -182,6 +182,109 @@ actor TextLayoutEngine {
         return result
     }
     
+    /// Recalculates page boundaries from existing TextStorage without rebuilding attributed text.
+    /// Much faster than full layoutBook - used for incremental translation updates.
+    func recalculatePages(
+        textStorage: NSTextStorage,
+        paragraphRanges: [NSRange],
+        paragraphIndexMap: [UUID: Int],
+        pageSize: CGSize,
+        safeAreaInsets: UIEdgeInsets = .zero
+    ) -> [RenderPage] {
+        let startTime = CFAbsoluteTimeGetCurrent()
+        
+        let layoutManager = NSLayoutManager()
+        layoutManager.allowsNonContiguousLayout = false
+        textStorage.addLayoutManager(layoutManager)
+        
+        defer {
+            textStorage.removeLayoutManager(layoutManager)
+        }
+        
+        let horizontalPadding: CGFloat = 20
+        let verticalPadding: CGFloat = 20
+        
+        let contentWidth = max(pageSize.width - safeAreaInsets.left - safeAreaInsets.right - (horizontalPadding * 2), 100)
+        let contentHeight = max(pageSize.height - safeAreaInsets.top - safeAreaInsets.bottom - (verticalPadding * 2), 100)
+        
+        let contentSize = CGSize(width: contentWidth, height: contentHeight)
+        let contentInsets = UIEdgeInsets(
+            top: safeAreaInsets.top + verticalPadding,
+            left: safeAreaInsets.left + horizontalPadding,
+            bottom: safeAreaInsets.bottom + verticalPadding,
+            right: safeAreaInsets.right + horizontalPadding
+        )
+        
+        // Measure total layout
+        let measureContainer = NSTextContainer(size: CGSize(width: contentWidth, height: .greatestFiniteMagnitude))
+        measureContainer.lineFragmentPadding = 0
+        measureContainer.lineBreakMode = .byWordWrapping
+        layoutManager.addTextContainer(measureContainer)
+        
+        layoutManager.ensureLayout(for: measureContainer)
+        let totalGlyphRange = layoutManager.glyphRange(for: measureContainer)
+        
+        layoutManager.removeTextContainer(at: 0)
+        
+        // Paginate
+        var pages: [RenderPage] = []
+        var pageIndex = 0
+        var currentGlyphLocation = totalGlyphRange.location
+        let endGlyphLocation = NSMaxRange(totalGlyphRange)
+        
+        while currentGlyphLocation < endGlyphLocation {
+            let textContainer = NSTextContainer(size: contentSize)
+            textContainer.lineFragmentPadding = 0
+            textContainer.maximumNumberOfLines = 0
+            textContainer.lineBreakMode = .byWordWrapping
+            
+            layoutManager.addTextContainer(textContainer)
+            layoutManager.ensureLayout(for: textContainer)
+            
+            let pageGlyphRange = layoutManager.glyphRange(for: textContainer)
+            
+            if pageGlyphRange.length == 0 {
+                break
+            }
+            
+            let charRange = layoutManager.characterRange(forGlyphRange: pageGlyphRange, actualGlyphRange: nil)
+            
+            // Find paragraph indices for this page
+            var startIdx = 0
+            var endIdx = 0
+            
+            let storageLength = textStorage.length
+            if charRange.location < storageLength {
+                if let id = textStorage.attribute(.paragraphId, at: charRange.location, effectiveRange: nil) as? UUID {
+                    startIdx = paragraphIndexMap[id] ?? 0
+                }
+            }
+            
+            let endCharIndex = min(max(charRange.upperBound - 1, charRange.location), storageLength - 1)
+            if endCharIndex >= 0 && endCharIndex < storageLength {
+                if let id = textStorage.attribute(.paragraphId, at: endCharIndex, effectiveRange: nil) as? UUID {
+                    endIdx = paragraphIndexMap[id] ?? 0
+                }
+            }
+            
+            pages.append(RenderPage(
+                id: pageIndex,
+                range: charRange,
+                contentInsets: contentInsets,
+                startParagraphIndex: startIdx,
+                endParagraphIndex: endIdx
+            ))
+            
+            currentGlyphLocation = NSMaxRange(pageGlyphRange)
+            pageIndex += 1
+        }
+        
+        let elapsed = CFAbsoluteTimeGetCurrent() - startTime
+        Log.layout.info("Page recalculation - \(pages.count) pages in \(String(format: "%.3f", elapsed))s")
+        
+        return pages
+    }
+    
     func layoutBookV2(
         content: BookContent,
         settings: ReaderSettings,

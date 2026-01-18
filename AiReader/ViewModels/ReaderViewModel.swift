@@ -170,11 +170,54 @@ class ReaderViewModel: ObservableObject {
         if toAdd.isEmpty && toRemove.isEmpty { return }
         
         if settings.isPagedMode {
-            // Paged Mode: Must re-calculate pages because text flow changes
-            // Simple string replacement is invalid because it shifts page boundaries
-            await calculatePages(size: lastPageSize, safeArea: lastSafeArea, settings: settings, theme: theme, translations: newTranslations, displayMode: displayMode)
+            // OPTIMIZATION: Incremental update instead of full re-layout
+            // 1. Update only changed paragraphs in TextStorage
+            // 2. Recalculate page boundaries (faster than full layout)
+            
+            var updates: [(Int, Paragraph, ParagraphUpdateAction)] = []
+            
+            for id in toAdd {
+                if let index = paragraphIndexMap[id], index < content.paragraphs.count {
+                    let para = content.paragraphs[index]
+                    if let text = newTranslations[id] {
+                        updates.append((index, para, .translate(text)))
+                    }
+                }
+            }
+            
+            for id in toRemove {
+                if let index = paragraphIndexMap[id], index < content.paragraphs.count {
+                    let para = content.paragraphs[index]
+                    updates.append((index, para, .revert))
+                }
+            }
+            
+            guard !updates.isEmpty else { return }
+            
+            // Step 1: Incremental text update (fast)
+            let newRanges = await textLayoutEngine.updateParagraphs(
+                in: textStorage,
+                updates: updates,
+                currentRanges: paragraphRanges,
+                settings: settings,
+                theme: theme,
+                displayMode: displayMode
+            )
+            self.paragraphRanges = newRanges
+            
+            // Step 2: Recalculate page boundaries (faster than full layout)
+            let newPages = await textLayoutEngine.recalculatePages(
+                textStorage: textStorage,
+                paragraphRanges: newRanges,
+                paragraphIndexMap: paragraphIndexMap,
+                pageSize: lastPageSize,
+                safeAreaInsets: lastSafeArea
+            )
+            
+            self.pages = newPages
+            self.appliedTranslations = targetIDs
             restorePageIndex()
-            return // Skip standard update logic
+            return
         }
         
         var updates: [(Int, Paragraph, ParagraphUpdateAction)] = []
