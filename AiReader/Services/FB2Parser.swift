@@ -20,6 +20,11 @@ class FB2Parser: NSObject, XMLParserDelegate {
     private var parseImages: Bool = false 
     private var metadataOnly: Bool = false 
     private var inTitleInfo: Bool = false 
+    private var wasAbortedForMetadata: Bool = false
+    
+    // Callback for streaming (batch) updates
+    private var onBatchUpdate: (([Paragraph]) -> Void)?
+    private let batchSize = 2000
     
     override init() {
         super.init()
@@ -28,6 +33,7 @@ class FB2Parser: NSObject, XMLParserDelegate {
     func parseFile(at url: URL, loadImages: Bool = false, metadataOnly: Bool = false) -> (Book, BookContent)? {
         self.parseImages = loadImages
         self.metadataOnly = metadataOnly
+        self.onBatchUpdate = nil // No streaming
         
         // Use mappedIfSafe to avoid loading entire file into RAM (mmap)
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
@@ -46,7 +52,26 @@ class FB2Parser: NSObject, XMLParserDelegate {
         return nil
     }
     
+    func parseFileAndSave(at url: URL, onBatch: @escaping ([Paragraph]) -> Void) -> (Book, [Chapter])? {
+        self.parseImages = false // Usually we don't need images during streaming text import, or handled separately
+        self.metadataOnly = false
+        self.onBatchUpdate = onBatch
+        self.paragraphs = [] // Ensure clean start
+        
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
+        
+        let encodings: [String.Encoding] = [.utf8, .windowsCP1251, .isoLatin1]
+        
+        for encoding in encodings {
+             if let result = tryParseWithEncodingStreaming(data: data, encoding: encoding) {
+                 return result
+             }
+        }
+        return nil
+    }
+    
     func parseCover(at url: URL) -> Data? {
+        self.metadataOnly = false // Ensure we don't abort early
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
             return nil
         }
@@ -62,14 +87,13 @@ class FB2Parser: NSObject, XMLParserDelegate {
         return nil
     }
     
+    // Standard full parse
     private func tryParseWithEncoding(data: Data, encoding: String.Encoding) -> (Book, BookContent)? {
         let parser: XMLParser
         
         if encoding == .utf8 {
-            // Already UTF-8, parse directly
             parser = XMLParser(data: data)
         } else {
-            // Recode to UTF-8
             guard let string = String(data: data, encoding: encoding),
                   let recodedData = string.data(using: .utf8) else {
                 return nil
@@ -80,7 +104,8 @@ class FB2Parser: NSObject, XMLParserDelegate {
         parser.delegate = self
         parser.shouldResolveExternalEntities = true
         
-        if parser.parse() {
+        let success = parser.parse()
+        if success || (metadataOnly && wasAbortedForMetadata) {
             let author = formatAuthor()
             let book = Book(
                 title: bookTitle.isEmpty ? "Unknown Title" : bookTitle,
@@ -99,6 +124,49 @@ class FB2Parser: NSObject, XMLParserDelegate {
             return (book, content)
         }
         
+        return nil
+    }
+
+    // Streaming parse
+    private func tryParseWithEncodingStreaming(data: Data, encoding: String.Encoding) -> (Book, [Chapter])? {
+        let parser: XMLParser
+        
+        if encoding == .utf8 {
+            parser = XMLParser(data: data)
+        } else {
+             // For non-UTF8, we still have the memory penalty of conversion,
+             // but at least we save on the Paragraph objects array.
+            guard let string = String(data: data, encoding: encoding),
+                  let recodedData = string.data(using: .utf8) else {
+                return nil
+            }
+            parser = XMLParser(data: recodedData)
+        }
+        
+        parser.delegate = self
+        parser.shouldResolveExternalEntities = true
+        
+        if parser.parse() {
+            // Send final batch
+            if !paragraphs.isEmpty {
+                 onBatchUpdate?(paragraphs)
+                 paragraphs = []
+            }
+            
+            let author = formatAuthor()
+            let book = Book(
+                title: bookTitle.isEmpty ? "Unknown Title" : bookTitle,
+                author: author,
+                fileName: ""
+            )
+            
+            // Return only metadata - content is already sent
+            let resultChapters = self.chapters
+            resetState()
+            return (book, resultChapters)
+        }
+        
+        resetState()
         return nil
     }
     
@@ -129,6 +197,10 @@ class FB2Parser: NSObject, XMLParserDelegate {
         return coverData
     }
     
+    private var totalParsedParagraphs: Int = 0
+    
+    // ...
+
     private func resetState() {
         currentElement = ""
         bookTitle = ""
@@ -147,7 +219,14 @@ class FB2Parser: NSObject, XMLParserDelegate {
         binaries = [:]
         coverImageId = nil
         inTitleInfo = false
+        onBatchUpdate = nil
+        totalParsedParagraphs = 0
+        wasAbortedForMetadata = false
     }
+    
+    // ...
+    
+    // MARK: - Helper Methods
     
     private func formatAuthor() -> String {
         var authorComponents: [String] = []
@@ -155,6 +234,8 @@ class FB2Parser: NSObject, XMLParserDelegate {
         if !authorLastName.isEmpty { authorComponents.append(authorLastName) }
         return authorComponents.isEmpty ? "Unknown Author" : authorComponents.joined(separator: " ")
     }
+    
+    // MARK: - XMLParserDelegate
     
     func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String : String] = [:]) {
         currentElement = elementName
@@ -218,6 +299,7 @@ class FB2Parser: NSObject, XMLParserDelegate {
         switch elementName {
         case "description":
             if metadataOnly {
+                wasAbortedForMetadata = true
                 parser.abortParsing()
             }
         case "body":
@@ -230,9 +312,12 @@ class FB2Parser: NSObject, XMLParserDelegate {
             if inTitle {
                 let cleanedTitle = currentParagraph.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !cleanedTitle.isEmpty {
-                    let chapterIndex = paragraphs.count
+                    // Start Index matches the global count (which includes previously flushed batches)
+                    // plus current buffer size
+                    let chapterStartIndex = totalParsedParagraphs + paragraphs.count
+                    
                     paragraphs.append(Paragraph(type: .header, content: cleanedTitle))
-                    chapters.append(Chapter(title: cleanedTitle, startIndex: chapterIndex))
+                    chapters.append(Chapter(title: cleanedTitle, startIndex: chapterStartIndex))
                 }
                 currentParagraph = ""
                 inTitle = false
@@ -242,12 +327,25 @@ class FB2Parser: NSObject, XMLParserDelegate {
             if inParagraph {
                 let cleanedParagraph = currentParagraph.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !cleanedParagraph.isEmpty {
-                    paragraphs.append(Paragraph(type: currentType, content: cleanedParagraph))
+                    let p = Paragraph(type: currentType, content: cleanedParagraph)
+                    paragraphs.append(p)
+                    
+                    // STREAMING LOGIC
+                    if let callback = onBatchUpdate {
+                         if paragraphs.count >= batchSize {
+                             // Before flushing, update our global counter
+                             totalParsedParagraphs += paragraphs.count
+                             
+                             callback(paragraphs)
+                             paragraphs.removeAll(keepingCapacity: true)
+                         }
+                    }
                 }
                 currentParagraph = ""
                 inParagraph = false
                 currentType = .text
             }
+
         case "subtitle":
             if inParagraph {
                  let cleanedSubtitle = currentParagraph.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -274,10 +372,13 @@ class FB2Parser: NSObject, XMLParserDelegate {
     }
     
     func parser(_ parser: XMLParser, parseErrorOccurred parseError: Error) {
+        if wasAbortedForMetadata {
+            return
+        }
         if (parseError as NSError).code == 4 && metadataOnly {
             return
         }
-        print("XML Parser Error: \(parseError.localizedDescription)")
+        print("XML Parser Error: \(parseError.localizedDescription) code: \((parseError as NSError).code)")
     }
     
     func parserDidStartDocument(_ parser: XMLParser) {

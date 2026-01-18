@@ -83,6 +83,12 @@ class BookManager: ObservableObject {
             }
             try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
             
+            // FB2 Optimized Streaming Import
+            if fileName.lowercased().hasSuffix("fb2") {
+                return await importFB2Streaming(at: destinationURL, fileName: fileName)
+            }
+            
+            // Standard Import for other formats
             let result = await parseImportedBook(at: destinationURL, fileName: fileName)
             
             switch result {
@@ -111,6 +117,85 @@ class BookManager: ObservableObject {
             }
         } catch {
             errorMessage = BookManagerError.copyFailed(error).errorDescription
+            return false
+        }
+    }
+    
+    // MARK: - Streaming Import
+    
+    private func importFB2Streaming(at url: URL, fileName: String) async -> Bool {
+        // Parsing heavy FB2 files in streaming mode to save RAM
+        
+        // 1. Check if book exists
+        if books.contains(where: { $0.fileName == fileName }) {
+            errorMessage = BookManagerError.alreadyExists.errorDescription
+            return false
+        }
+        
+        let parser = FB2Parser()
+        
+        // 2. Parse metadata first (fast)
+        guard let (tempBook, _) = parser.parseFile(at: url, loadImages: false, metadataOnly: true) else {
+             errorMessage = BookManagerError.parseFailed.localizedDescription
+             try? FileManager.default.removeItem(at: url)
+             return false
+        }
+        
+        var bookToSave = tempBook
+        bookToSave.fileName = fileName
+        
+        // 3. Extract Cover (fast)
+        if let coverData = parser.parseCover(at: url) {
+             self.saveCover(data: coverData, fileName: fileName)
+        }
+        
+        // Capture service locally to avoid capturing self in detached task for this property
+        let dbService = self.databaseService
+        
+        do {
+            // 4. Create DB Entry
+            let bookId = try await dbService.createBookEntry(bookToSave)
+            
+            // 5. Stream Content
+            // We run this in a detached task to allow blocking for semaphore
+            // Use weak self only if we need other properties, but here we just need databaseService.
+            // However, loadBooks() at the end requires self.
+            try await Task.detached(priority: .userInitiated) { [weak self] in
+                let streamParser = FB2Parser()
+                var savedCount = 0
+                
+                // Parse and save in batches
+                let result = streamParser.parseFileAndSave(at: url) { batch in
+                    // This block is called synchronously by XMLParser.
+                    // We must wait for the async DB save to complete to ensure order and avoid memory buildup.
+                    
+                    let semaphore = DispatchSemaphore(value: 0)
+                    
+                    Task {
+                        try? await dbService.saveParagraphBatch(bookId: bookId, paragraphs: batch, startIndex: savedCount)
+                        semaphore.signal()
+                    }
+                    
+                    semaphore.wait()
+                    savedCount += batch.count
+                }
+                
+                guard let (_, chapters) = result else {
+                     throw BookManagerError.parseFailed
+                }
+                
+                // 6. Finalize
+                try await dbService.finalizeBookImport(bookId: bookId, totalParagraphs: savedCount, chapters: chapters)
+                
+            }.value
+            
+            // 7. Refresh list
+            await loadBooks()
+            return true
+            
+        } catch {
+            errorMessage = "Ошибка импорта FB2: \(error.localizedDescription)"
+            try? FileManager.default.removeItem(at: url)
             return false
         }
     }
