@@ -35,6 +35,9 @@ struct AiReaderApp: App {
         
         // Configure RevenueCat SDK
         RevenueCatSubscriptionManager.shared.configure()
+        
+        // Configure Yandex Mobile Ads SDK for rewarded ads
+        RewardedAdManager.shared.configure()
     }
 
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate

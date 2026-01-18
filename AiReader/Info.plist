@@ -12,6 +12,55 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Камера не используется в этом приложении.</string>
 	
+	<!-- Ad Tracking Permission (for personalized ads) -->
+	<key>NSUserTrackingUsageDescription</key>
+	<string>Это позволит показывать релевантную рекламу и улучшить её качество</string>
+	
+	<!-- SKAdNetwork Identifiers for Yandex and Mediation Partners -->
+	<key>SKAdNetworkItems</key>
+	<array>
+		<!-- Yandex -->
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>zq492l623r.skadnetwork</string>
+		</dict>
+		<!-- Google -->
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>cstr6suwn9.skadnetwork</string>
+		</dict>
+		<!-- Meta/Facebook -->
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>v9wttpbfk9.skadnetwork</string>
+		</dict>
+		<!-- Unity -->
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>4dzt52r2t5.skadnetwork</string>
+		</dict>
+		<!-- AppLovin -->
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>ludvb6z3bs.skadnetwork</string>
+		</dict>
+		<!-- myTarget -->
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>n9x2a789qt.skadnetwork</string>
+		</dict>
+		<!-- Vungle -->
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>gta9lk7p23.skadnetwork</string>
+		</dict>
+		<!-- Mintegral -->
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>kbd757ywx3.skadnetwork</string>
+		</dict>
+	</array>
+	
 	<!-- File Access -->
 	<key>UIFileSharingEnabled</key>
 	<true/>

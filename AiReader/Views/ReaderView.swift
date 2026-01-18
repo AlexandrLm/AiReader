@@ -17,6 +17,8 @@ struct ReaderView: View {
     
     @StateObject private var viewModel: ReaderViewModel
     @StateObject private var translationManager = TranslationManager()
+    @StateObject private var energyManager = TranslationEnergyManager.shared
+    @StateObject private var adManager = RewardedAdManager.shared
     
     // MARK: - User Settings (AppStorage)
     
@@ -41,6 +43,7 @@ struct ReaderView: View {
     @State private var selectedTextTranslation: String = ""
     @State private var showTranslationResult = false
     @State private var isTranslatingSelection = false
+    @State private var showOutOfEnergyOverlay = false
     
     // MARK: - Debounce Tasks
     
@@ -152,6 +155,18 @@ struct ReaderView: View {
                 .opacity(contentOpacity)
             
             if viewModel.showControls {
+                VStack(spacing: 0) {
+                    // Energy bar for free users
+                    if energyManager.shouldShowEnergyBar {
+                        EnergyBarView(onWatchAd: showRewardedAd)
+                            .padding(.horizontal)
+                            .padding(.top, 8)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                    
+                    Spacer()
+                }
+                
                 ReaderControls(
                     viewModel: viewModel,
                     translationManager: translationManager,
@@ -198,6 +213,15 @@ struct ReaderView: View {
                     .background(Color.black.opacity(0.7))
                     .cornerRadius(20)
                 }
+                .transition(.opacity)
+            }
+            
+            // Out of energy overlay
+            if showOutOfEnergyOverlay {
+                RewardedAdOverlay(
+                    isPresented: $showOutOfEnergyOverlay,
+                    onWatchAd: showRewardedAd
+                )
                 .transition(.opacity)
             }
         }
@@ -285,10 +309,13 @@ private struct ReaderEventModifiers: ViewModifier {
     
     private func handleTranslationModeChange(_ mode: TranslationDisplayMode) {
         if mode != .off {
+            // Pro users bypass all restrictions
             if !subscriptionManager.isPro {
-                translationManager.showAccessRequired = true
-                translationManager.displayMode = .off
-                return
+                // Free users need energy
+                if TranslationEnergyManager.shared.isOutOfEnergy {
+                    // Will be handled by overlay in ReaderView
+                    return
+                }
             }
             translationManager.ensureTranslation(for: viewModel.currentVisibleIndex)
         }
@@ -488,13 +515,17 @@ extension ReaderView {
     }
     
     private func handleTranslateSelection(_ text: String) {
-        // Check subscription status (RevenueCat only)
-        guard subscriptionManager.isPro else {
-            translationManager.showAccessRequired = true
-            return
-        }
-        
         guard !text.isEmpty else { return }
+        
+        // Pro users bypass energy check
+        if !subscriptionManager.isPro {
+            // Check if user has energy
+            if !energyManager.canTranslate(charCount: text.count) {
+                showOutOfEnergyOverlay = true
+                Haptics.warning()
+                return
+            }
+        }
         
         Haptics.medium()
         selectedTextOriginal = text
@@ -502,6 +533,11 @@ extension ReaderView {
         
         Task {
             do {
+                // Consume energy for free users
+                if !subscriptionManager.isPro {
+                    _ = energyManager.consumeEnergy(charCount: text.count)
+                }
+                
                 let translated = try await translationManager.translateSelection(text: text)
                 await MainActor.run {
                     self.selectedTextTranslation = translated
@@ -515,6 +551,22 @@ extension ReaderView {
                     self.translationManager.errorMessage = "Не удалось перевести: \(error.localizedDescription)"
                     Haptics.error()
                 }
+            }
+        }
+    }
+    
+    // MARK: - Rewarded Ads
+    
+    private func showRewardedAd() {
+        guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+              let viewController = windowScene.windows.first?.rootViewController else {
+            return
+        }
+        
+        adManager.showAd(from: viewController) { success in
+            if success {
+                Haptics.success()
+                // Energy is automatically added by RewardedAdManager
             }
         }
     }

@@ -27,12 +27,14 @@ struct ProxyTranslateRequest: Codable, Sendable {
     let segments: [TranslationSegment]
     let context: String
     let target_lang: String
+    let user_tier: String  // "free" or "pro" - determines AI model quality on proxy
     
     // Coding keys to match Python snake_case
     enum CodingKeys: String, CodingKey {
         case segments
         case context
         case target_lang
+        case user_tier
     }
 }
 
@@ -72,16 +74,22 @@ actor TranslationService {
         let appUserID = await RevenueCatSubscriptionManager.shared.appUserID
         let deviceId = await RevenueCatSubscriptionManager.shared.deviceId
         
+        // Determine user tier for model selection on proxy
+        let isPro = await RevenueCatSubscriptionManager.shared.isPro
+        let userTier = isPro ? "pro" : "free"
+        
         let body = ProxyTranslateRequest(
             segments: segments,
             context: context,
-            target_lang: targetLanguage
+            target_lang: targetLanguage,
+            user_tier: userTier
         )
         
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.addValue("Bearer \(appUserID)", forHTTPHeaderField: "Authorization")
         request.addValue(deviceId, forHTTPHeaderField: "X-Device-Id")
+        request.addValue(userTier, forHTTPHeaderField: "X-User-Tier")  // Also as header for easy proxy routing
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
         let jsonData = try Self.encodeRequest(body)
         request.httpBody = jsonData

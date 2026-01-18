@@ -370,42 +370,89 @@ struct SubscriptionSettingsView: View {
             
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
                 FeatureCard(
-                    icon: "translate",
-                    title: "AI Перевод",
-                    description: "Перевод книг на лету",
-                    gradient: [.blue, .cyan],
+                    icon: "infinity",
+                    title: "Без лимитов",
+                    description: "Неограниченные переводы без рекламы",
+                    gradient: [.orange, .yellow],
                     delay: 0.0,
                     animate: animateFeatures
                 )
                 
                 FeatureCard(
-                    icon: "sparkles",
-                    title: "Качество",
-                    description: "Более качественный перевод",
+                    icon: "brain.head.profile",
+                    title: "GPT-4o",
+                    description: "Премиальная AI модель для лучшего качества",
                     gradient: [.purple, .pink],
                     delay: 0.1,
                     animate: animateFeatures
                 )
                 
                 FeatureCard(
-                    icon: "infinity",
-                    title: "Без лимитов",
-                    description: "Переводите сколько угодно",
-                    gradient: [.orange, .yellow],
+                    icon: "play.slash.fill",
+                    title: "Без рекламы",
+                    description: "Чтение без прерываний",
+                    gradient: [.blue, .cyan],
                     delay: 0.2,
                     animate: animateFeatures
                 )
                 
                 FeatureCard(
                     icon: "bolt.fill",
-                    title: "Скорость",
-                    description: "Мгновенная обработка",
+                    title: "Приоритет",
+                    description: "Быстрая обработка запросов",
                     gradient: [.green, .mint],
                     delay: 0.3,
                     animate: animateFeatures
                 )
             }
+            
+            // Free tier info
+            if !subscriptionManager.isPro {
+                freeUserInfo
+            }
         }
+        .padding(.top, 8)
+    }
+    
+    // MARK: - Free User Info
+    
+    private var freeUserInfo: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Бесплатный план")
+                .font(.subheadline)
+                .fontWeight(.semibold)
+                .foregroundStyle(.secondary)
+            
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: "bolt.fill")
+                        .foregroundStyle(.orange)
+                    Text("Энергия для переводов (восполняется рекламой)")
+                        .font(.caption)
+                }
+                
+                HStack(spacing: 8) {
+                    Image(systemName: "brain")
+                        .foregroundStyle(.gray)
+                    Text("Базовая модель GPT-4o-mini")
+                        .font(.caption)
+                }
+                
+                HStack(spacing: 8) {
+                    Image(systemName: "clock.fill")
+                        .foregroundStyle(.blue)
+                    Text("+5 энергии каждый час (до 30)")
+                        .font(.caption)
+                }
+            }
+            .foregroundStyle(.secondary)
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+        )
         .padding(.top, 8)
     }
     

@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		1F1BC5012F1CCE7B00FE134F /* YandexMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = 1F1BC5002F1CCE7B00FE134F /* YandexMobileAds */; };
+		1F1BC50D2F1CCE8900FE134F /* YandexMobileAdsInstream in Frameworks */ = {isa = PBXBuildFile; productRef = 1F1BC50C2F1CCE8900FE134F /* YandexMobileAdsInstream */; };
+		1F1BC50F2F1CCE8900FE134F /* YandexMobileAdsMediation in Frameworks */ = {isa = PBXBuildFile; productRef = 1F1BC50E2F1CCE8900FE134F /* YandexMobileAdsMediation */; };
 		1F752B152F1C8A580096BBAB /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = 1F752B142F1C8A580096BBAB /* RevenueCat */; };
 		1F752B172F1C8A5C0096BBAB /* RevenueCatUI in Frameworks */ = {isa = PBXBuildFile; productRef = 1F752B162F1C8A5C0096BBAB /* RevenueCatUI */; };
 /* End PBXBuildFile section */
@@ -42,7 +45,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				1F752B172F1C8A5C0096BBAB /* RevenueCatUI in Frameworks */,
+				1F1BC5012F1CCE7B00FE134F /* YandexMobileAds in Frameworks */,
+				1F1BC50D2F1CCE8900FE134F /* YandexMobileAdsInstream in Frameworks */,
 				1F752B152F1C8A580096BBAB /* RevenueCat in Frameworks */,
+				1F1BC50F2F1CCE8900FE134F /* YandexMobileAdsMediation in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -95,6 +101,9 @@
 			packageProductDependencies = (
 				1F752B142F1C8A580096BBAB /* RevenueCat */,
 				1F752B162F1C8A5C0096BBAB /* RevenueCatUI */,
+				1F1BC5002F1CCE7B00FE134F /* YandexMobileAds */,
+				1F1BC50C2F1CCE8900FE134F /* YandexMobileAdsInstream */,
+				1F1BC50E2F1CCE8900FE134F /* YandexMobileAdsMediation */,
 			);
 			productName = AiReader;
 			productReference = 1FF4250C2F07FD5A00C516C3 /* AiReader.app */;
@@ -126,6 +135,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				1F752AAA2F1C86C80096BBAB /* XCRemoteSwiftPackageReference "purchases-ios-spm" */,
+				1F1BC4FF2F1CCD9700FE134F /* XCRemoteSwiftPackageReference "yandex-ads-sdk-ios" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 1FF4250D2F07FD5A00C516C3 /* Products */;
@@ -215,6 +225,7 @@
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
+				"OTHER_LDFLAGS[arch=*]" = "-ObjC";
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -271,6 +282,7 @@
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
+				"OTHER_LDFLAGS[arch=*]" = "-ObjC";
 				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				VALIDATE_PRODUCT = YES;
@@ -369,6 +381,14 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		1F1BC4FF2F1CCD9700FE134F /* XCRemoteSwiftPackageReference "yandex-ads-sdk-ios" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/yandexmobile/yandex-ads-sdk-ios";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 7.18.1;
+			};
+		};
 		1F752AAA2F1C86C80096BBAB /* XCRemoteSwiftPackageReference "purchases-ios-spm" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/RevenueCat/purchases-ios-spm.git";
@@ -380,6 +400,21 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		1F1BC5002F1CCE7B00FE134F /* YandexMobileAds */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 1F1BC4FF2F1CCD9700FE134F /* XCRemoteSwiftPackageReference "yandex-ads-sdk-ios" */;
+			productName = YandexMobileAds;
+		};
+		1F1BC50C2F1CCE8900FE134F /* YandexMobileAdsInstream */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 1F1BC4FF2F1CCD9700FE134F /* XCRemoteSwiftPackageReference "yandex-ads-sdk-ios" */;
+			productName = YandexMobileAdsInstream;
+		};
+		1F1BC50E2F1CCE8900FE134F /* YandexMobileAdsMediation */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 1F1BC4FF2F1CCD9700FE134F /* XCRemoteSwiftPackageReference "yandex-ads-sdk-ios" */;
+			productName = YandexMobileAdsMediation;
+		};
 		1F752B142F1C8A580096BBAB /* RevenueCat */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 1F752AAA2F1C86C80096BBAB /* XCRemoteSwiftPackageReference "purchases-ios-spm" */;
