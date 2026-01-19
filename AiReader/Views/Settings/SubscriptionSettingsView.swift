@@ -465,14 +465,18 @@ struct SubscriptionSettingsView: View {
                 .foregroundStyle(.tertiary)
             
             HStack(spacing: 16) {
-                Button("Условия") {}
+                Button("Условия") {
+                    UIApplication.shared.open(AppConfiguration.API.termsURL)
+                }
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 
                 Text("•")
                     .foregroundStyle(.tertiary)
                 
-                Button("Конфиденциальность") {}
+                Button("Конфиденциальность") {
+                    UIApplication.shared.open(AppConfiguration.API.privacyPolicyURL)
+                }
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

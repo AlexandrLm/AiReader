@@ -87,6 +87,7 @@ actor TranslationService {
         
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
+        request.timeoutInterval = 180  // LLM responses can take 1-2 minutes
         request.addValue("Bearer \(appUserID)", forHTTPHeaderField: "Authorization")
         request.addValue(deviceId, forHTTPHeaderField: "X-Device-Id")
         request.addValue(userTier, forHTTPHeaderField: "X-User-Tier")  // Also as header for easy proxy routing
@@ -138,6 +139,11 @@ actor TranslationService {
                 lastError = error
                 
                 if error is CancellationError { throw error }
+                
+                // Do not retry timeout errors - server is likely still processing
+                if let urlError = error as? URLError, urlError.code == .timedOut {
+                    throw TranslationError.apiError("Сервер не ответил вовремя. Попробуйте позже.")
+                }
                 
                 // Do not retry 401/403 errors as they are likely permanent until user action
                 if let transError = error as? TranslationError {

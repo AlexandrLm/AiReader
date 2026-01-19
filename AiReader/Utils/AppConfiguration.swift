@@ -102,6 +102,12 @@ enum AppConfiguration {
         /// Support URL (Telegram bot)
         static let supportURL = URL(string: "https://t.me/RuneReader_bot")!
         
+        /// Privacy Policy URL (Required for App Store)
+        static let privacyPolicyURL = URL(string: "https://rune-app.com/privacy")!
+        
+        /// Terms of Use / EULA URL (Required for App Store)
+        static let termsURL = URL(string: "https://rune-app.com/terms")!
+        
         static var translateEndpoint: String { "\(baseURL)/api/v1/translate" }
         static var activateEndpoint: String { "\(baseURL)/api/v1/activate" }
         static var checkKeyStatusEndpoint: String { "\(baseURL)/api/v1/keys/status" }

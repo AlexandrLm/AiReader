@@ -47,6 +47,9 @@ class TranslationManager: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private let translationTrigger = PassthroughSubject<Int, Never>()
     
+    /// Tracks the start index of the currently in-flight translation batch to prevent duplicates
+    private var pendingBatchStartIndex: Int? = nil
+    
     private let maxBatchChars = 2500
 
     init() {
@@ -121,6 +124,17 @@ class TranslationManager: ObservableObject {
         let startIdx = findFirstUntranslatedIndex(startingFrom: max(0, currentIndex - 3))
         guard startIdx != -1 else { return }
         
+        // DUPLICATE FIX: Skip if we're already translating this batch
+        if let pendingStart = pendingBatchStartIndex {
+            // If the new request is for nearby paragraphs (within batch size), skip it
+            if abs(startIdx - pendingStart) < 25 {
+                #if DEBUG
+                print("[Translation] Skipping duplicate request: pending=\(pendingStart), new=\(startIdx)")
+                #endif
+                return
+            }
+        }
+        
         var segments: [Paragraph] = []
         var totalChars = 0
         
@@ -148,6 +162,7 @@ class TranslationManager: ObservableObject {
         let context = getContext(before: startIdx, content: content)
         
         isTranslating = true
+        pendingBatchStartIndex = startIdx  // Track pending batch
         errorMessage = nil
         
         // CRITICAL FIX: Capture bookId before async Task to prevent saving to wrong book
@@ -197,6 +212,7 @@ class TranslationManager: ObservableObject {
                     self.saveBatchToDatabase(translations: translationsToSave)
                     self.recalculateChapterProgress()
                     self.isTranslating = false
+                    self.pendingBatchStartIndex = nil  // Clear pending batch tracker
                     
                     if endIdx < content.paragraphs.count {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
@@ -210,6 +226,7 @@ class TranslationManager: ObservableObject {
                     // Note: unauthorized errors for free users are now handled by energy overlay
                     self?.errorMessage = error.localizedDescription
                     self?.isTranslating = false
+                    self?.pendingBatchStartIndex = nil  // Clear pending batch tracker
                 }
             }
         }
@@ -306,7 +323,7 @@ class TranslationManager: ObservableObject {
             let loadedTranslations = try context.fetch(descriptor)
             self.translations = Dictionary(loadedTranslations.map { ($0.paragraphId, $0.text) }, uniquingKeysWith: { (_, last) in last })
         } catch {
-            print("Failed to load translations from DB: \(error)")
+            Log.error("Failed to load translations from DB: \(error)", category: Log.database)
         }
     }
     
@@ -339,7 +356,7 @@ class TranslationManager: ObservableObject {
         do {
             try context.save()
         } catch {
-            print("TranslationManager: Batch DB Save Error: \(error)")
+            Log.error("Batch DB Save Error: \(error)", category: Log.database)
         }
     }
     
@@ -355,7 +372,7 @@ class TranslationManager: ObservableObject {
             try context.delete(model: Translation.self, where: #Predicate { $0.bookId == bookId })
             try context.save()
         } catch {
-            print("Failed to clear translations from DB: \(error)")
+            Log.error("Failed to clear translations from DB: \(error)", category: Log.database)
         }
     }
     
