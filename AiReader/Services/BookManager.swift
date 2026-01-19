@@ -162,7 +162,7 @@ class BookManager: ObservableObject {
             // FB2Parser is @unchecked Sendable, so this is safe
             
             try await Task.detached(priority: .userInitiated) { 
-                let streamParser = FB2Parser()
+                nonisolated(unsafe) let streamParser = FB2Parser()
                 var savedCount = 0
                 
                 // Parse and save in batches

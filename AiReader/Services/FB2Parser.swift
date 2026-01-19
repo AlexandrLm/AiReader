@@ -26,7 +26,7 @@ final class FB2Parser: NSObject, XMLParserDelegate, @unchecked Sendable {
     private var onBatchUpdate: (([Paragraph]) -> Void)?
     private let batchSize = 2000
     
-    override nonisolated init() {
+    override init() {
         super.init()
     }
     
@@ -52,11 +52,7 @@ final class FB2Parser: NSObject, XMLParserDelegate, @unchecked Sendable {
         return nil
     }
     
-    nonisolated func parseFileAndSave(at url: URL, onBatch: @escaping ([Paragraph]) -> Void) -> (Book, [Chapter])? {
-        // Since we are nonisolated, we need to ensure mutable state is handled safely.
-        // FB2Parser is designed to be used by a single thread at a time (it's @unchecked Sendable but stateful).
-        // The caller must ensure unique ownership (which we do by creating a new instance per task).
-        
+    func parseFileAndSave(at url: URL, onBatch: @escaping ([Paragraph]) -> Void) -> (Book, [Chapter])? {
         self.parseImages = false // Usually we don't need images during streaming text import, or handled separately
         self.metadataOnly = false
         self.onBatchUpdate = onBatch
@@ -391,5 +387,5 @@ final class FB2Parser: NSObject, XMLParserDelegate, @unchecked Sendable {
 }
 
 extension String.Encoding {
-    static let windowsCP1251 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.windowsCyrillic.rawValue)))
+    nonisolated static let windowsCP1251 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.windowsCyrillic.rawValue)))
 }
