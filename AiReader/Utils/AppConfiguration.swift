@@ -5,12 +5,12 @@ import UIKit
 enum AppConfiguration {
     
     enum Translation {
-        static let maxBatchChars = 2500
-        static let bufferThreshold = 40
-        static let debounceDelay: TimeInterval = 0.3
-        static let maxRetries = 3
-        static let minBatchSize = 1
-        static let maxBatchSize = 20
+        nonisolated(unsafe) static let maxBatchChars = 2500
+        nonisolated(unsafe) static let bufferThreshold = 40
+        nonisolated(unsafe) static let debounceDelay: TimeInterval = 0.3
+        nonisolated(unsafe) static let maxRetries = 3
+        nonisolated(unsafe) static let minBatchSize = 1
+        nonisolated(unsafe) static let maxBatchSize = 20
     }
     
     enum UI {
@@ -94,26 +94,26 @@ enum AppConfiguration {
     enum API {
         /// Base URL for the translation/license proxy server
         /// Change this to your production URL before release
-        static let baseURL = "https://d00331835db5.ngrok-free.app"
+        nonisolated(unsafe) static let baseURL = "https://d00331835db5.ngrok-free.app"
         
         /// Landing page URL for corporate access/help
-        static let landingURL = URL(string: "https://rune-app.com")!
+        nonisolated(unsafe) static let landingURL = URL(string: "https://rune-app.com")!
         
         /// Support URL (Telegram bot)
-        static let supportURL = URL(string: "https://t.me/RuneReader_bot")!
+        nonisolated(unsafe) static let supportURL = URL(string: "https://t.me/RuneReader_bot")!
         
         /// Privacy Policy URL (Required for App Store)
-        static let privacyPolicyURL = URL(string: "https://rune-app.com/privacy")!
+        nonisolated(unsafe) static let privacyPolicyURL = URL(string: "https://rune-app.com/privacy")!
         
         /// Terms of Use / EULA URL (Required for App Store)
-        static let termsURL = URL(string: "https://rune-app.com/terms")!
+        nonisolated(unsafe) static let termsURL = URL(string: "https://rune-app.com/terms")!
         
-        static var translateEndpoint: String { "\(baseURL)/api/v1/translate" }
-        static var activateEndpoint: String { "\(baseURL)/api/v1/activate" }
-        static var checkKeyStatusEndpoint: String { "\(baseURL)/api/v1/keys/status" }
+        nonisolated static var translateEndpoint: String { "\(baseURL)/api/v1/translate" }
+        nonisolated static var activateEndpoint: String { "\(baseURL)/api/v1/activate" }
+        nonisolated static var checkKeyStatusEndpoint: String { "\(baseURL)/api/v1/keys/status" }
         
         /// Default target language for translations
-        static let defaultTargetLanguage = "ru"
+        nonisolated(unsafe) static let defaultTargetLanguage = "ru"
     }
     
     // MARK: - Supported Languages

@@ -128,8 +128,8 @@ enum ReaderTheme: String, CaseIterable, Identifiable, Sendable {
 }
 
 extension NSAttributedString.Key {
-    static let paragraphId = NSAttributedString.Key("AiReader.ParagraphId")
-    static let isTranslated = NSAttributedString.Key("AiReader.IsTranslated")
+    nonisolated(unsafe) static let paragraphId = NSAttributedString.Key("AiReader.ParagraphId")
+    nonisolated(unsafe) static let isTranslated = NSAttributedString.Key("AiReader.IsTranslated")
 }
 
 struct CoverGradient {

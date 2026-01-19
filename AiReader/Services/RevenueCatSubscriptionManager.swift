@@ -34,7 +34,7 @@ final class RevenueCatSubscriptionManager: NSObject, ObservableObject {
     private static let apiKey = "test_RMsKaWdmMSMxYXoLvFfKGZEItmi"
     
     /// Entitlement identifier for premium features
-    static let proEntitlementID = "Rune Pro"
+    nonisolated static let proEntitlementID = "Rune Pro"
     
 
     
