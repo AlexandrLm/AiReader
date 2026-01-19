@@ -23,23 +23,40 @@ enum TranslationError: Error, LocalizedError {
 
 // MARK: - API Models
 
-struct ProxyTranslateRequest: Codable, Sendable {
+struct ProxyTranslateRequest: Sendable {
     let segments: [TranslationSegment]
     let context: String
     let target_lang: String
     let user_tier: String  // "free" or "pro" - determines AI model quality on proxy
+}
+
+extension ProxyTranslateRequest: Encodable {
+    nonisolated func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(segments, forKey: .segments)
+        try container.encode(context, forKey: .context)
+        try container.encode(target_lang, forKey: .target_lang)
+        try container.encode(user_tier, forKey: .user_tier)
+    }
     
-    // Coding keys to match Python snake_case
-    enum CodingKeys: String, CodingKey {
-        case segments
-        case context
-        case target_lang
-        case user_tier
+    private enum CodingKeys: String, CodingKey {
+        case segments, context, target_lang, user_tier
     }
 }
 
-struct ProxyTranslateResponse: Codable, Sendable {
+struct ProxyTranslateResponse: Sendable {
     let translations: [TranslationSegment]
+}
+
+extension ProxyTranslateResponse: Decodable {
+    nonisolated init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        translations = try container.decode([TranslationSegment].self, forKey: .translations)
+    }
+    
+    private enum CodingKeys: String, CodingKey {
+        case translations
+    }
 }
 
 struct TranslationSegment: Codable, Sendable {

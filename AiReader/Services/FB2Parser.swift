@@ -1,6 +1,6 @@
 import Foundation
 
-class FB2Parser: NSObject, XMLParserDelegate {
+final class FB2Parser: NSObject, XMLParserDelegate, @unchecked Sendable {
     private var currentElement: String = ""
     private var bookTitle: String = ""
     private var authorFirstName: String = ""

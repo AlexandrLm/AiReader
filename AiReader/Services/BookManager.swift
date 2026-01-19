@@ -157,11 +157,11 @@ class BookManager: ObservableObject {
             let bookId = try await dbService.createBookEntry(bookToSave)
             
             // 5. Stream Content
-            // We run this in a detached task to allow blocking for semaphore
-            // Use weak self only if we need other properties, but here we just need databaseService.
-            // However, loadBooks() at the end requires self.
-            try await Task.detached(priority: .userInitiated) {
-                let streamParser = FB2Parser()
+            // Create parser on MainActor, then use it in detached task
+            // FB2Parser is @unchecked Sendable, so this is safe
+            let streamParser = FB2Parser()
+            
+            try await Task.detached(priority: .userInitiated) { [streamParser] in
                 var savedCount = 0
                 
                 // Parse and save in batches
