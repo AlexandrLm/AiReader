@@ -22,6 +22,11 @@ struct EnergyBarView: View {
     var body: some View {
         if !subscriptionManager.isPro {
             HStack(spacing: 10) {
+                // Bank indicator (if has bank balance)
+                if energyManager.energyBank > 0 {
+                    bankIndicator
+                }
+                
                 // Energy icon with pulse + streak badge
                 ZStack(alignment: .topTrailing) {
                     energyIcon
@@ -143,6 +148,46 @@ struct EnergyBarView: View {
         )
     }
     
+    /// Bank indicator showing accumulated energy in reserve
+    private var bankIndicator: some View {
+        HStack(spacing: 2) {
+            Text(energyManager.bankLevel.icon)
+                .font(.system(size: 10))
+            Text("\(Int(energyManager.energyBank))")
+                .font(.system(size: 9, weight: .bold, design: .rounded))
+                .foregroundColor(Color(hex: energyManager.bankLevel.primaryColor))
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .background(
+            Capsule()
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color(hex: energyManager.bankLevel.primaryColor).opacity(0.3),
+                            Color(hex: energyManager.bankLevel.secondaryColor).opacity(0.3)
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+                .overlay(
+                    Capsule()
+                        .stroke(
+                            LinearGradient(
+                                colors: [
+                                    Color(hex: energyManager.bankLevel.primaryColor),
+                                    Color(hex: energyManager.bankLevel.secondaryColor)
+                                ],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            ),
+                            lineWidth: 1
+                        )
+                )
+        )
+    }
+    
     private var energyText: some View {
         Text("\(Int(energyManager.currentEnergy))%")
             .font(.system(size: 12, weight: .semibold, design: .rounded))
@@ -189,10 +234,16 @@ struct EnergyBarView: View {
             onWatchAd?()
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: "play.circle.fill")
+                Image(systemName: energyManager.currentEnergy >= TranslationEnergyManager.maxEnergy - 10 ? "building.columns.fill" : "play.circle.fill")
                     .font(.system(size: 12))
-                Text("+50")
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                if energyManager.currentEnergy >= TranslationEnergyManager.maxEnergy - 10 {
+                    // Energy nearly full - show bank deposit text
+                    Text("В банк")
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                } else {
+                    Text("+\(Int(TranslationEnergyManager.energyPerAd))")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                }
             }
             .foregroundColor(.white)
             .padding(.horizontal, 10)
@@ -200,7 +251,9 @@ struct EnergyBarView: View {
             .background(
                 Capsule()
                     .fill(LinearGradient(
-                        colors: [Color.green, Color.green.opacity(0.7)],
+                        colors: energyManager.currentEnergy >= TranslationEnergyManager.maxEnergy - 10 
+                            ? [Color(hex: energyManager.bankLevel.primaryColor), Color(hex: energyManager.bankLevel.secondaryColor)]
+                            : [Color.green, Color.green.opacity(0.7)],
                         startPoint: .leading,
                         endPoint: .trailing
                     ))
@@ -214,10 +267,26 @@ struct EnergyBarView: View {
             Text("⚡ Энергия перевода")
                 .font(.caption.bold())
             
+            if energyManager.energyBank > 0 {
+                HStack(spacing: 4) {
+                    Text(energyManager.bankLevel.icon)
+                        .font(.caption2)
+                    Text("Банк: \(Int(energyManager.energyBank))")
+                        .font(.caption2)
+                        .foregroundColor(Color(hex: energyManager.bankLevel.primaryColor))
+                }
+            }
+            
             if energyManager.timeUntilNextRegen > 0 && energyManager.currentEnergy < TranslationEnergyManager.passiveRegenMax {
                 Text("+5 через \(energyManager.formattedTimeUntilRegen)")
                     .font(.caption2)
                     .foregroundColor(.secondary)
+            }
+            
+            if energyManager.calculateBankBonus() > 0 {
+                Text("Бонус: +\(String(format: "%.1f", energyManager.calculateBankBonus()))%")
+                    .font(.caption2)
+                    .foregroundColor(.green)
             }
         }
         .padding(8)

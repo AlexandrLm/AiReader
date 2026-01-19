@@ -173,11 +173,11 @@ final class RewardedAdManager: NSObject, ObservableObject {
         rewardedAd = nil
         
         if didEarnReward {
-            // Grant energy reward
-            let energyAdded = TranslationEnergyManager.shared.rewardForAd()
+            // Grant energy reward (now returns tuple with main, bank, and bonus)
+            let reward = TranslationEnergyManager.shared.rewardForAd()
             
             #if DEBUG
-            print("[Ads] User earned reward: +\(energyAdded) energy")
+            print("[Ads] User earned reward: +\(reward.toMain) to main, +\(reward.toBank) to bank (bonus: +\(reward.bonus))")
             #endif
         }
         

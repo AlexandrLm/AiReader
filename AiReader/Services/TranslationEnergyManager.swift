@@ -26,6 +26,14 @@ final class TranslationEnergyManager: ObservableObject {
     /// Total characters translated (for stats)
     @Published private(set) var totalCharsTranslated: Int = 0
     
+    // MARK: - Energy Bank Properties
+    
+    /// Energy Bank balance - stores overflow energy from ads
+    @Published private(set) var energyBank: Double = 0
+    
+    /// Current bank level based on accumulated energy
+    @Published private(set) var bankLevel: BankLevel = .bronze
+    
     /// Estimated money saved (based on typical translation costs)
     var estimatedMoneySaved: Double {
         // Average cost: $0.02 per 100 chars (based on typical API pricing)
@@ -66,6 +74,14 @@ final class TranslationEnergyManager: ObservableObject {
     /// Maximum streak days for bonus calculation
     static let maxStreakDays: Int = 5
     
+    // MARK: - Energy Bank Configuration
+    
+    /// Bank bonus per 100 energy accumulated (percentage)
+    static let bankBonusPercentPerHundred: Double = 1.0
+    
+    /// Maximum bank bonus percentage
+    static let maxBankBonusPercent: Double = 10.0
+    
     // MARK: - Cache Keys
     
     private enum CacheKeys {
@@ -75,6 +91,7 @@ final class TranslationEnergyManager: ObservableObject {
         static let lastDailyBonusDate = "TranslationEnergy_LastDailyBonusDate"
         static let currentStreak = "TranslationEnergy_CurrentStreak"
         static let totalCharsTranslated = "TranslationEnergy_TotalChars"
+        static let energyBank = "TranslationEnergy_Bank"
     }
     
     // MARK: - Private Properties
@@ -109,18 +126,29 @@ final class TranslationEnergyManager: ObservableObject {
         
         let energyNeeded = Double(charCount) / Self.charsPerEnergy
         
+        // Auto-withdraw from bank if main energy is low
+        if currentEnergy < Self.minEnergyToTranslate && energyBank > 0 {
+            withdrawFromBank()
+        }
+        
         if currentEnergy < Self.minEnergyToTranslate {
             isOutOfEnergy = true
             return false
         }
         
         currentEnergy = max(0, currentEnergy - energyNeeded)
-        isOutOfEnergy = currentEnergy < Self.minEnergyToTranslate
+        
+        // Auto-withdraw from bank when depleted
+        if currentEnergy < Self.minEnergyToTranslate && energyBank > 0 {
+            withdrawFromBank()
+        }
+        
+        isOutOfEnergy = currentEnergy < Self.minEnergyToTranslate && energyBank <= 0
         saveEnergy()
         trackCharsTranslated(charCount)
         
         #if DEBUG
-        print("[Energy] Consumed: -\(String(format: "%.1f", energyNeeded)) (remaining: \(String(format: "%.1f", currentEnergy)))")
+        print("[Energy] Consumed: -\(String(format: "%.1f", energyNeeded)) (remaining: \(String(format: "%.1f", currentEnergy)), bank: \(String(format: "%.0f", energyBank)))")
         #endif
         
         return true
@@ -137,22 +165,93 @@ final class TranslationEnergyManager: ObservableObject {
     }
     
     /// Reward energy after watching an ad
-    /// - Returns: Amount of energy added
+    /// - Returns: Total reward including bank bonus (energy to main + energy to bank)
     @discardableResult
-    func rewardForAd() -> Double {
-        let previousEnergy = currentEnergy
-        currentEnergy = min(Self.maxEnergy, currentEnergy + Self.energyPerAd)
+    func rewardForAd() -> (toMain: Double, toBank: Double, bonus: Double) {
+        let baseReward = Self.energyPerAd
+        let bonus = calculateBankBonus()
+        let totalReward = baseReward + bonus
+        
+        // Calculate how much goes to main vs bank
+        let spaceInMain = Self.maxEnergy - currentEnergy
+        let toMain = min(totalReward, spaceInMain)
+        let toBank = totalReward - toMain
+        
+        // Apply rewards
+        currentEnergy += toMain
+        energyBank += toBank
         isOutOfEnergy = false
+        
+        // Update bank level
+        updateBankLevel()
+        
+        // Save state
         saveEnergy()
+        saveBankEnergy()
         incrementAdsWatched()
         
-        let energyAdded = currentEnergy - previousEnergy
-        
         #if DEBUG
-        print("[Energy] Rewarded: +\(energyAdded) (total: \(currentEnergy))")
+        print("[Energy] Rewarded: +\(String(format: "%.1f", toMain)) to main, +\(String(format: "%.1f", toBank)) to bank (bonus: \(String(format: "%.1f", bonus)))")
+        print("[Energy] Bank balance: \(String(format: "%.0f", energyBank)) (\(bankLevel.rawValue))")
         #endif
         
-        return energyAdded
+        return (toMain, toBank, bonus)
+    }
+    
+    /// Calculate bank bonus based on current bank balance
+    /// - Returns: Bonus energy (up to 10% of base reward)
+    func calculateBankBonus() -> Double {
+        let bonusPercent = min(
+            Self.maxBankBonusPercent,
+            (energyBank / 100.0) * Self.bankBonusPercentPerHundred
+        )
+        return Self.energyPerAd * bonusPercent / 100.0
+    }
+    
+    /// Withdraw energy from bank to fill main energy
+    /// - Returns: Amount withdrawn
+    @discardableResult
+    func withdrawFromBank() -> Double {
+        guard energyBank > 0 else { return 0 }
+        
+        let needed = Self.maxEnergy - currentEnergy
+        let withdrawal = min(needed, energyBank)
+        
+        energyBank -= withdrawal
+        currentEnergy += withdrawal
+        isOutOfEnergy = currentEnergy < Self.minEnergyToTranslate && energyBank <= 0
+        
+        updateBankLevel()
+        saveEnergy()
+        saveBankEnergy()
+        
+        #if DEBUG
+        print("[EnergyBank] Withdrew \(String(format: "%.1f", withdrawal)) from bank (remaining: \(String(format: "%.0f", energyBank)))")
+        #endif
+        
+        return withdrawal
+    }
+    
+    /// Update bank level based on current balance
+    private func updateBankLevel() {
+        let newLevel: BankLevel
+        switch energyBank {
+        case 1000...:
+            newLevel = .diamond
+        case 500..<1000:
+            newLevel = .gold
+        case 100..<500:
+            newLevel = .silver
+        default:
+            newLevel = .bronze
+        }
+        
+        if newLevel != bankLevel {
+            bankLevel = newLevel
+            #if DEBUG
+            print("[EnergyBank] Level up: \(newLevel.rawValue)!")
+            #endif
+        }
     }
     
     /// Claim daily bonus if available
@@ -377,6 +476,10 @@ final class TranslationEnergyManager: ObservableObject {
     private func loadStats() {
         totalCharsTranslated = UserDefaults.standard.integer(forKey: CacheKeys.totalCharsTranslated)
         currentStreak = UserDefaults.standard.integer(forKey: CacheKeys.currentStreak)
+        
+        // Load bank energy
+        energyBank = UserDefaults.standard.double(forKey: CacheKeys.energyBank)
+        updateBankLevel()
     }
     
     // MARK: - Persistence
@@ -389,7 +492,7 @@ final class TranslationEnergyManager: ObservableObject {
             // First launch - start with full energy
             currentEnergy = Self.maxEnergy
         }
-        isOutOfEnergy = currentEnergy < Self.minEnergyToTranslate
+        isOutOfEnergy = currentEnergy < Self.minEnergyToTranslate && energyBank <= 0
     }
     
     private func saveEnergy() {
@@ -399,6 +502,10 @@ final class TranslationEnergyManager: ObservableObject {
     private func incrementAdsWatched() {
         let current = UserDefaults.standard.integer(forKey: CacheKeys.totalAdsWatched)
         UserDefaults.standard.set(current + 1, forKey: CacheKeys.totalAdsWatched)
+    }
+    
+    private func saveBankEnergy() {
+        UserDefaults.standard.set(energyBank, forKey: CacheKeys.energyBank)
     }
     
     // MARK: - Helpers
@@ -442,6 +549,56 @@ enum EnergyColor {
         case .warning: return "#CC9500"
         case .good: return "#22AA22"
         case .pro: return "#7B2CBF"
+        }
+    }
+}
+
+// MARK: - Bank Level
+
+/// Bank level based on accumulated energy
+enum BankLevel: String {
+    case bronze = "Бронза"
+    case silver = "Серебро"
+    case gold = "Золото"
+    case diamond = "Бриллиант"
+    
+    /// Icon for the level
+    var icon: String {
+        switch self {
+        case .bronze: return "🥉"
+        case .silver: return "🥈"
+        case .gold: return "🥇"
+        case .diamond: return "💎"
+        }
+    }
+    
+    /// Primary color hex
+    var primaryColor: String {
+        switch self {
+        case .bronze: return "#CD7F32"
+        case .silver: return "#C0C0C0"
+        case .gold: return "#FFD700"
+        case .diamond: return "#B9F2FF"
+        }
+    }
+    
+    /// Secondary color hex
+    var secondaryColor: String {
+        switch self {
+        case .bronze: return "#8B4513"
+        case .silver: return "#808080"
+        case .gold: return "#DAA520"
+        case .diamond: return "#4169E1"
+        }
+    }
+    
+    /// Minimum energy required for this level
+    var minEnergy: Double {
+        switch self {
+        case .bronze: return 0
+        case .silver: return 100
+        case .gold: return 500
+        case .diamond: return 1000
         }
     }
 }
