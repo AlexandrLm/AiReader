@@ -160,7 +160,7 @@ class BookManager: ObservableObject {
             // We run this in a detached task to allow blocking for semaphore
             // Use weak self only if we need other properties, but here we just need databaseService.
             // However, loadBooks() at the end requires self.
-            try await Task.detached(priority: .userInitiated) { [weak self] in
+            try await Task.detached(priority: .userInitiated) {
                 let streamParser = FB2Parser()
                 var savedCount = 0
                 

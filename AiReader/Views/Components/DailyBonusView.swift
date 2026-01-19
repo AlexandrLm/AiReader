@@ -364,8 +364,11 @@ struct ConfettiCelebrationView: View {
     
     private func createParticles() {
         let colors: [Color] = [.red, .blue, .green, .yellow, .purple, .orange, .pink, .cyan]
-        let screenWidth = UIScreen.main.bounds.width
-        let centerY = UIScreen.main.bounds.height / 2
+        let screenBounds = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.screen.bounds }
+            .first ?? CGRect(x: 0, y: 0, width: 400, height: 800)
+        let screenWidth = screenBounds.width
+        let centerY = screenBounds.height / 2
         
         particles = (0..<60).map { _ in
             let isCircle = Bool.random()
@@ -387,8 +390,11 @@ struct ConfettiCelebrationView: View {
     }
     
     private func animateParticles() {
-        let screenWidth = UIScreen.main.bounds.width
-        let screenHeight = UIScreen.main.bounds.height
+        let screenBounds = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.screen.bounds }
+            .first ?? CGRect(x: 0, y: 0, width: 400, height: 800)
+        let screenWidth = screenBounds.width
+        let screenHeight = screenBounds.height
         
         for i in particles.indices {
             let delay = Double.random(in: 0...0.2)

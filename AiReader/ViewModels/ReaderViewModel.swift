@@ -195,7 +195,7 @@ class ReaderViewModel: ObservableObject {
             guard !updates.isEmpty else { return }
             
             // Step 1: Incremental text update (fast)
-            let newRanges = await textLayoutEngine.updateParagraphs(
+            let newRanges = textLayoutEngine.updateParagraphs(
                 in: textStorage,
                 updates: updates,
                 currentRanges: paragraphRanges,

@@ -462,7 +462,7 @@ class TranslationManager: ObservableObject {
         }
         
         // Optionally save to database if paragraphId provided
-        if let paraId = paragraphId, let bookId = bookId {
+        if let paraId = paragraphId, let _ = bookId {
             translations[paraId] = translated.text
             saveBatchToDatabase(translations: [(paraId, translated.text)])
             recalculateChapterProgress()

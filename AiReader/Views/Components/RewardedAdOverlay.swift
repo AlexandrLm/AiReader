@@ -476,7 +476,10 @@ private struct EnergyConfettiView: View {
     
     private func createParticles() {
         let colors: [Color] = [.red, .blue, .green, .yellow, .purple, .orange, .pink]
-        let screenWidth = UIScreen.main.bounds.width
+        let screenBounds = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.screen.bounds }
+            .first ?? CGRect(x: 0, y: 0, width: 400, height: 800)
+        let screenWidth = screenBounds.width
         
         particles = (0..<50).map { _ in
             EnergyConfettiParticle(
@@ -492,8 +495,11 @@ private struct EnergyConfettiView: View {
     }
     
     private func animateParticles() {
-        let screenHeight = UIScreen.main.bounds.height
-        let screenWidth = UIScreen.main.bounds.width
+        let screenBounds = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.screen.bounds }
+            .first ?? CGRect(x: 0, y: 0, width: 400, height: 800)
+        let screenHeight = screenBounds.height
+        let screenWidth = screenBounds.width
         
         for i in particles.indices {
             let delay = Double.random(in: 0...0.5)

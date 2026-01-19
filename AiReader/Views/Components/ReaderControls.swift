@@ -206,7 +206,7 @@ struct ReaderControls: View {
                         Rectangle()
                             .fill(theme.textColor.opacity(0.3))
                             .frame(width: 2, height: 8)
-                            .offset(x: UIScreen.main.bounds.width * 0.8 * position) // approx width adjustment
+                            .offset(x: 300 * position) // approximate slider width
                     }
                 }
                 

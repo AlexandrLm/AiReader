@@ -286,13 +286,24 @@ struct SearchView: View {
     private func highlightedText(for result: SearchResult) -> Text {
         guard let range = result.range else { return Text(result.text) }
         
-        let prefix = result.text[..<range.lowerBound]
-        let match = result.text[range]
-        let suffix = result.text[range.upperBound...]
+        let prefix = String(result.text[..<range.lowerBound])
+        let match = String(result.text[range])
+        let suffix = String(result.text[range.upperBound...])
         
-        return Text(prefix).foregroundColor(theme.textColor.opacity(0.7)) 
-            + Text(match).fontWeight(.bold).foregroundColor(theme.tintColor) 
-            + Text(suffix).foregroundColor(theme.textColor.opacity(0.7))
+        var attributed = AttributedString(prefix)
+        attributed.foregroundColor = theme.textColor.opacity(0.7)
+        
+        var matchAttr = AttributedString(match)
+        matchAttr.font = .body.bold()
+        matchAttr.foregroundColor = theme.tintColor
+        
+        var suffixAttr = AttributedString(suffix)
+        suffixAttr.foregroundColor = theme.textColor.opacity(0.7)
+        
+        attributed.append(matchAttr)
+        attributed.append(suffixAttr)
+        
+        return Text(attributed)
     }
     
     private func performSearch() {
