@@ -7,13 +7,13 @@ enum Log {
     
     private static let subsystem = Bundle.main.bundleIdentifier ?? "com.aireader"
     
-    nonisolated(unsafe) static let general = Logger(subsystem: subsystem, category: "General")
-    nonisolated(unsafe) static let translation = Logger(subsystem: subsystem, category: "Translation")
-    nonisolated(unsafe) static let database = Logger(subsystem: subsystem, category: "Database")
-    nonisolated(unsafe) static let parsing = Logger(subsystem: subsystem, category: "Parsing")
-    nonisolated(unsafe) static let layout = Logger(subsystem: subsystem, category: "Layout")
-    nonisolated(unsafe) static let license = Logger(subsystem: subsystem, category: "License")
-    nonisolated(unsafe) static let network = Logger(subsystem: subsystem, category: "Network")
+    nonisolated static let general = Logger(subsystem: subsystem, category: "General")
+    nonisolated static let translation = Logger(subsystem: subsystem, category: "Translation")
+    nonisolated static let database = Logger(subsystem: subsystem, category: "Database")
+    nonisolated static let parsing = Logger(subsystem: subsystem, category: "Parsing")
+    nonisolated static let layout = Logger(subsystem: subsystem, category: "Layout")
+    nonisolated static let license = Logger(subsystem: subsystem, category: "License")
+    nonisolated static let network = Logger(subsystem: subsystem, category: "Network")
     
     // MARK: - Convenience Methods
     

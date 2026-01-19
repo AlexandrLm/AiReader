@@ -156,12 +156,13 @@ class BookManager: ObservableObject {
             // 4. Create DB Entry
             let bookId = try await dbService.createBookEntry(bookToSave)
             
+            
             // 5. Stream Content
             // Create parser on MainActor, then use it in detached task
             // FB2Parser is @unchecked Sendable, so this is safe
-            let streamParser = FB2Parser()
             
-            try await Task.detached(priority: .userInitiated) { [streamParser] in
+            try await Task.detached(priority: .userInitiated) { 
+                let streamParser = FB2Parser()
                 var savedCount = 0
                 
                 // Parse and save in batches
