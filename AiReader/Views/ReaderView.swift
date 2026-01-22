@@ -155,9 +155,6 @@ struct ReaderView: View {
             contentView(size: size)
                 .opacity(contentOpacity)
             
-                if viewModel.showControls {
-                    Spacer()
-                }
                 
                 ReaderControls(
                     viewModel: viewModel,
