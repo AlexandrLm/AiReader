@@ -56,8 +56,7 @@ struct DailyBonusView: View {
             .padding(32)
             .background(
                 RoundedRectangle(cornerRadius: 28)
-                    .fill(.regularMaterial)
-                    .shadow(color: .black.opacity(0.2), radius: 20, x: 0, y: 10)
+                    .liquidGlass(cornerRadius: 28, highlightOpacity: 0.2)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 28)

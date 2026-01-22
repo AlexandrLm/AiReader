@@ -270,11 +270,8 @@ struct EnergyBarView: View {
             }
         }
         .padding(8)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(.ultraThinMaterial)
-                .shadow(radius: 4)
-        )
+        .liquidGlass(cornerRadius: 8, highlightOpacity: 0.2)
+        .shadow(radius: 4)
         .frame(maxWidth: 180)
     }
     

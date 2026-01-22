@@ -202,9 +202,12 @@ struct SearchView: View {
                     .foregroundColor(theme.textColor.opacity(0.3))
             }
             .padding(.vertical, 8)
+            .padding(.horizontal, 12)
+            .liquidGlass(cornerRadius: 12, highlightOpacity: 0.1)
         }
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
         .listRowBackground(Color.clear)
-        .listRowSeparatorTint(theme.textColor.opacity(0.08))
+        .listRowSeparator(.hidden)
     }
     
     // MARK: - Helpers

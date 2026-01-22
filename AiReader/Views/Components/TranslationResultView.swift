@@ -16,7 +16,7 @@ struct TranslationResultView: View {
         ZStack {
             // Background blur
             Rectangle()
-                .fill(.ultraThinMaterial)
+                .liquidGlass(cornerRadius: 0, highlightOpacity: 0.1)
                 .ignoresSafeArea()
             
             VStack(spacing: 0) {
@@ -201,7 +201,7 @@ struct ActionButtons: View {
         .padding(8)
         .background(
             Capsule()
-                .fill(.ultraThinMaterial)
+                .liquidGlass(cornerRadius: 30, highlightOpacity: 0.2)
         )
     }
     
