@@ -43,47 +43,69 @@ struct ReaderControls: View {
     }
     
     private var topBar: some View {
-        HStack {
-            Button(action: onDismiss) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundColor(theme.textColor)
-                    .frame(width: 44, height: 44)
+        VStack(spacing: 8) {
+            // Energy Bar (only for free users)
+            if !RevenueCatSubscriptionManager.shared.isPro {
+                if TranslationEnergyManager.shared.shouldShowEnergyBar {
+                    EnergyBarView(onWatchAd: {
+                        // Handle ad presentation logic here or via callback
+                        // Since ReaderControls doesn't have direct access to showRewardedAd, 
+                        // we might need to rely on the parent or notifications, 
+                        // but for now let's use the existing flow or a new callback if needed.
+                        // However, EnergyBarView handles the tap mostly internally or via callback.
+                        // We will need to inject the ad showing logic.
+                        // IMPORTANT: The original ReaderView had a closure for onWatchAd. 
+                        // We should probably add that to ReaderControls or use a notification.
+                        // For now, let's look at how EnergyBarView was used in ReaderView.
+                        // It used `showRewardedAd`. We need to pass that down.
+                        NotificationCenter.default.post(name: .showRewardedAd, object: nil)
+                    })
+                    .padding(.horizontal)
+                }
             }
-            .liquidGlass(cornerRadius: 22, highlightOpacity: 0.3)
             
-            Spacer()
-            
-            // Search Button
-            Button(action: {
-                Haptics.light()
-                onShowSearch()
-            }) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundColor(theme.textColor)
-                    .frame(width: 44, height: 44)
-            }
-            .liquidGlass(cornerRadius: 22, highlightOpacity: 0.3)
-            
-            HStack(spacing: 8) {
-                Image(systemName: "book.fill")
-                    .font(.caption)
+            HStack {
+                Button(action: onDismiss) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(theme.textColor)
+                        .frame(width: 44, height: 44)
+                }
+                .liquidGlass(cornerRadius: 22, highlightOpacity: 0.3)
                 
-                let progress = calculateProgress()
+                Spacer()
                 
-                Text("\(Int(progress * 100))%")
-                    .font(.caption.monospacedDigit())
-                    .fontWeight(.semibold)
+                // Search Button
+                Button(action: {
+                    Haptics.light()
+                    onShowSearch()
+                }) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(theme.textColor)
+                        .frame(width: 44, height: 44)
+                }
+                .liquidGlass(cornerRadius: 22, highlightOpacity: 0.3)
+                
+                HStack(spacing: 8) {
+                    Image(systemName: "book.fill")
+                        .font(.caption)
+                    
+                    let progress = calculateProgress()
+                    
+                    Text("\(Int(progress * 100))%")
+                        .font(.caption.monospacedDigit())
+                        .fontWeight(.semibold)
+                }
+                .foregroundColor(theme.textColor.opacity(0.8))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .liquidGlass(cornerRadius: 20, highlightOpacity: 0.1)
+                .accessibilityLabel("Прогресс чтения \(Int(calculateProgress() * 100)) процентов")
             }
-            .foregroundColor(theme.textColor.opacity(0.8))
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .liquidGlass(cornerRadius: 20, highlightOpacity: 0.1)
-            .accessibilityLabel("Прогресс чтения \(Int(calculateProgress() * 100)) процентов")
+            .padding(.horizontal)
         }
-        .padding(.horizontal)
-        .padding(.top, 50)
+        .padding(.top, 8) // Small top padding, relying on safe area
     }
     
     private var bottomBar: some View {

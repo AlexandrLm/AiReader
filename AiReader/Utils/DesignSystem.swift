@@ -145,9 +145,11 @@ extension View {
         modifier(LiquidGlassModifier(cornerRadius: cornerRadius, opacity: highlightOpacity))
     }
     
-    /// Internal helper to apply the best available liquid glass material
-    @ViewBuilder
     fileprivate func applyLiquidGlass(cornerRadius: CGFloat) -> some View {
         self.liquidGlass(cornerRadius: cornerRadius, highlightOpacity: 0.4)
     }
+}
+
+extension Notification.Name {
+    static let showRewardedAd = Notification.Name("showRewardedAd")
 }

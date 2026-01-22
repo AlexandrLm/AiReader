@@ -155,16 +155,7 @@ struct ReaderView: View {
             contentView(size: size)
                 .opacity(contentOpacity)
             
-            if viewModel.showControls {
-                VStack(spacing: 0) {
-                    // Energy bar for free users
-                    if energyManager.shouldShowEnergyBar {
-                        EnergyBarView(onWatchAd: showRewardedAd)
-                            .padding(.horizontal)
-                            .padding(.top, 8)
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                    }
-                    
+                if viewModel.showControls {
                     Spacer()
                 }
                 
@@ -177,11 +168,13 @@ struct ReaderView: View {
                     onDismiss: { dismiss() },
                     onShowSearch: { showSearch = true }
                 )
-            }
             
             if !viewModel.showControls {
                 progressIndicator
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .showRewardedAd)) { _ in
+            showRewardedAd()
         }
 
         .sheet(isPresented: $showSearch) {

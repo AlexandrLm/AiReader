@@ -66,6 +66,8 @@ struct ChaptersView: View {
                             }
                         )
                         .id(chapter.id)
+                        .listRowBackground(isCurrent ? Color.clear : nil)
+                        .listRowSeparator(isCurrent ? .hidden : .automatic)
                     }
                 }
             }
@@ -122,7 +124,7 @@ struct ChaptersView: View {
                     .foregroundColor(.blue)
             }
             .padding(12)
-            .liquidGlass(cornerRadius: 12, highlightOpacity: 0.2)
+            .liquidGlass(cornerRadius: 16, highlightOpacity: 0.2)
             .padding(.horizontal)
             .padding(.bottom, 8)
         }
@@ -259,10 +261,20 @@ struct ChapterRow: View {
                         .clipShape(Capsule())
                 }
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, isCurrent ? 12 : 6)
+            .padding(.horizontal, isCurrent ? 12 : 0)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .background(
+            Group {
+                if isCurrent {
+                    Rectangle()
+                        .fill(.clear)
+                        .liquidGlass(cornerRadius: 16, highlightOpacity: 0.15)
+                }
+            }
+        )
         .accessibilityLabel("\(chapter.title)")
         .accessibilityHint(isCurrent ? "Текущая глава, прогресс \(Int(progress * 100)) процентов" : progress >= 1 ? "Прочитано" : "Нажмите чтобы перейти")
     }

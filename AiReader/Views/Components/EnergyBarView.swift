@@ -77,7 +77,7 @@ struct EnergyBarView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .liquidGlass(cornerRadius: 12)
+            .liquidGlass(cornerRadius: 20)
             .onTapGesture {
                 withAnimation(.spring()) {
                     showingTooltip.toggle()
