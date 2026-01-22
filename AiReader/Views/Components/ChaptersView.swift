@@ -32,9 +32,7 @@ struct ChaptersView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                // Background
-                Color.clear
-                    .ignoresSafeArea()
+                // Background is now handled by .presentationBackground
                 
                 ScrollView {
                     LazyVStack(spacing: 12) {
@@ -78,8 +76,10 @@ struct ChaptersView: View {
                 }
                 .scrollIndicators(.hidden)
             }
+            .presentationBackground(.ultraThinMaterial)
             .navigationTitle("Содержание")
             .navigationBarTitleDisplayMode(.inline)
+            .scrollContentBackground(.hidden)
             .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Поиск главы...")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

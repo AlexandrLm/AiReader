@@ -43,9 +43,7 @@ struct AppearanceSettingsView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                // Background
-                Color.clear
-                    .ignoresSafeArea()
+                // Background is now handled by .presentationBackground
                 
                 VStack(spacing: 0) {
                     // Tab selector
@@ -72,7 +70,7 @@ struct AppearanceSettingsView: View {
                     .tabViewStyle(.page(indexDisplayMode: .never))
                 }
             }
-            .background(.ultraThinMaterial)
+            .presentationBackground(.ultraThinMaterial)
             .navigationTitle("Настройки")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -163,6 +161,7 @@ private extension AppearanceSettingsView {
             .padding(.horizontal)
             .padding(.vertical, 12)
         }
+        .scrollContentBackground(.hidden)
     }
     
     var themeSection: some View {
