@@ -76,7 +76,7 @@ struct ChaptersView: View {
                 }
                 .scrollIndicators(.hidden)
             }
-            .presentationBackground(.ultraThinMaterial)
+            .presentationBackground(Color.clear)
             .navigationTitle("Содержание")
             .navigationBarTitleDisplayMode(.inline)
             .scrollContentBackground(.hidden)
@@ -87,7 +87,7 @@ struct ChaptersView: View {
                         .fontWeight(.medium)
                 }
             }
-            .background(.ultraThinMaterial)
+            .background(Color.clear)
         }
     }
     

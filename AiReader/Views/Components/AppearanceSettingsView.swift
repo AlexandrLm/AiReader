@@ -66,7 +66,7 @@ struct AppearanceSettingsView: View {
                     .tabViewStyle(.page(indexDisplayMode: .never))
                 }
             }
-            .presentationBackground(.ultraThinMaterial)
+            .presentationBackground(Color.clear)
             .navigationTitle("Настройки")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
