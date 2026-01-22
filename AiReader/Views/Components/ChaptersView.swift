@@ -31,55 +31,71 @@ struct ChaptersView: View {
     
     var body: some View {
         NavigationStack {
-            List {
-                if let currentIdx = currentChapterIndex, searchText.isEmpty {
-                    currentChapterBanner(chapters[currentIdx])
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                }
+            ZStack {
+                // Background
+                LinearGradient(
+                    colors: [
+                        Color.blue.opacity(0.12),
+                        Color.clear,
+                        Color.purple.opacity(0.08)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .ignoresSafeArea()
                 
-                if filteredChapters.isEmpty {
-                    if searchText.isEmpty {
-                        emptyStateView
-                    } else {
-                        noResultsView
-                    }
-                } else {
-                    ForEach(filteredChapters, id: \.chapter.id) { idx, chapter in
-                        let nextChapterStart = idx + 1 < chapters.count
-                            ? chapters[idx + 1].startIndex
-                            : totalParagraphs
-                        let isCurrent = isCurrentChapter(chapter, nextStart: nextChapterStart)
-                        let progress = calculateProgress(chapter, nextStart: nextChapterStart)
+                ScrollView {
+                    LazyVStack(spacing: 12) {
+                        if let currentIdx = currentChapterIndex, searchText.isEmpty {
+                            currentChapterBanner(chapters[currentIdx])
+                                .padding(.top, 4)
+                        }
                         
-                        ChapterRow(
-                            chapter: chapter,
-                            chapterNumber: idx + 1,
-                            isCurrent: isCurrent,
-                            progress: progress,
-                            translationProgress: translationProgress[idx] ?? 0,
-                            onSelect: {
-                                Haptics.light()
-                                onSelect(idx, chapter.startIndex)
-                                dismiss()
+                        if filteredChapters.isEmpty {
+                            if searchText.isEmpty {
+                                emptyStateView
+                            } else {
+                                noResultsView
                             }
-                        )
-                        .id(chapter.id)
-                        .listRowBackground(isCurrent ? Color.clear : nil)
-                        .listRowSeparator(isCurrent ? .hidden : .automatic)
+                        } else {
+                            ForEach(filteredChapters, id: \.chapter.id) { idx, chapter in
+                                let nextChapterStart = idx + 1 < chapters.count
+                                    ? chapters[idx + 1].startIndex
+                                    : totalParagraphs
+                                let isCurrent = isCurrentChapter(chapter, nextStart: nextChapterStart)
+                                let progress = calculateProgress(chapter, nextStart: nextChapterStart)
+                                
+                                ChapterRow(
+                                    chapter: chapter,
+                                    chapterNumber: idx + 1,
+                                    isCurrent: isCurrent,
+                                    progress: progress,
+                                    translationProgress: translationProgress[idx] ?? 0,
+                                    onSelect: {
+                                        Haptics.light()
+                                        onSelect(idx, chapter.startIndex)
+                                        dismiss()
+                                    }
+                                )
+                                .id(chapter.id)
+                            }
+                        }
                     }
+                    .padding(.horizontal)
+                    .padding(.bottom, 24)
                 }
+                .scrollIndicators(.hidden)
             }
-            .listStyle(.insetGrouped)
             .navigationTitle("Содержание")
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $searchText, prompt: "Поиск главы...")
+            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Поиск главы...")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Отмена") { dismiss() }
+                        .fontWeight(.medium)
                 }
             }
+            .background(.ultraThinMaterial)
         }
     }
     
@@ -103,16 +119,16 @@ struct ChaptersView: View {
                         .opacity(0.5)
                     Circle()
                         .fill(Color.blue)
-                        .frame(width: 12, height: 12)
+                        .frame(width: 10, height: 10)
                 }
                 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Текущая глава")
-                        .font(.caption)
+                        .font(.system(size: 10, weight: .bold))
                         .foregroundColor(.blue)
+                        .textCase(.uppercase)
                     Text(chapter.title)
-                        .font(.subheadline)
-                        .fontWeight(.medium)
+                        .font(.subheadline.weight(.semibold))
                         .foregroundColor(.primary)
                         .lineLimit(1)
                 }
@@ -121,13 +137,14 @@ struct ChaptersView: View {
                 
                 Image(systemName: "arrow.right.circle.fill")
                     .font(.title3)
-                    .foregroundColor(.blue)
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(.blue)
             }
-            .padding(12)
-            .liquidGlass(cornerRadius: 16, highlightOpacity: 0.2)
-            .padding(.horizontal)
-            .padding(.bottom, 8)
+            .padding(.vertical, 12)
+            .padding(.horizontal, 16)
+            .liquidGlass(cornerRadius: 18, highlightOpacity: 0.25)
         }
+        .buttonStyle(.plain)
     }
     
     private var noResultsView: some View {
@@ -140,8 +157,8 @@ struct ChaptersView: View {
                 .foregroundColor(.secondary)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 40)
-        .listRowBackground(Color.clear)
+        .padding(.vertical, 60)
+        .liquidGlass(cornerRadius: 24)
     }
     
     private func isCurrentChapter(_ chapter: Chapter, nextStart: Int) -> Bool {
@@ -176,7 +193,7 @@ struct ChaptersView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 60)
-        .listRowBackground(Color.clear)
+        .liquidGlass(cornerRadius: 24)
     }
 }
 
@@ -193,37 +210,44 @@ struct ChapterRow: View {
             HStack(spacing: 12) {
                 // Chapter number badge
                 Text("\(chapterNumber)")
-                    .font(.caption.bold())
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundColor(isCurrent ? .white : .secondary)
                     .frame(width: 28, height: 28)
                     .background(
                         Circle()
-                            .fill(isCurrent ? Color.blue : Color.secondary.opacity(0.15))
+                            .fill(isCurrent ? Color.blue : Color.primary.opacity(0.08))
                     )
                 
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(chapter.title)
-                        .font(isCurrent ? .headline : .body)
+                        .font(isCurrent ? .subheadline.weight(.semibold) : .subheadline)
                         .foregroundColor(.primary)
                         .multilineTextAlignment(.leading)
                         .lineLimit(2)
                     
                     if isCurrent && progress > 0 && progress < 1 {
                         HStack(spacing: 8) {
-                            ProgressView(value: progress)
-                                .tint(.blue)
-                                .frame(maxWidth: 100)
+                            ZStack(alignment: .leading) {
+                                Capsule()
+                                    .fill(Color.primary.opacity(0.05))
+                                    .frame(width: 60, height: 4)
+                                Capsule()
+                                    .fill(Color.blue.gradient)
+                                    .frame(width: 60 * progress, height: 4)
+                            }
                             
                             Text("\(Int(progress * 100))%")
-                                .font(.caption2)
-                                .foregroundColor(.secondary)
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
+                                .foregroundColor(.blue.opacity(0.7))
+                                .fixedSize()
                         }
+                        .padding(.top, 2)
                     } else if progress >= 1 {
                         HStack(spacing: 4) {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.caption)
                             Text("Прочитано")
-                                .font(.caption)
+                                .font(.caption.bold())
                         }
                         .foregroundColor(.green)
                     }
@@ -232,19 +256,21 @@ struct ChapterRow: View {
                     if translationProgress > 0 {
                         HStack(spacing: 6) {
                             Image(systemName: "globe")
-                                .font(.caption2)
+                                .font(.system(size: 10))
                             if translationProgress >= 1 {
                                 Text("Переведено")
-                                    .font(.caption2)
+                                    .font(.system(size: 10, weight: .bold))
+                                    .textCase(.uppercase)
                             } else {
                                 ProgressView(value: translationProgress)
                                     .tint(.purple)
-                                    .frame(maxWidth: 60)
+                                    .frame(maxWidth: 40)
                                 Text("\(Int(translationProgress * 100))%")
-                                    .font(.caption2)
+                                    .font(.system(size: 10, weight: .medium, design: .monospaced))
                             }
                         }
                         .foregroundColor(.purple.opacity(0.8))
+                        .padding(.top, 2)
                     }
                 }
                 
@@ -252,28 +278,22 @@ struct ChapterRow: View {
                 
                 if isCurrent {
                     Text("Сейчас")
-                        .font(.caption)
-                        .fontWeight(.medium)
+                        .font(.system(size: 9, weight: .bold))
                         .foregroundColor(.blue)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background(Color.blue.opacity(0.1))
+                        .background(Color.blue.opacity(0.12))
                         .clipShape(Capsule())
                 }
             }
-            .padding(.vertical, isCurrent ? 12 : 6)
-            .padding(.horizontal, isCurrent ? 12 : 0)
+            .padding(.vertical, 12)
+            .padding(.horizontal, 14)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background(
-            Group {
-                if isCurrent {
-                    Rectangle()
-                        .fill(.clear)
-                        .liquidGlass(cornerRadius: 16, highlightOpacity: 0.15)
-                }
-            }
+        .liquidGlass(
+            cornerRadius: 16,
+            highlightOpacity: isCurrent ? 0.2 : 0.08
         )
         .accessibilityLabel("\(chapter.title)")
         .accessibilityHint(isCurrent ? "Текущая глава, прогресс \(Int(progress * 100)) процентов" : progress >= 1 ? "Прочитано" : "Нажмите чтобы перейти")
