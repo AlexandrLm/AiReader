@@ -30,85 +30,58 @@ struct ChaptersView: View {
     }
     
     var body: some View {
-        NavigationView {
-            VStack(spacing: 0) {
-                // Search bar
-                if chapters.count > 5 {
-                    searchBar
-                }
-                
-                // Quick jump to current chapter
+        NavigationStack {
+            List {
                 if let currentIdx = currentChapterIndex, searchText.isEmpty {
                     currentChapterBanner(chapters[currentIdx])
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 }
                 
-                // Chapters list
-                List {
-                    if filteredChapters.isEmpty {
-                        if searchText.isEmpty {
-                            emptyStateView
-                        } else {
-                            noResultsView
-                        }
+                if filteredChapters.isEmpty {
+                    if searchText.isEmpty {
+                        emptyStateView
                     } else {
-                        ForEach(filteredChapters, id: \.chapter.id) { idx, chapter in
-                            let nextChapterStart = idx + 1 < chapters.count
-                                ? chapters[idx + 1].startIndex
-                                : totalParagraphs
-                            let isCurrent = isCurrentChapter(chapter, nextStart: nextChapterStart)
-                            let progress = calculateProgress(chapter, nextStart: nextChapterStart)
-                            
-                            ChapterRow(
-                                chapter: chapter,
-                                chapterNumber: idx + 1,
-                                isCurrent: isCurrent,
-                                progress: progress,
-                                translationProgress: translationProgress[idx] ?? 0,
-                                onSelect: {
-                                    Haptics.light()
-                                    onSelect(idx, chapter.startIndex)
-                                    dismiss()
-                                }
-                            )
-                            .id(chapter.id)
-                        }
+                        noResultsView
+                    }
+                } else {
+                    ForEach(filteredChapters, id: \.chapter.id) { idx, chapter in
+                        let nextChapterStart = idx + 1 < chapters.count
+                            ? chapters[idx + 1].startIndex
+                            : totalParagraphs
+                        let isCurrent = isCurrentChapter(chapter, nextStart: nextChapterStart)
+                        let progress = calculateProgress(chapter, nextStart: nextChapterStart)
+                        
+                        ChapterRow(
+                            chapter: chapter,
+                            chapterNumber: idx + 1,
+                            isCurrent: isCurrent,
+                            progress: progress,
+                            translationProgress: translationProgress[idx] ?? 0,
+                            onSelect: {
+                                Haptics.light()
+                                onSelect(idx, chapter.startIndex)
+                                dismiss()
+                            }
+                        )
+                        .id(chapter.id)
                     }
                 }
-                .listStyle(.insetGrouped)
             }
+            .listStyle(.insetGrouped)
             .navigationTitle("Содержание")
             .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $searchText, prompt: "Поиск главы...")
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Готово") { dismiss() }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Отмена") { dismiss() }
                 }
             }
         }
     }
     
-    private var searchBar: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .foregroundColor(.secondary)
-            
-            TextField("Поиск главы...", text: $searchText)
-                .autocorrectionDisabled()
-            
-            if !searchText.isEmpty {
-                Button {
-                    withAnimation { searchText = "" }
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundColor(.secondary)
-                }
-            }
-        }
-        .padding(10)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .cornerRadius(10)
-        .padding(.horizontal)
-        .padding(.vertical, 8)
-    }
+// MARK: - Subviews
     
     private func currentChapterBanner(_ chapter: Chapter) -> some View {
         Button {
@@ -149,8 +122,7 @@ struct ChaptersView: View {
                     .foregroundColor(.blue)
             }
             .padding(12)
-            .background(Color.blue.opacity(0.1))
-            .cornerRadius(12)
+            .liquidGlass(cornerRadius: 12, highlightOpacity: 0.2)
             .padding(.horizontal)
             .padding(.bottom, 8)
         }

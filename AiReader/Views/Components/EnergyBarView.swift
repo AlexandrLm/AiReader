@@ -77,10 +77,7 @@ struct EnergyBarView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(.ultraThinMaterial)
-            )
+            .liquidGlass(cornerRadius: 12)
             .onTapGesture {
                 withAnimation(.spring()) {
                     showingTooltip.toggle()
@@ -210,21 +207,15 @@ struct EnergyBarView: View {
         } label: {
             HStack(spacing: 4) {
                 Text("🎁")
-                    .font(.system(size: 11))
                 Text("Бонус")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .fontWeight(.bold)
             }
+            .font(.caption2)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Color.orange.gradient)
             .foregroundColor(.white)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(
-                Capsule()
-                    .fill(LinearGradient(
-                        colors: [Color.orange, Color.yellow.opacity(0.8)],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    ))
-            )
+            .clipShape(Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -235,29 +226,18 @@ struct EnergyBarView: View {
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: energyManager.currentEnergy >= TranslationEnergyManager.maxEnergy - 10 ? "building.columns.fill" : "play.circle.fill")
-                    .font(.system(size: 12))
                 if energyManager.currentEnergy >= TranslationEnergyManager.maxEnergy - 10 {
-                    // Energy nearly full - show bank deposit text
                     Text("В банк")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
                 } else {
                     Text("+\(Int(TranslationEnergyManager.energyPerAd))")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
                 }
             }
+            .font(.caption2.bold())
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(energyManager.currentEnergy >= TranslationEnergyManager.maxEnergy - 10 ? Color.blue.gradient : Color.green.gradient)
             .foregroundColor(.white)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(
-                Capsule()
-                    .fill(LinearGradient(
-                        colors: energyManager.currentEnergy >= TranslationEnergyManager.maxEnergy - 10 
-                            ? [Color(hex: energyManager.bankLevel.primaryColor), Color(hex: energyManager.bankLevel.secondaryColor)]
-                            : [Color.green, Color.green.opacity(0.7)],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    ))
-            )
+            .clipShape(Capsule())
         }
         .buttonStyle(.plain)
     }

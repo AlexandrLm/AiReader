@@ -113,23 +113,31 @@ struct LibraryView: View {
                 Color(uiColor: .systemGroupedBackground)
                     .ignoresSafeArea()
                 
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 24, pinnedViews: []) {
-                        headerView
-                        searchBar
-                        filterChips
-                        heroSection
-                        librarySection
-                    }
-                    .padding(.top, 10)
-                }
-                .scrollIndicators(.hidden)
-                
-                floatingAddButton
+                mainContentView
                 
                 ImportLoadingOverlay(isPresented: isImporting, message: "Импорт книги...")
             }
-            .navigationBarHidden(true)
+            .searchable(text: $searchText, prompt: "Поиск книги или автора...")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    RuneLogoView(size: 24)
+                }
+                
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    Button { showSubscriptionSettings.toggle() } label: {
+                        Label("Подписка", systemImage: subscriptionManager.isPro ? "crown.fill" : "crown")
+                            .foregroundStyle(subscriptionManager.isPro ? .yellow : .primary)
+                    }
+                    
+                    Button { showAbout.toggle() } label: {
+                        Label("Инфо", systemImage: "info.circle")
+                    }
+                    
+                    Button { showFileImporter = true } label: {
+                        Label("Добавить", systemImage: "plus")
+                    }
+                }
+            }
             .fileImporter(
                 isPresented: $showFileImporter,
                 allowedContentTypes: [UTType.item],
@@ -197,88 +205,40 @@ struct LibraryView: View {
 
 private extension LibraryView {
     
-    var headerView: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(Self.dateFormatter.string(from: Date()))
-                    .font(.caption)
-                    .fontWeight(.semibold)
-                    .textCase(.uppercase)
-                    .foregroundStyle(.secondary)
-                
-                HStack(spacing: 8) {
-                    RuneLogoView(size: 34)
-                    Text("Rune")
-                        .font(.system(size: 34, weight: .bold, design: .rounded))
-                }
+    var mainContentView: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 24) {
+                filterChips
+                heroSection
+                librarySection
             }
-            
-            Spacer()
-            
-            // Subscription button
-            Button { showSubscriptionSettings.toggle() } label: {
-                Image(systemName: subscriptionManager.isPro ? "crown.fill" : "crown")
-                    .font(.title2)
-                    .foregroundStyle(subscriptionManager.isPro ? .yellow : .primary)
-                    .frame(width: 44, height: 44)
-                    .background(Color.gray.opacity(0.1))
-                    .clipShape(Circle())
-            }
-            
-            Button { showAbout.toggle() } label: {
-                Image(systemName: "info.circle")
-                    .font(.title2)
-                    .foregroundStyle(.primary)
-                    .frame(width: 44, height: 44)
-                    .background(Color.gray.opacity(0.1))
-                    .clipShape(Circle())
-            }
+            .padding(.top, 8)
         }
-        .padding(.horizontal)
-    }
-    
-    var searchBar: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "magnifyingglass")
-                .foregroundColor(.gray)
-            
-            TextField("Поиск книги или автора...", text: $searchText)
-                .foregroundStyle(.primary)
-                .tint(.blue)
-            
-            if !searchText.isEmpty {
-                Button { searchText = "" } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundColor(.gray)
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .cornerRadius(16)
-        .shadow(color: .black.opacity(0.05), radius: 5, y: 2)
-        .padding(.horizontal)
+        .scrollIndicators(.hidden)
     }
     
     var filterChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 15) {
+            HStack(spacing: 12) {
                 ForEach(LibraryFilter.allCases) { filter in
-                    FilterChip(
-                        title: filter.rawValue,
-                        isSelected: selectedFilter == filter,
-                        namespace: animation
-                    ) {
+                    Button {
                         Haptics.selection()
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
                             selectedFilter = filter
                         }
+                    } label: {
+                        Text(filter.rawValue)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
                     }
+                    .tint(selectedFilter == filter ? .blue : Color.clear)
+                    .foregroundColor(selectedFilter == filter ? .white : .primary)
+                    .clipShape(Capsule())
+                    .liquidGlass(cornerRadius: 12, highlightOpacity: 0.2)
                 }
             }
             .padding(.horizontal)
-            .padding(.vertical, 5)
+            .padding(.vertical, 8)
         }
     }
     
@@ -374,29 +334,7 @@ private extension LibraryView {
     
 
     
-    var floatingAddButton: some View {
-        VStack {
-            Spacer()
-            HStack {
-                Spacer()
-                Button { showFileImporter = true } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 24, weight: .semibold))
-                        .foregroundColor(.white)
-                        .frame(width: 60, height: 60)
-                        .background(
-                            Circle()
-                                .fill(Color.blue.gradient)
-                                .shadow(color: .blue.opacity(0.4), radius: 10, y: 10)
-                        )
-                }
-                .accessibilityLabel("Добавить книгу")
-                .accessibilityHint("Открывает выбор файла для импорта книги")
-                .padding(.trailing, 24)
-                .padding(.bottom, 24)
-            }
-        }
-    }
+// MARK: - Actions
     
     var emptyStateView: some View {
         VStack(spacing: 20) {
@@ -411,13 +349,9 @@ private extension LibraryView {
             if searchText.isEmpty && selectedFilter == .all {
                 Button { showFileImporter = true } label: {
                     Text("Добавить книгу")
-                        .fontWeight(.semibold)
-                        .padding(.horizontal, 24)
-                        .padding(.vertical, 12)
-                        .background(Color.blue.opacity(0.1))
-                        .foregroundColor(.blue)
-                        .cornerRadius(20)
                 }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
                 .padding(.top, 10)
             }
             
@@ -524,36 +458,7 @@ private extension LibraryView {
     }
 }
 
-// MARK: - FilterChip
-
-private struct FilterChip: View {
-    let title: String
-    let isSelected: Bool
-    var namespace: Namespace.ID
-    let action: () -> Void
-    
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(.subheadline, design: .rounded))
-                .fontWeight(isSelected ? .semibold : .medium)
-                .foregroundColor(isSelected ? .white : .primary)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background {
-                    if isSelected {
-                        Capsule()
-                            .fill(Color.blue)
-                            .matchedGeometryEffect(id: "activeTab", in: namespace)
-                    } else {
-                        Capsule()
-                            .fill(Color(uiColor: .secondarySystemGroupedBackground))
-                            .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
-                    }
-                }
-        }
-    }
-}
+// MARK: - HeroBookCard
 
 // MARK: - HeroBookCard
 
@@ -607,9 +512,9 @@ struct HeroBookCard: View {
                     .blur(radius: 40)
                     .position(x: proxy.size.width / 2, y: 40)
                     
-                // Glassmorphism overlay
                 Rectangle()
                     .fill(.ultraThinMaterial.opacity(0.3))
+                    .liquidGlass(cornerRadius: 24, highlightOpacity: 0.2)
             }
         }
         .mask(RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -797,14 +702,7 @@ struct BookListItem: View {
             }
         }
         .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.primary.opacity(0.04), lineWidth: 1)
-        )
+        .liquidGlass(cornerRadius: 18)
     }
 }
 

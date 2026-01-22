@@ -2,8 +2,8 @@ import SwiftUI
 
 // MARK: - Reusable UI Components
 
-/// A styled group container with glass-like appearance for settings screens
-struct GlassGroup<Content: View>: View {
+/// A styled group container with a "liquid glass" appearance
+struct LiquidGlassGroup<Content: View>: View {
     let title: String
     @ViewBuilder let content: Content
     
@@ -11,29 +11,21 @@ struct GlassGroup<Content: View>: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title)
                 .font(.footnote)
-                .fontWeight(.semibold)
+                .fontWeight(.bold)
                 .foregroundStyle(.secondary)
                 .textCase(.uppercase)
-                .padding(.leading, 8)
+                .padding(.leading, 12)
             
             VStack(spacing: 0) {
                 content
             }
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.8))
-            )
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(.white.opacity(0.2), lineWidth: 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .shadow(color: .black.opacity(0.03), radius: 10, x: 0, y: 4)
+            .applyLiquidGlass(cornerRadius: 22)
+            .shadow(color: .black.opacity(0.05), radius: 15, x: 0, y: 10)
         }
     }
 }
 
-/// A row component for settings lists with icon, title, subtitle and optional accessory
+/// A row component for settings with a modern, clean look
 struct SettingsRow<Accessory: View>: View {
     let icon: String
     let iconColor: Color
@@ -57,16 +49,21 @@ struct SettingsRow<Accessory: View>: View {
     
     var body: some View {
         HStack(spacing: 16) {
-            Image(systemName: icon)
-                .font(.body)
-                .foregroundStyle(.white)
-                .frame(width: 32, height: 32)
-                .background(iconColor.gradient)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            ZStack {
+                Rectangle()
+                    .fill(iconColor.gradient)
+                    .frame(width: 32, height: 32)
+                    .cornerRadius(8)
+                
+                Image(systemName: icon)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+            .shadow(color: iconColor.opacity(0.3), radius: 5, y: 3)
             
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.body)
+                    .font(.body.weight(.medium))
                     .foregroundStyle(.primary)
                 
                 if let subtitle = subtitle {
@@ -81,7 +78,7 @@ struct SettingsRow<Accessory: View>: View {
             accessory
             
             Image(systemName: "chevron.right")
-                .font(.caption.bold())
+                .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(.tertiary)
         }
         .padding(16)
@@ -91,23 +88,66 @@ struct SettingsRow<Accessory: View>: View {
 
 // MARK: - View Modifiers
 
-/// A modifier that applies glass-like card styling
-struct GlassyCardModifier: ViewModifier {
+struct LiquidGlassModifier: ViewModifier {
     var cornerRadius: CGFloat = 20
-    var shadowOpacity: Double = 0.05
+    var opacity: Double = 0.4
     
     func body(content: Content) -> some View {
-        content
-            .padding(16)
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .shadow(color: .black.opacity(shadowOpacity), radius: 10, y: 5)
+        if #available(iOS 18.0, *) {
+            content
+                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .stroke(
+                            LinearGradient(
+                                colors: [
+                                    .white.opacity(opacity),
+                                    .white.opacity(opacity * 0.3),
+                                    .clear,
+                                    .black.opacity(opacity * 0.1)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1
+                        )
+                )
+                .shadow(color: .black.opacity(0.04), radius: 10, y: 5)
+        } else {
+            content
+                .background(.ultraThinMaterial)
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .stroke(
+                            LinearGradient(
+                                colors: [
+                                    .white.opacity(opacity),
+                                    .white.opacity(opacity * 0.2),
+                                    .clear,
+                                    .black.opacity(0.05)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1
+                        )
+                )
+                .shadow(color: .black.opacity(0.06), radius: 12, y: 6)
+        }
     }
 }
 
 extension View {
-    /// Applies glass-like card styling with blur background
-    func glassyCard(cornerRadius: CGFloat = 20, shadowOpacity: Double = 0.05) -> some View {
-        modifier(GlassyCardModifier(cornerRadius: cornerRadius, shadowOpacity: shadowOpacity))
+    /// Applies a premium Liquid Glass effect, using native iOS 18 glassEffect when available.
+    func liquidGlass(cornerRadius: CGFloat = 20, highlightOpacity: Double = 0.4) -> some View {
+        modifier(LiquidGlassModifier(cornerRadius: cornerRadius, opacity: highlightOpacity))
+    }
+    
+    /// Internal helper to apply the best available liquid glass material
+    @ViewBuilder
+    fileprivate func applyLiquidGlass(cornerRadius: CGFloat) -> some View {
+        self.liquidGlass(cornerRadius: cornerRadius, highlightOpacity: 0.4)
     }
 }

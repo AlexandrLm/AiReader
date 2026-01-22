@@ -25,7 +25,7 @@ struct AboutView: View {
                         // Content
                         VStack(spacing: 24) {
                             // Settings Group
-                            GlassGroup(title: "Настройки") {
+                            LiquidGlassGroup(title: "Настройки") {
                                 NavigationLink(destination: SubscriptionSettingsView()) {
                                     SettingsRow(
                                         icon: "crown.fill",
@@ -45,7 +45,7 @@ struct AboutView: View {
                             }
                             
                             // About Group
-                            GlassGroup(title: "О приложении") {
+                            LiquidGlassGroup(title: "О приложении") {
                                 NavigationLink(destination: AboutDetailsView()) {
                                     SettingsRow(
                                         icon: "sparkles",

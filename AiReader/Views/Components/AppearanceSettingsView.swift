@@ -186,33 +186,13 @@ struct AppearanceSettingsView: View {
     // MARK: - Tab Selector
     
     private var tabSelector: some View {
-        HStack(spacing: 4) {
+        Picker("Категория", selection: $selectedTab) {
             ForEach(SettingsTab.allCases) { tab in
-                Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                        selectedTab = tab
-                    }
-                    Haptics.selection()
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: tab.icon)
-                            .font(.system(size: 12, weight: .semibold))
-                        Text(tab.rawValue)
-                            .font(.subheadline.weight(.medium))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(selectedTab == tab ? Color(uiColor: .systemBackground) : .clear)
-                    .foregroundStyle(selectedTab == tab ? .primary : .secondary)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .shadow(color: selectedTab == tab ? .black.opacity(0.06) : .clear, radius: 3, y: 1)
-                }
-                .buttonStyle(.plain)
+                Label(tab.rawValue, systemImage: tab.icon).tag(tab)
             }
         }
-        .padding(4)
-        .background(Color(uiColor: .tertiarySystemFill))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .pickerStyle(.segmented)
+        .padding(.vertical, 8)
     }
 }
 
@@ -257,12 +237,7 @@ private extension AppearanceSettingsView {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(currentTheme.backgroundColor)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(currentTheme.textColor.opacity(0.08), lineWidth: 1)
-        }
+        .liquidGlass(cornerRadius: 14, highlightOpacity: 0.1)
         .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
         .animation(.spring(response: 0.3, dampingFraction: 0.75), value: themeName)
         .animation(.spring(response: 0.3, dampingFraction: 0.75), value: fontSize)
@@ -546,13 +521,10 @@ private extension AppearanceSettingsView {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 14, weight: .bold))
-                .frame(width: 36, height: 36)
-                .background(Color(uiColor: .tertiarySystemFill))
-                .clipShape(Circle())
         }
+        .buttonStyle(.bordered)
         .buttonRepeatBehavior(.enabled)
         .disabled(isDisabled)
-        .opacity(isDisabled ? 0.35 : 1)
     }
 }
 
@@ -756,8 +728,7 @@ private extension AppearanceSettingsView {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(.ultraThinMaterial)
-        .clipShape(Capsule())
+        .liquidGlass(cornerRadius: 25, highlightOpacity: 0.3)
         .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
         .padding(.top, 60)
     }
@@ -899,8 +870,7 @@ struct SettingsCard<Content: View>: View {
             content
         }
         .padding(16)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .liquidGlass()
     }
 }
 

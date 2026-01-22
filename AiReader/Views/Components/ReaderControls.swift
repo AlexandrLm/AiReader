@@ -45,20 +45,13 @@ struct ReaderControls: View {
     private var topBar: some View {
         HStack {
             Button(action: onDismiss) {
-                HStack(spacing: 6) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 16, weight: .bold))
-                    Text("С полки")
-                        .font(.caption)
-                        .fontWeight(.medium)
-                }
-                .foregroundColor(theme.textColor)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(.ultraThinMaterial)
-                .cornerRadius(20)
-                .shadow(color: .black.opacity(0.1), radius: 5, y: 2)
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(theme.textColor)
+                    .frame(width: 44, height: 44)
             }
+            .liquidGlass(cornerRadius: 22, highlightOpacity: 0.3)
+            .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
             
             Spacer()
             
@@ -68,14 +61,13 @@ struct ReaderControls: View {
                 onShowSearch()
             }) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 18, weight: .bold))
                     .foregroundColor(theme.textColor)
-                    .padding(10)
-                    .background(.ultraThinMaterial)
-                    .clipShape(Circle())
-                    .shadow(color: .black.opacity(0.1), radius: 5, y: 2)
+                    .frame(width: 44, height: 44)
             }
-        
+            .liquidGlass(cornerRadius: 22, highlightOpacity: 0.3)
+            .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
+            
             HStack(spacing: 8) {
                 Image(systemName: "book.fill")
                     .font(.caption)
@@ -88,9 +80,8 @@ struct ReaderControls: View {
             }
             .foregroundColor(theme.textColor.opacity(0.8))
             .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(.ultraThinMaterial)
-            .cornerRadius(20)
+            .padding(.vertical, 8)
+            .liquidGlass(cornerRadius: 20, highlightOpacity: 0.1)
             .shadow(color: .black.opacity(0.1), radius: 5, y: 2)
             .accessibilityLabel("Прогресс чтения \(Int(calculateProgress() * 100)) процентов")
         }
@@ -105,32 +96,22 @@ struct ReaderControls: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.95)))
             }
             
-            HStack(spacing: 20) {
-                controlButton(icon: "list.bullet") {
-                    viewModel.showTOC.toggle()
-                }
-                .accessibilityLabel("Содержание")
-                .accessibilityHint("Открывает список глав книги")
+            HStack(spacing: 12) {
+                controlButton(icon: "list.bullet", action: { viewModel.showTOC.toggle() })
+                    .accessibilityLabel("Содержание")
                 
-                divider
+                Divider().frame(height: 24)
                 
-                controlButton(icon: "textformat.size") {
-                    viewModel.showSettings.toggle()
-                }
-                .accessibilityLabel("Настройки текста")
-                .accessibilityHint("Открывает меню настроек шрифта и темы")
+                controlButton(icon: "textformat.size", action: { viewModel.showSettings.toggle() })
+                    .accessibilityLabel("Настройки текста")
                 
-                divider
+                Divider().frame(height: 24)
                 
                 translationButton
                     .accessibilityLabel(viewModel.showTranslationMode ? "Выключить перевод" : "Включить перевод")
-                    .accessibilityHint("Переключает перевод на русский язык")
-                    .accessibilityValue(viewModel.showTranslationMode ? "Включен" : "Выключен")
             }
             .padding(8)
-            .background(.ultraThinMaterial)
-            .cornerRadius(32)
-            .shadow(color: .black.opacity(0.15), radius: 10, y: 5)
+            .liquidGlass(cornerRadius: 32)
             .padding(.bottom, 20)
             
             if let error = translationManager.errorMessage {
@@ -171,8 +152,8 @@ struct ReaderControls: View {
                         .foregroundColor(theme.textColor)
                         .lineLimit(1)
                     
-                    if let timeLeft = timeLeftInChapter {
-                        Text(timeLeft)
+                    if !timeLeftInChapter.isEmpty {
+                        Text(timeLeftInChapter)
                             .font(.caption2)
                             .foregroundColor(theme.textColor.opacity(0.6))
                     }
@@ -192,13 +173,11 @@ struct ReaderControls: View {
             }
             
             ZStack(alignment: .leading) {
-                // Background Track
                 Rectangle()
                     .fill(theme.textColor.opacity(0.1))
                     .frame(height: 4)
                     .cornerRadius(2)
                 
-                // Chapter Markers
                 if let content = viewModel.bookContent {
                     let total = Double(content.paragraphs.count)
                     ForEach(content.chapters.dropFirst()) { chapter in
@@ -206,11 +185,9 @@ struct ReaderControls: View {
                         Rectangle()
                             .fill(theme.textColor.opacity(0.3))
                             .frame(width: 2, height: 8)
-                            .offset(x: 300 * position) // approximate slider width
+                            .offset(x: 300 * position)
                     }
                 }
-                
-                // Progress Fill - handled by Slider mostly, but custom visual could be here
             }
             .overlay(
                  HStack(spacing: 12) {
@@ -252,8 +229,7 @@ struct ReaderControls: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
-        .background(.ultraThinMaterial)
-        .cornerRadius(20)
+        .liquidGlass(cornerRadius: 20, highlightOpacity: 0.2)
         .shadow(color: .black.opacity(0.1), radius: 8, y: 4)
         .padding(.horizontal, 16)
     }
@@ -270,12 +246,6 @@ struct ReaderControls: View {
         }
     }
     
-    private var divider: some View {
-        Rectangle()
-            .fill(theme.textColor.opacity(0.2))
-            .frame(width: 1, height: 24)
-    }
-    
     private var translationButton: some View {
         Button {
             Haptics.medium()
@@ -283,86 +253,29 @@ struct ReaderControls: View {
                 translationManager.toggleTranslation()
             }
         } label: {
-            HStack(spacing: 8) {
-                ZStack {
-                    if translationManager.isTranslating && translationManager.displayMode != .off {
-                        // Pulsing animation circle
-                        Circle()
-                            .fill(modeColor.opacity(0.3))
-                            .frame(width: 28, height: 28)
-                            .scaleEffect(translationManager.isTranslating ? 1.3 : 1.0)
-                            .opacity(translationManager.isTranslating ? 0 : 0.5)
-                            .animation(
-                                .easeInOut(duration: 0.8)
-                                .repeatForever(autoreverses: false),
-                                value: translationManager.isTranslating
-                            )
-                        
-                        ProgressView()
-                            .scaleEffect(0.7)
-                            .tint(modeColor)
-                    } else {
-                        Image(systemName: "globe")
-                            .font(.system(size: 20))
-                            .symbolVariant(translationManager.displayMode != .off ? .fill : .none)
-                            .symbolEffect(.bounce, value: translationManager.displayMode)
-                    }
+            ZStack {
+                if translationManager.isTranslating && translationManager.displayMode != .off {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Image(systemName: "globe")
+                        .font(.system(size: 20))
+                        .symbolVariant(translationManager.displayMode != .off ? .fill : .none)
                 }
-                .frame(width: 24, height: 24)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(modeBackground)
+            .frame(width: 44, height: 44)
+            .background(translationManager.displayMode != .off ? modeColor.opacity(0.1) : Color.clear)
             .foregroundColor(translationManager.displayMode != .off ? modeColor : theme.textColor)
-            .scaleEffect(translationManager.displayMode != .off ? 1.02 : 1.0)
+            .clipShape(Circle())
         }
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: translationManager.displayMode)
+        .buttonStyle(.plain)
     }
-    
-    // MARK: - Mode Display Properties
-    
-
     
     private var modeColor: Color {
         switch translationManager.displayMode {
         case .off: return theme.textColor
         case .replace: return .blue
         case .parallel: return .purple
-        }
-    }
-    
-    @ViewBuilder
-    private var modeBackground: some View {
-        switch translationManager.displayMode {
-        case .off:
-            Capsule()
-                .fill(theme.textColor.opacity(0.08))
-        case .replace:
-            Capsule()
-                .fill(
-                    LinearGradient(
-                        colors: [Color.blue.opacity(0.25), Color.purple.opacity(0.15)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .overlay(
-                    Capsule()
-                        .strokeBorder(Color.blue.opacity(0.3), lineWidth: 1)
-                )
-        case .parallel:
-            Capsule()
-                .fill(
-                    LinearGradient(
-                        colors: [Color.purple.opacity(0.25), Color.indigo.opacity(0.15)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .overlay(
-                    Capsule()
-                        .strokeBorder(Color.purple.opacity(0.3), lineWidth: 1)
-                )
         }
     }
     
@@ -389,35 +302,23 @@ struct ReaderControls: View {
     
     private var currentChapterName: String {
         guard let content = viewModel.bookContent else { return "Книга" }
-        
         let currentPara = viewModel.currentVisibleIndex
         let chapter = content.chapters.last { $0.startIndex <= currentPara }
-        
         return chapter?.title ?? "Текст"
     }
     
-    private var timeLeftInChapter: String? {
-        guard let content = viewModel.bookContent else { return nil }
-        
+    private var timeLeftInChapter: String {
+        guard let content = viewModel.bookContent else { return "" }
         let currentPara = viewModel.currentVisibleIndex
-        
-        // Find current chapter end
         let chapters = content.chapters
-        guard let currentChapterIndex = chapters.lastIndex(where: { $0.startIndex <= currentPara }) else { return nil }
-        
+        guard let currentChapterIndex = chapters.lastIndex(where: { $0.startIndex <= currentPara }) else { return "" }
         let nextChapterStart = (currentChapterIndex + 1 < chapters.count) 
             ? chapters[currentChapterIndex + 1].startIndex 
             : content.paragraphs.count
-        
         let paragraphsLeft = nextChapterStart - currentPara
         if paragraphsLeft <= 0 { return "Глава прочитана" }
-        
-        // Roughly 30 words per paragraph on average (can vary wildly, but it's an estimate)
-        // Better: Estimate based on actual word count if possible, but paragraph count is faster
-        // Let's assume average paragraph is 30 words.
-        let wordsLeft = paragraphsLeft * 40 // Adjusted for typical book paragraph size
+        let wordsLeft = paragraphsLeft * 40
         let minutesLeft = max(1, wordsLeft / wordsPerMinute)
-        
         if minutesLeft > 60 {
              return "Осталось > 1 ч"
         } else {
@@ -439,12 +340,10 @@ struct ReaderControls: View {
     
     private func navigateToPreviousChapter() {
         guard let content = viewModel.bookContent else { return }
-        
         let currentPara = viewModel.currentVisibleIndex
         let previousChapter = content.chapters
             .filter { $0.startIndex < currentPara - 5 } 
             .last
-        
         if let chapter = previousChapter {
             viewModel.navigateToParagraph(chapter.startIndex, isPagedMode: isPagedMode)
             sliderProgress = calculateProgress()
@@ -453,10 +352,8 @@ struct ReaderControls: View {
     
     private func navigateToNextChapter() {
         guard let content = viewModel.bookContent else { return }
-        
         let currentPara = viewModel.currentVisibleIndex
         let nextChapter = content.chapters.first { $0.startIndex > currentPara }
-        
         if let chapter = nextChapter {
             viewModel.navigateToParagraph(chapter.startIndex, isPagedMode: isPagedMode)
             sliderProgress = calculateProgress()
@@ -477,4 +374,3 @@ struct ReaderControls: View {
         }
     }
 }
-

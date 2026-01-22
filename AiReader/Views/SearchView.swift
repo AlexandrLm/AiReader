@@ -33,18 +33,32 @@ struct SearchView: View {
     }
     
     var body: some View {
-        NavigationView {
-            VStack(spacing: 0) {
-                // Header с кнопкой закрытия и счётчиком
-                headerView
-                
-                // Search Bar
-                searchBarView
-                
-                // Content
-                contentView
+        NavigationStack {
+            contentView
+                .navigationTitle("Поиск")
+                .navigationBarTitleDisplayMode(.inline)
+                .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Поиск по книге...")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Закрыть") { onDismiss() }
+                    }
+                    
+                    if !searchResults.isEmpty {
+                        ToolbarItem(placement: .status) {
+                            Text("Найдено: \(searchResults.count)")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                }
+        }
+        .onChange(of: searchText) { _, newValue in
+            if newValue.isEmpty {
+                searchResults = []
+                groupedResults = [:]
+            } else {
+                performSearch()
             }
-            .navigationBarHidden(true)
         }
         .onAppear {
             isFocused = true
@@ -54,95 +68,7 @@ struct SearchView: View {
         }
     }
     
-    // MARK: - Header
-    
-    private var headerView: some View {
-        HStack {
-            Button(action: onDismiss) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(theme.textColor)
-                    .frame(width: 32, height: 32)
-                    .background(theme.textColor.opacity(0.1))
-                    .clipShape(Circle())
-            }
-            
-            Spacer()
-            
-            Text("Поиск")
-                .font(.headline)
-                .foregroundColor(theme.textColor)
-            
-            Spacer()
-            
-            // Счётчик результатов
-            if !searchResults.isEmpty {
-                Text("\(searchResults.count)")
-                    .font(.caption)
-                    .fontWeight(.semibold)
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(theme.tintColor)
-                    .clipShape(Capsule())
-                    .transition(.scale.combined(with: .opacity))
-            } else {
-                Color.clear.frame(width: 32, height: 32)
-            }
-        }
-        .padding(.horizontal)
-        .padding(.top, 16)
-        .padding(.bottom, 8)
-        .background(theme.backgroundColor)
-        .animation(.spring(response: 0.3), value: searchResults.count)
-    }
-    
-    // MARK: - Search Bar
-    
-    private var searchBarView: some View {
-        HStack {
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundColor(theme.textColor.opacity(0.5))
-                
-                TextField("Поиск по книге...", text: $searchText)
-                    .foregroundColor(theme.textColor)
-                    .focused($isFocused)
-                    .submitLabel(.search)
-                    .autocorrectionDisabled()
-                    .onSubmit {
-                        performSearch()
-                    }
-                    .onChange(of: searchText) { _, newValue in
-                        if newValue.isEmpty {
-                            searchResults = []
-                            groupedResults = [:]
-                        } else {
-                            performSearch()
-                        }
-                    }
-                
-                if !searchText.isEmpty {
-                    Button(action: {
-                        withAnimation(.easeOut(duration: 0.2)) {
-                            searchText = ""
-                            searchResults = []
-                            groupedResults = [:]
-                        }
-                    }) {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundColor(theme.textColor.opacity(0.5))
-                    }
-                }
-            }
-            .padding(12)
-            .background(theme.textColor.opacity(0.08))
-            .cornerRadius(12)
-        }
-        .padding(.horizontal)
-        .padding(.bottom, 8)
-        .background(theme.backgroundColor)
-    }
+// MARK: - Content
     
     // MARK: - Content
     
