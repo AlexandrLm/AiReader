@@ -51,10 +51,6 @@ struct AppearanceSettingsView: View {
                         .padding(.horizontal)
                         .padding(.top, 8)
                     
-                    // Live preview (always visible)
-                    livePreviewCard
-                        .padding(.horizontal)
-                        .padding(.top, 16)
                     
                     // Tab content
                     TabView(selection: $selectedTab) {
@@ -99,51 +95,6 @@ struct AppearanceSettingsView: View {
     }
 }
 
-// MARK: - Live Preview
-
-private extension AppearanceSettingsView {
-    
-    var livePreviewCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Book-like header
-            HStack {
-                Circle()
-                    .fill(currentTheme.tintColor.opacity(0.3))
-                    .frame(width: 5, height: 5)
-                
-                Text("Глава 1")
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(currentTheme.textColor.opacity(0.5))
-                
-                Spacer()
-                
-                Text("12%")
-                    .font(.caption2.weight(.medium).monospacedDigit())
-                    .foregroundStyle(currentTheme.textColor.opacity(0.4))
-            }
-            .padding(.bottom, 8)
-            
-            // Sample text
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Глава 1: Начало")
-                    .font(.custom(fontDesign.fontFamily ?? "Georgia", size: fontSize * 0.7))
-                    .fontWeight(.bold)
-                    .foregroundStyle(currentTheme.textColor)
-                
-                Text("Здесь вы видите, как будет выглядеть текст с текущими настройками.")
-                    .font(.custom(fontDesign.fontFamily ?? "Georgia", size: fontSize * 0.6))
-                    .foregroundStyle(currentTheme.textColor.opacity(0.85))
-                    .lineSpacing(6)
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .liquidGlass(cornerRadius: 20, highlightOpacity: 0.1)
-        .animation(.spring(response: 0.3, dampingFraction: 0.75), value: themeName)
-        .animation(.spring(response: 0.3, dampingFraction: 0.75), value: fontSize)
-        .animation(.spring(response: 0.3, dampingFraction: 0.75), value: fontDesign)
-    }
-}
 
 // MARK: - Appearance Tab
 
