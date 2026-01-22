@@ -51,7 +51,6 @@ struct ReaderControls: View {
                     .frame(width: 44, height: 44)
             }
             .liquidGlass(cornerRadius: 22, highlightOpacity: 0.3)
-            .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
             
             Spacer()
             
@@ -66,7 +65,6 @@ struct ReaderControls: View {
                     .frame(width: 44, height: 44)
             }
             .liquidGlass(cornerRadius: 22, highlightOpacity: 0.3)
-            .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
             
             HStack(spacing: 8) {
                 Image(systemName: "book.fill")
@@ -82,7 +80,6 @@ struct ReaderControls: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .liquidGlass(cornerRadius: 20, highlightOpacity: 0.1)
-            .shadow(color: .black.opacity(0.1), radius: 5, y: 2)
             .accessibilityLabel("Прогресс чтения \(Int(calculateProgress() * 100)) процентов")
         }
         .padding(.horizontal)
@@ -230,7 +227,6 @@ struct ReaderControls: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
         .liquidGlass(cornerRadius: 20, highlightOpacity: 0.2)
-        .shadow(color: .black.opacity(0.1), radius: 8, y: 4)
         .padding(.horizontal, 16)
     }
     

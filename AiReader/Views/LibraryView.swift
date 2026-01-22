@@ -513,7 +513,7 @@ struct HeroBookCard: View {
                     .position(x: proxy.size.width / 2, y: 40)
                     
                 Rectangle()
-                    .fill(.ultraThinMaterial.opacity(0.3))
+                    .fill(.clear)
                     .liquidGlass(cornerRadius: 24, highlightOpacity: 0.2)
             }
         }

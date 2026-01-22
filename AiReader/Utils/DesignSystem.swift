@@ -99,13 +99,13 @@ struct LiquidGlassModifier: ViewModifier {
                 .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .stroke(
+                        .strokeBorder(
                             LinearGradient(
-                                colors: [
-                                    .white.opacity(opacity),
-                                    .white.opacity(opacity * 0.3),
-                                    .clear,
-                                    .black.opacity(opacity * 0.1)
+                                stops: [
+                                    .init(color: .white.opacity(opacity * 0.8), location: 0),
+                                    .init(color: .white.opacity(opacity * 0.2), location: 0.2),
+                                    .init(color: .clear, location: 0.5),
+                                    .init(color: .black.opacity(opacity * 0.1), location: 1)
                                 ],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
@@ -113,20 +113,20 @@ struct LiquidGlassModifier: ViewModifier {
                             lineWidth: 1
                         )
                 )
-                .shadow(color: .black.opacity(0.04), radius: 10, y: 5)
+                .shadow(color: .black.opacity(0.08), radius: 12, x: 0, y: 8)
         } else {
             content
                 .background(.ultraThinMaterial)
                 .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .stroke(
+                        .strokeBorder(
                             LinearGradient(
-                                colors: [
-                                    .white.opacity(opacity),
-                                    .white.opacity(opacity * 0.2),
-                                    .clear,
-                                    .black.opacity(0.05)
+                                stops: [
+                                    .init(color: .white.opacity(opacity * 0.7), location: 0),
+                                    .init(color: .white.opacity(opacity * 0.1), location: 0.3),
+                                    .init(color: .clear, location: 0.5),
+                                    .init(color: .black.opacity(opacity * 0.05), location: 1)
                                 ],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
@@ -134,7 +134,7 @@ struct LiquidGlassModifier: ViewModifier {
                             lineWidth: 1
                         )
                 )
-                .shadow(color: .black.opacity(0.06), radius: 12, y: 6)
+                .shadow(color: .black.opacity(0.1), radius: 10, x: 0, y: 6)
         }
     }
 }

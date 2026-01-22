@@ -238,7 +238,6 @@ private extension AppearanceSettingsView {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .liquidGlass(cornerRadius: 14, highlightOpacity: 0.1)
-        .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
         .animation(.spring(response: 0.3, dampingFraction: 0.75), value: themeName)
         .animation(.spring(response: 0.3, dampingFraction: 0.75), value: fontSize)
         .animation(.spring(response: 0.3, dampingFraction: 0.75), value: fontDesign)
@@ -729,7 +728,6 @@ private extension AppearanceSettingsView {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .liquidGlass(cornerRadius: 25, highlightOpacity: 0.3)
-        .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
         .padding(.top, 60)
     }
     
