@@ -18,98 +18,6 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     }
 }
 
-// MARK: - Reading Presets
-
-enum ReadingPreset: String, CaseIterable, Identifiable {
-    case comfort = "Комфорт"
-    case focus = "Фокус"
-    case night = "Ночь"
-    case vintage = "Винтаж"
-    case minimal = "Минимализм"
-    
-    var id: String { rawValue }
-    
-    var icon: String {
-        switch self {
-        case .comfort: return "heart.fill"
-        case .focus: return "eye.fill"
-        case .night: return "moon.stars.fill"
-        case .vintage: return "book.closed.fill"
-        case .minimal: return "square.fill"
-        }
-    }
-    
-    var theme: ReaderTheme {
-        switch self {
-        case .comfort: return .paper
-        case .focus: return .white
-        case .night: return .dark
-        case .vintage: return .sepia
-        case .minimal: return .white
-        }
-    }
-    
-    var fontSize: Double {
-        switch self {
-        case .comfort: return 20
-        case .focus: return 18
-        case .night: return 19
-        case .vintage: return 21
-        case .minimal: return 17
-        }
-    }
-    
-    var font: ReaderFont {
-        switch self {
-        case .comfort: return .georgia
-        case .focus: return .system
-        case .night: return .newYork
-        case .vintage: return .palatino
-        case .minimal: return .system
-        }
-    }
-    
-    var lineSpacing: Double {
-        switch self {
-        case .comfort: return 8
-        case .focus: return 5
-        case .night: return 7
-        case .vintage: return 10
-        case .minimal: return 4
-        }
-    }
-    
-    var paragraphSpacing: Double {
-        switch self {
-        case .comfort: return 16
-        case .focus: return 12
-        case .night: return 14
-        case .vintage: return 20
-        case .minimal: return 10
-        }
-    }
-    
-    var description: String {
-        switch self {
-        case .comfort: return "Мягкие настройки для длительного чтения"
-        case .focus: return "Чистый дизайн без отвлечений"
-        case .night: return "Идеально для чтения в темноте"
-        case .vintage: return "Классический книжный стиль"
-        case .minimal: return "Компактный и современный"
-        }
-    }
-    
-    var gradient: [Color] {
-        switch self {
-        case .comfort: return [Color(red: 0.98, green: 0.94, blue: 0.88), Color(red: 0.95, green: 0.90, blue: 0.82)]
-        case .focus: return [Color.white, Color(red: 0.97, green: 0.97, blue: 0.98)]
-        case .night: return [Color(red: 0.12, green: 0.12, blue: 0.15), Color(red: 0.08, green: 0.08, blue: 0.12)]
-        case .vintage: return [Color(red: 0.92, green: 0.88, blue: 0.78), Color(red: 0.88, green: 0.82, blue: 0.70)]
-        case .minimal: return [Color(red: 0.98, green: 0.98, blue: 1.0), Color(red: 0.95, green: 0.96, blue: 0.98)]
-        }
-    }
-}
-
 // MARK: - Main View
 
 struct AppearanceSettingsView: View {
@@ -125,8 +33,6 @@ struct AppearanceSettingsView: View {
     @ObservedObject var translationManager: TranslationManager
     
     @State private var selectedTab: SettingsTab = .appearance
-    @State private var selectedPreset: ReadingPreset?
-    @State private var showPresetApplied = false
     
     private let themes = ReaderTheme.allCases
     
@@ -135,33 +41,38 @@ struct AppearanceSettingsView: View {
     }
     
     var body: some View {
-        NavigationView {
-            VStack(spacing: 0) {
-                // Tab selector
-                tabSelector
-                    .padding(.horizontal)
-                    .padding(.top, 8)
+        NavigationStack {
+            ZStack {
+                // Background
+                Color.clear
+                    .ignoresSafeArea()
                 
-                // Live preview (always visible)
-                livePreviewCard
-                    .padding(.horizontal)
-                    .padding(.top, 16)
-                
-                // Tab content
-                TabView(selection: $selectedTab) {
-                    appearanceTab
-                        .tag(SettingsTab.appearance)
+                VStack(spacing: 0) {
+                    // Tab selector
+                    tabSelector
+                        .padding(.horizontal)
+                        .padding(.top, 8)
                     
-                    typographyTab
-                        .tag(SettingsTab.typography)
+                    // Live preview (always visible)
+                    livePreviewCard
+                        .padding(.horizontal)
+                        .padding(.top, 16)
                     
-                    translationTab
-                        .tag(SettingsTab.translation)
+                    // Tab content
+                    TabView(selection: $selectedTab) {
+                        appearanceTab
+                            .tag(SettingsTab.appearance)
+                        
+                        typographyTab
+                            .tag(SettingsTab.typography)
+                        
+                        translationTab
+                            .tag(SettingsTab.translation)
+                    }
+                    .tabViewStyle(.page(indexDisplayMode: .never))
                 }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                .animation(.easeInOut(duration: 0.25), value: selectedTab)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(.ultraThinMaterial)
             .navigationTitle("Настройки")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -170,14 +81,8 @@ struct AppearanceSettingsView: View {
                         Haptics.light()
                         dismiss()
                     }
-                    .fontWeight(.semibold)
+                    .fontWeight(.bold)
                     .foregroundStyle(.blue)
-                }
-            }
-            .overlay(alignment: .top) {
-                if showPresetApplied {
-                    presetAppliedBanner
-                        .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
         }
@@ -221,23 +126,21 @@ private extension AppearanceSettingsView {
             .padding(.bottom, 8)
             
             // Sample text
-            VStack(alignment: .leading, spacing: CGFloat(lineSpacing) * 0.4) {
-                Text("Пример текста")
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Глава 1: Начало")
                     .font(.custom(fontDesign.fontFamily ?? "Georgia", size: fontSize * 0.7))
-                    .fontWeight(.semibold)
-                    .fontDesign(fontDesign.design)
+                    .fontWeight(.bold)
                     .foregroundStyle(currentTheme.textColor)
                 
-                Text("Здесь вы видите как будет выглядеть текст с текущими настройками.")
+                Text("Здесь вы видите, как будет выглядеть текст с текущими настройками.")
                     .font(.custom(fontDesign.fontFamily ?? "Georgia", size: fontSize * 0.6))
-                    .fontDesign(fontDesign.design)
                     .foregroundStyle(currentTheme.textColor.opacity(0.85))
-                    .lineSpacing(CGFloat(lineSpacing) * 0.3)
+                    .lineSpacing(6)
             }
         }
-        .padding(14)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .liquidGlass(cornerRadius: 14, highlightOpacity: 0.1)
+        .liquidGlass(cornerRadius: 20, highlightOpacity: 0.1)
         .animation(.spring(response: 0.3, dampingFraction: 0.75), value: themeName)
         .animation(.spring(response: 0.3, dampingFraction: 0.75), value: fontSize)
         .animation(.spring(response: 0.3, dampingFraction: 0.75), value: fontDesign)
@@ -250,10 +153,7 @@ private extension AppearanceSettingsView {
     
     var appearanceTab: some View {
         ScrollView {
-            VStack(spacing: 20) {
-                // Presets
-                presetsSection
-                
+            VStack(spacing: 16) {
                 // Themes
                 themeSection
                 
@@ -261,68 +161,8 @@ private extension AppearanceSettingsView {
                 modeSection
             }
             .padding(.horizontal)
-            .padding(.vertical, 16)
-        }
-    }
-    
-    var presetsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sectionHeader("Быстрые пресеты", icon: "wand.and.stars")
-            
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(ReadingPreset.allCases) { preset in
-                        presetCard(preset)
-                    }
-                }
-                .padding(.horizontal, 2)
-                .padding(.vertical, 4)
-            }
-        }
-    }
-    
-    func presetCard(_ preset: ReadingPreset) -> some View {
-        let isSelected = selectedPreset == preset && isCurrentMatchingPreset(preset)
-        
-        return Button {
-            applyPreset(preset)
-        } label: {
-            VStack(spacing: 8) {
-                ZStack {
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: preset.gradient,
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: 42, height: 42)
-                        .shadow(color: preset.gradient.first?.opacity(0.3) ?? .clear, radius: 4, y: 2)
-                    
-                    Image(systemName: preset.icon)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(preset.theme.textColor)
-                }
-                
-                Text(preset.rawValue)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(isSelected ? .primary : .secondary)
-            }
-            .frame(width: 70)
             .padding(.vertical, 12)
-            .background {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(isSelected ? Color.blue.opacity(0.1) : Color(uiColor: .secondarySystemGroupedBackground))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(isSelected ? Color.blue.opacity(0.4) : .clear, lineWidth: 2)
-                    }
-            }
         }
-        .buttonStyle(.plain)
-        .scaleEffect(isSelected ? 1.03 : 1.0)
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isSelected)
     }
     
     var themeSection: some View {
@@ -686,50 +526,6 @@ private extension AppearanceSettingsView {
 
 private extension AppearanceSettingsView {
     
-    func isCurrentMatchingPreset(_ preset: ReadingPreset) -> Bool {
-        themeName == preset.theme.rawValue &&
-        fontSize == preset.fontSize &&
-        fontDesign == preset.font &&
-        lineSpacing == preset.lineSpacing &&
-        paragraphSpacing == preset.paragraphSpacing
-    }
-    
-    func applyPreset(_ preset: ReadingPreset) {
-        Haptics.medium()
-        
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
-            selectedPreset = preset
-            themeName = preset.theme.rawValue
-            fontSize = preset.fontSize
-            fontDesign = preset.font
-            lineSpacing = preset.lineSpacing
-            paragraphSpacing = preset.paragraphSpacing
-        }
-        
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-            showPresetApplied = true
-        }
-        
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            withAnimation(.easeOut(duration: 0.3)) {
-                showPresetApplied = false
-            }
-        }
-    }
-    
-    var presetAppliedBanner: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(.green)
-            
-            Text("«\(selectedPreset?.rawValue ?? "")» применён")
-                .font(.subheadline.weight(.medium))
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .liquidGlass(cornerRadius: 25, highlightOpacity: 0.3)
-        .padding(.top, 60)
-    }
     
     func sectionHeader(_ title: String, icon: String) -> some View {
         Label(title, systemImage: icon)
@@ -745,26 +541,25 @@ private extension AppearanceSettingsView {
             Haptics.light()
             withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
                 themeName = theme.rawValue
-                selectedPreset = nil
             }
         } label: {
-            VStack(spacing: 6) {
+            VStack(spacing: 8) {
                 ZStack {
                     Circle()
                         .fill(theme.backgroundColor)
-                        .frame(width: 40, height: 40)
-                        .shadow(color: .black.opacity(0.1), radius: 3, y: 1)
+                        .frame(width: 42, height: 42)
+                        .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
                         .overlay {
                             Circle()
                                 .strokeBorder(
-                                    isSelected ? Color.blue : theme.textColor.opacity(0.1),
+                                    isSelected ? Color.blue : theme.textColor.opacity(0.15),
                                     lineWidth: isSelected ? 2 : 1
                                 )
                         }
                     
                     if isSelected {
                         Image(systemName: "checkmark")
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.system(size: 13, weight: .bold))
                             .foregroundColor(theme.textColor)
                     } else {
                         Text("Aa")
@@ -774,7 +569,7 @@ private extension AppearanceSettingsView {
                 }
                 
                 Text(theme.rawValue.capitalized)
-                    .font(.caption2.weight(isSelected ? .semibold : .regular))
+                    .font(.caption2.weight(isSelected ? .bold : .medium))
                     .foregroundColor(isSelected ? .primary : .secondary)
                     .lineLimit(1)
             }
@@ -809,7 +604,6 @@ private extension AppearanceSettingsView {
             Haptics.light()
             withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
                 fontDesign = font
-                selectedPreset = nil
             }
         } label: {
             VStack(spacing: 6) {
@@ -817,29 +611,28 @@ private extension AppearanceSettingsView {
                     .font(.custom(font.fontFamily ?? (font == .system ? ".AppleSystemUIFont" : "NewYork-Regular"), size: 22))
                     .fontWeight(font == .system ? .regular : .medium)
                     .fontDesign(font.design)
-                    .foregroundStyle(isSelected ? .primary : .secondary)
+                    .foregroundStyle(isSelected ? Color.primary : Color.secondary)
                     .frame(height: 28)
                 
                 Text(font.displayName)
-                    .font(.caption2.weight(isSelected ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? .primary : .tertiary)
+                    .font(.caption2.weight(isSelected ? .bold : .medium))
+                    .foregroundStyle(isSelected ? Color.primary : Color.secondary.opacity(0.75))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
             .background {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(isSelected ? Color.blue.opacity(0.1) : Color(uiColor: .tertiarySystemFill))
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(isSelected ? Color.blue.opacity(0.1) : Color.primary.opacity(0.06))
                     .overlay {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .strokeBorder(isSelected ? Color.blue.opacity(0.4) : .clear, lineWidth: 1.5)
                     }
             }
         }
         .buttonStyle(.plain)
         .scaleEffect(isSelected ? 1.02 : 1.0)
-        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: isSelected)
     }
 }
 
@@ -851,24 +644,26 @@ struct SettingsCard<Content: View>: View {
     @ViewBuilder let content: Content
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             if let title {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     if let icon {
                         Image(systemName: icon)
-                            .foregroundStyle(.blue)
-                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.blue.opacity(0.8))
+                            .font(.system(size: 12, weight: .bold))
                     }
                     Text(title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .textCase(.uppercase)
                 }
+                .padding(.leading, 4)
             }
             
             content
         }
         .padding(16)
-        .liquidGlass()
+        .liquidGlass(cornerRadius: 24, highlightOpacity: 0.1)
     }
 }
 

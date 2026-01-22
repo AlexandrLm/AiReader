@@ -33,16 +33,8 @@ struct ChaptersView: View {
         NavigationStack {
             ZStack {
                 // Background
-                LinearGradient(
-                    colors: [
-                        Color.blue.opacity(0.12),
-                        Color.clear,
-                        Color.purple.opacity(0.08)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .ignoresSafeArea()
+                Color.clear
+                    .ignoresSafeArea()
                 
                 ScrollView {
                     LazyVStack(spacing: 12) {
@@ -109,26 +101,26 @@ struct ChaptersView: View {
             }
             dismiss()
         } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: 16) {
                 // Pulsing indicator
                 ZStack {
                     Circle()
                         .fill(Color.blue.opacity(0.3))
-                        .frame(width: 24, height: 24)
+                        .frame(width: 32, height: 32)
                         .scaleEffect(1.2)
                         .opacity(0.5)
                     Circle()
                         .fill(Color.blue)
-                        .frame(width: 10, height: 10)
+                        .frame(width: 14, height: 14)
                 }
                 
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text("Текущая глава")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.caption.bold())
                         .foregroundColor(.blue)
                         .textCase(.uppercase)
                     Text(chapter.title)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.headline)
                         .foregroundColor(.primary)
                         .lineLimit(1)
                 }
@@ -136,13 +128,13 @@ struct ChaptersView: View {
                 Spacer()
                 
                 Image(systemName: "arrow.right.circle.fill")
-                    .font(.title3)
+                    .font(.title2)
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(.blue)
             }
-            .padding(.vertical, 12)
-            .padding(.horizontal, 16)
-            .liquidGlass(cornerRadius: 18, highlightOpacity: 0.25)
+            .padding(.vertical, 16)
+            .padding(.horizontal, 20)
+            .liquidGlass(cornerRadius: 24, highlightOpacity: 0.25)
         }
         .buttonStyle(.plain)
     }
@@ -207,20 +199,20 @@ struct ChapterRow: View {
     
     var body: some View {
         Button(action: onSelect) {
-            HStack(spacing: 12) {
+            HStack(spacing: 16) {
                 // Chapter number badge
                 Text("\(chapterNumber)")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.footnote.bold())
                     .foregroundColor(isCurrent ? .white : .secondary)
-                    .frame(width: 28, height: 28)
+                    .frame(width: 36, height: 36)
                     .background(
                         Circle()
                             .fill(isCurrent ? Color.blue : Color.primary.opacity(0.08))
                     )
                 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text(chapter.title)
-                        .font(isCurrent ? .subheadline.weight(.semibold) : .subheadline)
+                        .font(isCurrent ? .headline : .body)
                         .foregroundColor(.primary)
                         .multilineTextAlignment(.leading)
                         .lineLimit(2)
@@ -278,21 +270,21 @@ struct ChapterRow: View {
                 
                 if isCurrent {
                     Text("Сейчас")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.caption2.bold())
                         .foregroundColor(.blue)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
                         .background(Color.blue.opacity(0.12))
                         .clipShape(Capsule())
                 }
             }
-            .padding(.vertical, 12)
-            .padding(.horizontal, 14)
+            .padding(.vertical, 16)
+            .padding(.horizontal, 16)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .liquidGlass(
-            cornerRadius: 16,
+            cornerRadius: 20,
             highlightOpacity: isCurrent ? 0.2 : 0.08
         )
         .accessibilityLabel("\(chapter.title)")
