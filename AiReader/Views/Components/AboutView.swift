@@ -177,8 +177,8 @@ struct AboutView: View {
 struct AboutDetailsView: View {
     var body: some View {
         ScrollView {
-            VStack(spacing: 32) {
-                // Simplified Hero for Minimalism
+            VStack(spacing: 48) {
+                // Ultra Minimalist Header
                 VStack(spacing: 16) {
                     RuneLogoView(size: 80)
                         .padding(.top, 40)
@@ -194,9 +194,9 @@ struct AboutDetailsView: View {
                     }
                 }
                 .multilineTextAlignment(.center)
-                .padding(.bottom, 20)
                 
-                VStack(spacing: 24) {
+                // Simplified List without Cards
+                VStack(spacing: 32) {
                     StoryHelper.FeatureCard(
                         icon: "wand.and.stars",
                         color: .indigo,
@@ -218,9 +218,7 @@ struct AboutDetailsView: View {
                         description: "Настраиваемая типографика, сепия и тёмная тема. Вашим глазам будет комфортно даже после 500 страниц."
                     )
                 }
-                .padding(24)
-                .liquidGlass(cornerRadius: 32)
-                .padding(.horizontal)
+                .padding(.horizontal, 24)
                 
                 VStack(spacing: 12) {
                     Text("Сделано с ❤️ Командой Rune")
@@ -231,7 +229,7 @@ struct AboutDetailsView: View {
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 }
-                .padding(.top, 40)
+                .padding(.top, 20)
                 .padding(.bottom, 60)
             }
         }
@@ -294,7 +292,7 @@ enum StoryHelper {
 struct UserGuideView: View {
     var body: some View {
         ScrollView {
-            VStack(spacing: 32) {
+            VStack(spacing: 48) {
                 // Minimalist Guide Header
                 VStack(spacing: 16) {
                     Image(systemName: "bolt.ring.closed")
@@ -311,9 +309,9 @@ struct UserGuideView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                .padding(.bottom, 10)
                 
-                VStack(spacing: 24) {
+                // Features without Cards
+                VStack(spacing: 32) {
                     StoryHelper.FeatureCard(
                         icon: "bolt.fill",
                         color: .yellow,
@@ -335,27 +333,9 @@ struct UserGuideView: View {
                         description: "Никаких лимитов. Бесконечная энергия и лучшие модели искусственного интеллекта."
                     )
                 }
-                .padding(24)
-                .liquidGlass(cornerRadius: 32)
-                .padding(.horizontal)
+                .padding(.horizontal, 24)
                 
-                VStack(spacing: 16) {
-                    Button {
-                        // Close or action
-                    } label: {
-                        Text("Понятно")
-                            .font(.headline)
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 16)
-                            .background(Color.blue)
-                            .clipShape(Capsule())
-                    }
-                    .padding(.horizontal, 40)
-                    .buttonStyle(.plain)
-                }
-                .padding(.top, 20)
-                .padding(.bottom, 60)
+                Spacer(minLength: 40)
             }
         }
         .background(Color(uiColor: .systemGroupedBackground))
