@@ -49,16 +49,34 @@ enum AppConfiguration {
         static let energyPerAd: Double = 50
         
         /// Characters that can be translated per 1 energy unit
-        static let charsPerEnergy: Double = 100
+        static let charsPerEnergy: Double = 300
         
         /// Passive regeneration per hour
         static let passiveRegenRatePerHour: Double = 5
         
         /// Maximum energy from passive regeneration
-        static let passiveRegenMax: Double = 30
+        static let passiveRegenMax: Double = 50
         
         /// Maximum energy level for free users
         static let maxEnergy: Double = 100
+        
+        /// Minimum energy to start translation
+        static let minEnergyToTranslate: Double = 1
+        
+        /// Daily bonus base amount
+        static let dailyBonusBase: Double = 20
+        
+        /// Streak bonus per consecutive day
+        static let streakBonusPerDay: Double = 5
+        
+        /// Maximum streak days for bonus calculation
+        static let maxStreakDays: Int = 5
+        
+        /// Bank bonus per 100 energy accumulated (percentage)
+        static let bankBonusPercentPerHundred: Double = 1.0
+        
+        /// Maximum bank bonus percentage
+        static let maxBankBonusPercent: Double = 10.0
     }
     
     enum ReaderDefaults {

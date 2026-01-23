@@ -186,11 +186,11 @@ struct RewardedAdOverlay: View {
                         .font(.headline)
                     
                     HStack(spacing: 4) {
-                        Text("+\(Int(TranslationEnergyManager.dailyBonusBase)) энергии")
+                        Text("+\(Int(AppConfiguration.Ads.dailyBonusBase)) энергии")
                             .font(.caption)
                         
                         if energyManager.currentStreak > 0 {
-                            Text("🔥 +\(Int(Double(energyManager.currentStreak) * TranslationEnergyManager.streakBonusPerDay)) за streak")
+                            Text("🔥 +\(Int(Double(energyManager.currentStreak) * AppConfiguration.Ads.streakBonusPerDay)) за streak")
                                 .font(.caption)
                                 .foregroundColor(.orange)
                         }
@@ -227,7 +227,7 @@ struct RewardedAdOverlay: View {
     private var watchAdButton: some View {
         Button(action: {
             onWatchAd()
-            showEnergyAnimation(amount: TranslationEnergyManager.energyPerAd)
+            showEnergyAnimation(amount: AppConfiguration.Ads.energyPerAd)
         }) {
             HStack(spacing: 12) {
                 Image(systemName: "play.circle.fill")

@@ -45,42 +45,6 @@ final class TranslationEnergyManager: ObservableObject {
         !RevenueCatSubscriptionManager.shared.isPro
     }
     
-    // MARK: - Configuration
-    
-    /// Energy granted per ad view
-    static let energyPerAd: Double = 50
-    
-    /// Characters that can be translated per 1 energy unit
-    static let charsPerEnergy: Double = 300
-    
-    /// Passive regeneration per hour
-    static let passiveRegenRatePerHour: Double = 5
-    
-    /// Maximum energy from passive regeneration (increased from 30)
-    static let passiveRegenMax: Double = 50
-    
-    /// Maximum energy level
-    static let maxEnergy: Double = 100
-    
-    /// Minimum energy to start translation
-    static let minEnergyToTranslate: Double = 1
-    
-    /// Daily bonus base amount
-    static let dailyBonusBase: Double = 20
-    
-    /// Streak bonus per consecutive day (max 5 days = +25)
-    static let streakBonusPerDay: Double = 5
-    
-    /// Maximum streak days for bonus calculation
-    static let maxStreakDays: Int = 5
-    
-    // MARK: - Energy Bank Configuration
-    
-    /// Bank bonus per 100 energy accumulated (percentage)
-    static let bankBonusPercentPerHundred: Double = 1.0
-    
-    /// Maximum bank bonus percentage
-    static let maxBankBonusPercent: Double = 10.0
     
     // MARK: - Cache Keys
     
@@ -124,14 +88,14 @@ final class TranslationEnergyManager: ObservableObject {
             return true
         }
         
-        let energyNeeded = Double(charCount) / Self.charsPerEnergy
+        let energyNeeded = Double(charCount) / AppConfiguration.Ads.charsPerEnergy
         
         // Auto-withdraw from bank if main energy is low
-        if currentEnergy < Self.minEnergyToTranslate && energyBank > 0 {
+        if currentEnergy < AppConfiguration.Ads.minEnergyToTranslate && energyBank > 0 {
             withdrawFromBank()
         }
         
-        if currentEnergy < Self.minEnergyToTranslate {
+        if currentEnergy < AppConfiguration.Ads.minEnergyToTranslate {
             isOutOfEnergy = true
             return false
         }
@@ -139,11 +103,11 @@ final class TranslationEnergyManager: ObservableObject {
         currentEnergy = max(0, currentEnergy - energyNeeded)
         
         // Auto-withdraw from bank when depleted
-        if currentEnergy < Self.minEnergyToTranslate && energyBank > 0 {
+        if currentEnergy < AppConfiguration.Ads.minEnergyToTranslate && energyBank > 0 {
             withdrawFromBank()
         }
         
-        isOutOfEnergy = currentEnergy < Self.minEnergyToTranslate && energyBank <= 0
+        isOutOfEnergy = currentEnergy < AppConfiguration.Ads.minEnergyToTranslate && energyBank <= 0
         saveEnergy()
         trackCharsTranslated(charCount)
         
@@ -161,19 +125,19 @@ final class TranslationEnergyManager: ObservableObject {
         if RevenueCatSubscriptionManager.shared.isPro {
             return true
         }
-        return currentEnergy >= Self.minEnergyToTranslate
+        return currentEnergy >= AppConfiguration.Ads.minEnergyToTranslate
     }
     
     /// Reward energy after watching an ad
     /// - Returns: Total reward including bank bonus (energy to main + energy to bank)
     @discardableResult
     func rewardForAd() -> (toMain: Double, toBank: Double, bonus: Double) {
-        let baseReward = Self.energyPerAd
+        let baseReward = AppConfiguration.Ads.energyPerAd
         let bonus = calculateBankBonus()
         let totalReward = baseReward + bonus
         
         // Calculate how much goes to main vs bank
-        let spaceInMain = Self.maxEnergy - currentEnergy
+        let spaceInMain = AppConfiguration.Ads.maxEnergy - currentEnergy
         let toMain = min(totalReward, spaceInMain)
         let toBank = totalReward - toMain
         
@@ -202,10 +166,10 @@ final class TranslationEnergyManager: ObservableObject {
     /// - Returns: Bonus energy (up to 10% of base reward)
     func calculateBankBonus() -> Double {
         let bonusPercent = min(
-            Self.maxBankBonusPercent,
-            (energyBank / 100.0) * Self.bankBonusPercentPerHundred
+            AppConfiguration.Ads.maxBankBonusPercent,
+            (energyBank / 100.0) * AppConfiguration.Ads.bankBonusPercentPerHundred
         )
-        return Self.energyPerAd * bonusPercent / 100.0
+        return AppConfiguration.Ads.energyPerAd * bonusPercent / 100.0
     }
     
     /// Withdraw energy from bank to fill main energy
@@ -214,12 +178,12 @@ final class TranslationEnergyManager: ObservableObject {
     func withdrawFromBank() -> Double {
         guard energyBank > 0 else { return 0 }
         
-        let needed = Self.maxEnergy - currentEnergy
+        let needed = AppConfiguration.Ads.maxEnergy - currentEnergy
         let withdrawal = min(needed, energyBank)
         
         energyBank -= withdrawal
         currentEnergy += withdrawal
-        isOutOfEnergy = currentEnergy < Self.minEnergyToTranslate && energyBank <= 0
+        isOutOfEnergy = currentEnergy < AppConfiguration.Ads.minEnergyToTranslate && energyBank <= 0
         
         updateBankLevel()
         saveEnergy()
@@ -269,7 +233,7 @@ final class TranslationEnergyManager: ObservableObject {
             
             if daysDiff == 1 {
                 // Consecutive day - increase streak
-                currentStreak = min(currentStreak + 1, Self.maxStreakDays)
+                currentStreak = min(currentStreak + 1, AppConfiguration.Ads.maxStreakDays)
             } else if daysDiff > 1 {
                 // Streak broken
                 currentStreak = 1
@@ -279,13 +243,13 @@ final class TranslationEnergyManager: ObservableObject {
         }
         
         // Calculate bonus
-        let baseBonus = Self.dailyBonusBase
-        let streakBonus = Double(min(currentStreak, Self.maxStreakDays)) * Self.streakBonusPerDay
+        let baseBonus = AppConfiguration.Ads.dailyBonusBase
+        let streakBonus = Double(min(currentStreak, AppConfiguration.Ads.maxStreakDays)) * AppConfiguration.Ads.streakBonusPerDay
         let totalBonus = baseBonus + streakBonus
         
         // Apply bonus
         let previousEnergy = currentEnergy
-        currentEnergy = min(Self.maxEnergy, currentEnergy + totalBonus)
+        currentEnergy = min(AppConfiguration.Ads.maxEnergy, currentEnergy + totalBonus)
         isOutOfEnergy = false
         
         // Save state
@@ -309,7 +273,7 @@ final class TranslationEnergyManager: ObservableObject {
         if RevenueCatSubscriptionManager.shared.isPro {
             return 1.0
         }
-        return currentEnergy / Self.maxEnergy
+        return currentEnergy / AppConfiguration.Ads.maxEnergy
     }
     
     /// Get energy color based on level
@@ -340,7 +304,7 @@ final class TranslationEnergyManager: ObservableObject {
     
     /// Reset energy to max (for testing)
     func resetEnergy() {
-        currentEnergy = Self.maxEnergy
+        currentEnergy = AppConfiguration.Ads.maxEnergy
         isOutOfEnergy = false
         saveEnergy()
     }
@@ -366,15 +330,15 @@ final class TranslationEnergyManager: ObservableObject {
         
         if hoursPassed >= 1 {
             // Only regen if below passive max
-            if currentEnergy < Self.passiveRegenMax {
+            if currentEnergy < AppConfiguration.Ads.passiveRegenMax {
                 let regenAmount = min(
-                    hoursPassed * Self.passiveRegenRatePerHour,
-                    Self.passiveRegenMax - currentEnergy
+                    hoursPassed * AppConfiguration.Ads.passiveRegenRatePerHour,
+                    AppConfiguration.Ads.passiveRegenMax - currentEnergy
                 )
                 
                 if regenAmount > 0 {
-                    currentEnergy = min(Self.passiveRegenMax, currentEnergy + regenAmount)
-                    isOutOfEnergy = currentEnergy < Self.minEnergyToTranslate
+                    currentEnergy = min(AppConfiguration.Ads.passiveRegenMax, currentEnergy + regenAmount)
+                    isOutOfEnergy = currentEnergy < AppConfiguration.Ads.minEnergyToTranslate
                     saveEnergy()
                     
                     #if DEBUG
@@ -490,9 +454,9 @@ final class TranslationEnergyManager: ObservableObject {
             currentEnergy = defaults.double(forKey: CacheKeys.currentEnergy)
         } else {
             // First launch - start with full energy
-            currentEnergy = Self.maxEnergy
+            currentEnergy = AppConfiguration.Ads.maxEnergy
         }
-        isOutOfEnergy = currentEnergy < Self.minEnergyToTranslate && energyBank <= 0
+        isOutOfEnergy = currentEnergy < AppConfiguration.Ads.minEnergyToTranslate && energyBank <= 0
     }
     
     private func saveEnergy() {

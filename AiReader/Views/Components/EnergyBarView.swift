@@ -225,17 +225,17 @@ struct EnergyBarView: View {
             onWatchAd?()
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: energyManager.currentEnergy >= TranslationEnergyManager.maxEnergy - 10 ? "building.columns.fill" : "play.circle.fill")
-                if energyManager.currentEnergy >= TranslationEnergyManager.maxEnergy - 10 {
+                Image(systemName: energyManager.currentEnergy >= AppConfiguration.Ads.maxEnergy - 10 ? "building.columns.fill" : "play.circle.fill")
+                if energyManager.currentEnergy >= AppConfiguration.Ads.maxEnergy - 10 {
                     Text("В банк")
                 } else {
-                    Text("+\(Int(TranslationEnergyManager.energyPerAd))")
+                    Text("+\(Int(AppConfiguration.Ads.energyPerAd))")
                 }
             }
             .font(.caption2.bold())
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(energyManager.currentEnergy >= TranslationEnergyManager.maxEnergy - 10 ? Color.blue.gradient : Color.green.gradient)
+            .background(energyManager.currentEnergy >= AppConfiguration.Ads.maxEnergy - 10 ? Color.blue.gradient : Color.green.gradient)
             .foregroundColor(.white)
             .clipShape(Capsule())
         }
@@ -257,7 +257,7 @@ struct EnergyBarView: View {
                 }
             }
             
-            if energyManager.timeUntilNextRegen > 0 && energyManager.currentEnergy < TranslationEnergyManager.passiveRegenMax {
+            if energyManager.timeUntilNextRegen > 0 && energyManager.currentEnergy < AppConfiguration.Ads.passiveRegenMax {
                 Text("+5 через \(energyManager.formattedTimeUntilRegen)")
                     .font(.caption2)
                     .foregroundColor(.secondary)

@@ -132,7 +132,7 @@ struct DailyBonusView: View {
                         }
                     }
                     
-                    Text("+\(Int(TranslationEnergyManager.streakBonusPerDay * Double(day + 1)))")
+                    Text("+\(Int(AppConfiguration.Ads.streakBonusPerDay * Double(day + 1)))")
                         .font(.system(size: 9, weight: .semibold, design: .rounded))
                         .foregroundColor(isFilled ? .orange : .gray)
                 }
@@ -152,12 +152,12 @@ struct DailyBonusView: View {
                 Text("Базовый бонус")
                     .foregroundColor(.secondary)
                 Spacer()
-                Text("+\(Int(TranslationEnergyManager.dailyBonusBase)) ⚡")
+                Text("+\(Int(AppConfiguration.Ads.dailyBonusBase)) ⚡")
                     .fontWeight(.semibold)
             }
             
-            let streakDays = min(energyManager.currentStreak + 1, TranslationEnergyManager.maxStreakDays)
-            let streakBonus = Double(streakDays) * TranslationEnergyManager.streakBonusPerDay
+            let streakDays = min(energyManager.currentStreak + 1, AppConfiguration.Ads.maxStreakDays)
+            let streakBonus = Double(streakDays) * AppConfiguration.Ads.streakBonusPerDay
             
             HStack {
                 Text("Бонус за streak (\(streakDays) дн.)")
@@ -174,7 +174,7 @@ struct DailyBonusView: View {
                 Text("Итого")
                     .fontWeight(.bold)
                 Spacer()
-                Text("+\(Int(TranslationEnergyManager.dailyBonusBase + streakBonus)) ⚡")
+                Text("+\(Int(AppConfiguration.Ads.dailyBonusBase + streakBonus)) ⚡")
                     .font(.title3.bold())
                     .foregroundStyle(
                         LinearGradient(
