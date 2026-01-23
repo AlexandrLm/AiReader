@@ -482,133 +482,89 @@ struct HeroBookCard: View {
     
     var body: some View {
         cardContent
-            .background(gradientBackground)
+            .background(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                    .shadow(color: .black.opacity(0.05), radius: 10, y: 5)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+            )
             .padding(.horizontal)
-            .shadow(color: gradientColors.start.opacity(0.4), radius: 20, y: 12)
-            .scaleEffect(isAppearing ? 1.0 : 0.95)
+            .scaleEffect(isAppearing ? 1.0 : 0.98)
             .opacity(isAppearing ? 1.0 : 0)
             .task(id: book.id) {
                 await updateGradient()
-                withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) {
+                withAnimation(.easeOut(duration: 0.3)) {
                     isAppearing = true
                 }
             }
     }
     
-    private var gradientBackground: some View {
-        GeometryReader { proxy in
-            ZStack {
-                LinearGradient(
-                    colors: [gradientColors.start, gradientColors.end],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                
-                // Animated decorative circles
-                Circle()
-                    .fill(gradientColors.start.opacity(0.5))
-                    .frame(width: 220, height: 220)
-                    .blur(radius: 70)
-                    .position(x: 40, y: 40)
-                
-                Circle()
-                    .fill(gradientColors.end.opacity(0.5))
-                    .frame(width: 200, height: 200)
-                    .blur(radius: 70)
-                    .position(x: proxy.size.width - 40, y: proxy.size.height - 40)
-                
-                // Subtle noise texture effect
-                Circle()
-                    .fill(.white.opacity(0.1))
-                    .frame(width: 100, height: 100)
-                    .blur(radius: 40)
-                    .position(x: proxy.size.width / 2, y: 40)
-                    
-                Rectangle()
-                    .fill(.clear)
-                    .liquidGlass(cornerRadius: 24, highlightOpacity: 0.2)
-            }
-        }
-        .mask(RoundedRectangle(cornerRadius: 24, style: .continuous))
-    }
-    
     private var cardContent: some View {
         HStack(spacing: 16) {
-            BookCoverView(book: book, size: CGSize(width: 70, height: 105))
-                .shadow(color: .black.opacity(0.3), radius: 10, y: 8)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(.white.opacity(0.2), lineWidth: 1)
-                )
+            BookCoverView(book: book, size: CGSize(width: 50, height: 75))
+                .shadow(color: .black.opacity(0.1), radius: 5, y: 3)
             
-            VStack(alignment: .leading, spacing: 6) {
-                Text(book.title)
-                    .font(.title3)
-                    .fontWeight(.bold)
-                    .foregroundColor(.white)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .shadow(color: .black.opacity(0.3), radius: 3)
-                    .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(book.title)
+                        .font(.system(.subheadline, design: .rounded))
+                        .fontWeight(.bold)
+                        .foregroundColor(.primary)
+                        .lineLimit(1)
+                    
+                    Text(book.author)
+                        .font(.system(.caption2, design: .rounded))
+                        .fontWeight(.medium)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
                 
-                Text(book.author)
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .foregroundColor(.white.opacity(0.85))
-                    .lineLimit(1)
-                
-                Spacer(minLength: 8)
+                Spacer(minLength: 4)
                 
                 progressSection
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 6)
+            .padding(.vertical, 2)
         }
-        .padding(16)
+        .padding(12)
     }
     
     private var progressSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("\(Int(book.progress * 100))%")
-                    .font(.caption.bold())
-                    .foregroundColor(.white)
+                    .font(.system(.caption2, design: .rounded))
+                    .fontWeight(.bold)
+                    .foregroundColor(.blue)
                 
                 Spacer()
                 
-                // "Continue" badge
                 HStack(spacing: 4) {
                     Image(systemName: "play.fill")
-                        .font(.caption2)
+                        .font(.system(size: 8, weight: .bold))
                     Text("Продолжить")
-                        .font(.caption2)
-                        .fontWeight(.medium)
+                        .font(.system(size: 9, weight: .black))
                 }
-                .foregroundColor(.white.opacity(0.9))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(.white.opacity(0.2))
+                .foregroundColor(.blue)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Color.blue.opacity(0.1))
                 .clipShape(Capsule())
             }
             
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color.white.opacity(0.25))
+                        .fill(Color.blue.opacity(0.1))
                     
                     Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [.white, .white.opacity(0.8)],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
+                        .fill(Color.blue)
                         .frame(width: geo.size.width * book.progress)
-                        .shadow(color: .white.opacity(0.5), radius: 2)
                 }
             }
-            .frame(height: 6)
+            .frame(height: 4)
         }
     }
     
