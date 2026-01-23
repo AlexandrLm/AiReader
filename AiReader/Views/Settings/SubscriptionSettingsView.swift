@@ -24,6 +24,11 @@ struct SubscriptionSettingsView: View {
                     // Hero Header
                     heroHeader
                     
+                    if !subscriptionManager.isPro {
+                        // Upgrade Button
+                        upgradeButton
+                    }
+                    
                     // Status Section
                     LiquidGlassGroup(title: "Ваш статус") {
                         statusCard
@@ -32,11 +37,6 @@ struct SubscriptionSettingsView: View {
                     // Features Section
                     LiquidGlassGroup(title: "Возможности Pro") {
                         featuresGrid
-                    }
-                    
-                    if !subscriptionManager.isPro {
-                        // Upgrade Button
-                        upgradeButton
                     }
                     
                     // Action Buttons
@@ -91,43 +91,58 @@ struct SubscriptionSettingsView: View {
     
     // MARK: - Hero Header
     
+    // MARK: - Hero Header
+    
     private var heroHeader: some View {
         VStack(spacing: 24) {
             // Refined Crown
             ZStack {
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [.orange.opacity(0.3), .clear],
+                            center: .center,
+                            startRadius: 0,
+                            endRadius: 100
+                        )
+                    )
+                    .frame(width: 200, height: 200)
+                    .blur(radius: 20)
+                
                 Image(systemName: "crown.fill")
                     .font(.system(size: 80))
                     .foregroundStyle(
                         subscriptionManager.isPro
                             ? LinearGradient(
-                                colors: [.yellow, .orange],
+                                colors: [.yellow, .orange, .purple],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
                             : LinearGradient(
-                                colors: [.secondary.opacity(0.3), .secondary.opacity(0.1)],
+                                colors: [.yellow, .orange],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
                     )
-                    .shadow(color: subscriptionManager.isPro ? .yellow.opacity(0.3) : .clear, radius: 20)
+                    .shadow(color: .orange.opacity(0.5), radius: 30, y: 10)
             }
             .padding(.top, 20)
             
-            VStack(spacing: 8) {
+            VStack(spacing: 12) {
                 Text(subscriptionManager.isPro ? "Rune Pro Активен" : "Разблокируйте Rune Pro")
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .font(.system(size: 32, weight: .bold, design: .rounded))
                     .foregroundStyle(.primary)
                 
                 Text(subscriptionManager.isPro
                      ? "Спасибо, что помогаете нам расти! ✨"
-                     : "Читайте без границ с лучшими AI моделями")
+                     : "Полный доступ к AI переводам и премиум возможностям")
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                    .padding(.horizontal, 40)
             }
         }
-        .padding(.bottom, 10)
+        .padding(.bottom, 20)
     }
     
     // MARK: - Status Card
@@ -135,7 +150,7 @@ struct SubscriptionSettingsView: View {
     private var statusCard: some View {
         SettingsRow(
             icon: subscriptionManager.isPro ? "checkmark.seal.fill" : "person.fill",
-            iconColor: subscriptionManager.isPro ? .green : .secondary,
+            iconColor: subscriptionManager.isPro ? .green : .blue,
             title: subscriptionManager.isPro ? "Подписка активна" : "Бесплатный план",
             subtitle: statusSubtitle
         )
@@ -145,7 +160,7 @@ struct SubscriptionSettingsView: View {
         if subscriptionManager.isPro {
             return subscriptionManager.smartRenewalMessage ?? "Все функции доступны"
         } else {
-            return "Смотрите рекламу для энергии"
+            return "Лимитированная энергия и функции"
         }
     }
     
@@ -158,25 +173,33 @@ struct SubscriptionSettingsView: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "sparkles")
-                    .font(.headline)
+                    .font(.title3)
                 Text("Разблокировать всё")
-                    .font(.headline)
+                    .font(.title3)
                     .fontWeight(.bold)
             }
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
-            .frame(height: 56)
+            .frame(height: 60)
             .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Color.blue.gradient)
+                LinearGradient(
+                    colors: [
+                        Color(hex: "FFCC00"), // Gold
+                        Color(hex: "FF9500"), // Orange
+                        Color(hex: "AF52DE")  // Purple
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
             )
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(Color.white.opacity(0.2), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(Color.white.opacity(0.4), lineWidth: 1)
             )
-            .shadow(color: .blue.opacity(0.3), radius: 15, y: 8)
+            .shadow(color: .orange.opacity(0.4), radius: 20, y: 10)
         }
-        .padding(.top, 8)
+        .padding(.top, 16)
     }
 
     private var secondaryButtons: some View {
@@ -208,8 +231,8 @@ struct SubscriptionSettingsView: View {
             SettingsRow(
                 icon: "infinity",
                 iconColor: .orange,
-                title: "Без лимитов",
-                subtitle: "Неограниченная энергия и чтение"
+                title: "Бесконечная энергия",
+                subtitle: "Забудьте об ограничениях и рекламе"
             )
             
             Divider()
@@ -226,20 +249,20 @@ struct SubscriptionSettingsView: View {
                 .padding(.leading, 64)
             
             SettingsRow(
-                icon: "play.slash.fill",
-                iconColor: .blue,
-                title: "Без рекламы",
-                subtitle: "Чистый опыт чтения"
+                icon: "bolt.fill",
+                iconColor: .yellow,
+                title: "Приоритетная очередь",
+                subtitle: "Мгновенные переводы без ожидания"
             )
             
             Divider()
                 .padding(.leading, 64)
             
             SettingsRow(
-                icon: "bolt.fill",
-                iconColor: .green,
-                title: "Высокая скорость",
-                subtitle: "Масштабируемая мощность"
+                icon: "play.slash.fill",
+                iconColor: .red,
+                title: "Без видео рекламы",
+                subtitle: "Только чтение, ничего лишнего"
             )
         }
     }
