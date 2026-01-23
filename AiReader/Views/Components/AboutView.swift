@@ -129,8 +129,16 @@ struct AboutView: View {
     }
     
     private var refinedBackground: some View {
-        Color(uiColor: .systemGroupedBackground)
-            .ignoresSafeArea()
+        ZStack {
+            if #available(iOS 18.0, *) {
+                Rectangle()
+                    .glassEffect(.regular, in: Rectangle())
+            } else {
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+            }
+        }
+        .ignoresSafeArea()
     }
     
     private var headerSection: some View {
