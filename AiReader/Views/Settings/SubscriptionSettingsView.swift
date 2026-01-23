@@ -79,51 +79,14 @@ struct SubscriptionSettingsView: View {
         } message: {
             Text(restoreMessage)
         }
+        .preferredColorScheme(.dark)
     }
     
     // MARK: - Background
     
     private var backgroundView: some View {
-        ZStack {
-            Color(uiColor: .systemGroupedBackground)
-                .ignoresSafeArea()
-            
-            GeometryReader { proxy in
-                let size = proxy.size
-                
-                // Animated gradient orbs
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                subscriptionManager.isPro ? .yellow.opacity(0.3) : .blue.opacity(0.2),
-                                .clear
-                            ],
-                            center: .center,
-                            startRadius: 0,
-                            endRadius: size.width * 0.6
-                        )
-                    )
-                    .frame(width: size.width * 1.2)
-                    .position(x: size.width * 0.8, y: -size.height * 0.1)
-                    .blur(radius: 60)
-                    .animation(.easeInOut(duration: 4).repeatForever(autoreverses: true), value: animateHeader)
-                
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [.purple.opacity(0.15), .clear],
-                            center: .center,
-                            startRadius: 0,
-                            endRadius: size.width * 0.5
-                        )
-                    )
-                    .frame(width: size.width)
-                    .position(x: size.width * 0.2, y: size.height * 0.5)
-                    .blur(radius: 50)
-            }
+        Color.black
             .ignoresSafeArea()
-        }
     }
     
     // MARK: - Hero Header
@@ -451,7 +414,7 @@ struct SubscriptionSettingsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .fill(Color.white.opacity(0.05))
         )
         .padding(.top, 8)
     }
@@ -578,11 +541,11 @@ private struct SecondaryActionButton: View {
             .frame(height: 48)
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                    .fill(Color.white.opacity(0.05))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Color.primary.opacity(0.05), lineWidth: 1)
+                    .stroke(Color.white.opacity(0.1), lineWidth: 1)
             )
         }
     }
