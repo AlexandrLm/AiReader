@@ -109,10 +109,9 @@ struct AboutView: View {
                     Button {
                         dismiss()
                     } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .symbolRenderingMode(.hierarchical)
+                        Image(systemName: "xmark")
                             .foregroundStyle(.secondary)
-                            .font(.title2)
+                            .font(.system(size: 18, weight: .bold))
                     }
                 }
             }
