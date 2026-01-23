@@ -120,7 +120,14 @@ struct LibraryView: View {
             .searchable(text: $searchText, prompt: "Поиск книги или автора...")
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    RuneLogoView(size: 24)
+                    Button {
+                        Haptics.light()
+                        showAbout.toggle()
+                    } label: {
+                        RuneLogoView(size: 38)
+                            .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
+                    }
+                    .buttonStyle(.plain)
                 }
                 
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
@@ -129,10 +136,7 @@ struct LibraryView: View {
                             .foregroundStyle(subscriptionManager.isPro ? .yellow : .primary)
                     }
                     
-                    Button { showAbout.toggle() } label: {
-                        Label("Инфо", systemImage: "info.circle")
-                    }
-                    
+
                     Button { showFileImporter = true } label: {
                         Label("Добавить", systemImage: "plus")
                     }
@@ -228,13 +232,21 @@ private extension LibraryView {
                         }
                     } label: {
                         Text(filter.rawValue)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
+                            .font(.system(.subheadline, design: .rounded))
+                            .fontWeight(selectedFilter == filter ? .bold : .medium)
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 10)
+                            .background(
+                                Capsule()
+                                    .fill(selectedFilter == filter ? Color.blue : Color.primary.opacity(0.06))
+                            )
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(selectedFilter == filter ? .white.opacity(0.2) : .clear, lineWidth: 1)
+                            )
                     }
-                    .tint(selectedFilter == filter ? .blue : Color.clear)
-                    .foregroundColor(selectedFilter == filter ? .white : .primary)
-                    .clipShape(Capsule())
-                    .liquidGlass(cornerRadius: 20, highlightOpacity: 0.2)
+                    .buttonStyle(.plain)
+                    .liquidGlass(cornerRadius: 100, highlightOpacity: selectedFilter == filter ? 0.3 : 0.1)
                 }
             }
             .padding(.horizontal)
