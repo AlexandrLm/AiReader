@@ -197,30 +197,40 @@ struct AboutDetailsView: View {
                 }
                 .multilineTextAlignment(.center)
                 
-                // Simplified List without Cards
+                // Features Section
                 VStack(spacing: 32) {
-                    StoryHelper.FeatureCard(
-                        icon: "wand.and.stars",
-                        color: .indigo,
-                        title: "AI-перевод",
-                        description: "Понимание контекста и игры слов. Читайте зарубежных авторов в оригинале, сохраняя атмосферу произведения."
-                    )
-                    
-                    StoryHelper.FeatureCard(
-                        icon: "books.vertical.fill",
-                        color: .orange,
-                        title: "Библиотека",
-                        description: "Поддержка FB2, EPUB и TXT. Умная каталогизация и мгновенный доступ к вашей коллекции книг."
-                    )
-                    
-                    StoryHelper.FeatureCard(
-                        icon: "textformat.size",
-                        color: .teal,
-                        title: "Комфорт",
-                        description: "Настраиваемая типографика, сепия и тёмная тема. Вашим глазам будет комфортно даже после 500 страниц."
-                    )
+                    LiquidGlassGroup(title: "Функции") {
+                        VStack(spacing: 0) {
+                            StoryHelper.FeatureCard(
+                                icon: "wand.and.stars",
+                                color: .indigo,
+                                title: "AI-перевод",
+                                description: "Понимание контекста и игры слов. Читайте зарубежных авторов в оригинале, сохраняя атмосферу произведения."
+                            )
+                            
+                            Divider()
+                                .padding(.leading, 76)
+                            
+                            StoryHelper.FeatureCard(
+                                icon: "books.vertical.fill",
+                                color: .orange,
+                                title: "Библиотека",
+                                description: "Поддержка FB2, EPUB и TXT. Умная каталогизация и мгновенный доступ к вашей коллекции книг."
+                            )
+                            
+                            Divider()
+                                .padding(.leading, 76)
+                            
+                            StoryHelper.FeatureCard(
+                                icon: "textformat.size",
+                                color: .teal,
+                                title: "Комфорт",
+                                description: "Настраиваемая типографика, сепия и тёмная тема. Вашим глазам будет комфортно даже после 500 страниц."
+                            )
+                        }
+                    }
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal)
                 
                 VStack(spacing: 12) {
                     Text("Сделано с ❤️ Командой Rune")
@@ -235,7 +245,7 @@ struct AboutDetailsView: View {
                 .padding(.bottom, 60)
             }
         }
-        .background(Color.black)
+        .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -313,35 +323,45 @@ struct UserGuideView: View {
                     }
                 }
                 
-                // Features without Cards
+                // Features Section
                 VStack(spacing: 32) {
-                    StoryHelper.FeatureCard(
-                        icon: "bolt.fill",
-                        color: .yellow,
-                        title: "Энергия",
-                        description: "1 единица ≈ 300 символов. Восстанавливается сама (+5 в час). Лимит: 100 единиц."
-                    )
-                    
-                    StoryHelper.FeatureCard(
-                        icon: "gift.fill",
-                        color: .pink,
-                        title: "Бонусы",
-                        description: "Получайте +20 энергии ежедневно за вход или +50 за просмотр рекламы."
-                    )
-                    
-                    StoryHelper.FeatureCard(
-                        icon: "crown.fill",
-                        color: .purple,
-                        title: "Rune Pro",
-                        description: "Никаких лимитов. Бесконечная энергия и лучшие модели искусственного интеллекта."
-                    )
+                    LiquidGlassGroup(title: "Механики") {
+                        VStack(spacing: 0) {
+                            StoryHelper.FeatureCard(
+                                icon: "bolt.fill",
+                                color: .yellow,
+                                title: "Энергия",
+                                description: "1 единица ≈ 300 символов. Восстанавливается сама (+5 в час). Лимит: 100 единиц."
+                            )
+                            
+                            Divider()
+                                .padding(.leading, 76)
+                            
+                            StoryHelper.FeatureCard(
+                                icon: "gift.fill",
+                                color: .pink,
+                                title: "Бонусы",
+                                description: "Получайте +20 энергии ежедневно за вход или +50 за просмотр рекламы."
+                            )
+                            
+                            Divider()
+                                .padding(.leading, 76)
+                            
+                            StoryHelper.FeatureCard(
+                                icon: "crown.fill",
+                                color: .purple,
+                                title: "Rune Pro",
+                                description: "Никаких лимитов. Бесконечная энергия и лучшие модели искусственного интеллекта."
+                            )
+                        }
+                    }
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal)
                 
                 Spacer(minLength: 40)
             }
         }
-        .background(Color.black)
+        .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .navigationBarTitleDisplayMode(.inline)
     }

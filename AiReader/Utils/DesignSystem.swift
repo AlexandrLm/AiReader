@@ -102,10 +102,10 @@ struct LiquidGlassModifier: ViewModifier {
                         .strokeBorder(
                             LinearGradient(
                                 stops: [
-                                    .init(color: .white.opacity(opacity * 0.4), location: 0),
-                                    .init(color: .white.opacity(opacity * 0.1), location: 0.2),
+                                    .init(color: .white.opacity(opacity * 0.2), location: 0),
+                                    .init(color: .white.opacity(opacity * 0.05), location: 0.2),
                                     .init(color: .clear, location: 0.5),
-                                    .init(color: .black.opacity(opacity * 0.2), location: 1)
+                                    .init(color: .black.opacity(opacity * 0.1), location: 1)
                                 ],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
@@ -123,10 +123,10 @@ struct LiquidGlassModifier: ViewModifier {
                         .strokeBorder(
                             LinearGradient(
                                 stops: [
-                                    .init(color: .white.opacity(opacity * 0.3), location: 0),
-                                    .init(color: .white.opacity(opacity * 0.05), location: 0.3),
+                                    .init(color: .white.opacity(opacity * 0.15), location: 0),
+                                    .init(color: .white.opacity(opacity * 0.02), location: 0.3),
                                     .init(color: .clear, location: 0.5),
-                                    .init(color: .black.opacity(opacity * 0.1), location: 1)
+                                    .init(color: .black.opacity(opacity * 0.05), location: 1)
                                 ],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing

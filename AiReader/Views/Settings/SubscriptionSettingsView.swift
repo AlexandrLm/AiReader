@@ -12,12 +12,6 @@ struct SubscriptionSettingsView: View {
     @State private var showPaywall = false
     @State private var showRestoreAlert = false
     @State private var restoreMessage = ""
-    
-    // Animation states
-    @State private var animateHeader = false
-    @State private var animateFeatures = false
-    @State private var shimmerOffset: CGFloat = -200
-    @State private var pulseScale: CGFloat = 1.0
     @State private var showConfetti = false
     
     var body: some View {
@@ -30,18 +24,25 @@ struct SubscriptionSettingsView: View {
                     // Hero Header
                     heroHeader
                     
-                    // Status Card
-                    statusCard
-                        .offset(y: animateHeader ? 0 : 30)
-                        .opacity(animateHeader ? 1 : 0)
+                    // Status Section
+                    LiquidGlassGroup(title: "Ваш статус") {
+                        statusCard
+                    }
+                    
+                    // Features Section
+                    LiquidGlassGroup(title: "Возможности Pro") {
+                        featuresGrid
+                    }
+                    
+                    if !subscriptionManager.isPro {
+                        // Upgrade Button
+                        upgradeButton
+                    }
                     
                     // Action Buttons
-                    actionButtons
-                        .offset(y: animateHeader ? 0 : 40)
-                        .opacity(animateHeader ? 1 : 0)
-                    
-                    // Features Grid
-                    featuresSection
+                    HStack(spacing: 12) {
+                        secondaryButtons
+                    }
                     
                     // Footer
                     footerSection
@@ -62,9 +63,8 @@ struct SubscriptionSettingsView: View {
                     .allowsHitTesting(false)
             }
         }
-        .navigationTitle("Подписка")
+        .navigationTitle("Rune Pro")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear(perform: startAnimations)
         .revenueCatPaywallSheet(isPresented: $showPaywall) { customerInfo in
             if customerInfo.entitlements[RevenueCatSubscriptionManager.proEntitlementID]?.isActive == true {
                 triggerConfetti()
@@ -92,231 +92,110 @@ struct SubscriptionSettingsView: View {
     // MARK: - Hero Header
     
     private var heroHeader: some View {
-        VStack(spacing: 16) {
-            // Animated Crown
+        VStack(spacing: 24) {
+            // Refined Crown
             ZStack {
-                // Glow effect for Pro users
-                if subscriptionManager.isPro {
-                    Circle()
-                        .fill(.yellow.opacity(0.3))
-                        .frame(width: 140, height: 140)
-                        .blur(radius: 30)
-                        .scaleEffect(pulseScale)
-                }
-                
-                // Crown with 3D effect
-                ZStack {
-                    // Shadow base
-                    Image(systemName: "crown.fill")
-                        .font(.system(size: 70))
-                        .foregroundStyle(.black.opacity(0.2))
-                        .offset(y: 5)
-                        .blur(radius: 5)
-                    
-                    // Main crown
-                    Image(systemName: "crown.fill")
-                        .font(.system(size: 70))
-                        .foregroundStyle(
-                            subscriptionManager.isPro
-                                ? LinearGradient(
-                                    colors: [.yellow, .orange, .yellow.opacity(0.8)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                                : LinearGradient(
-                                    colors: [.gray.opacity(0.4), .gray.opacity(0.2)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                        )
-                        .shadow(color: subscriptionManager.isPro ? .yellow.opacity(0.5) : .clear, radius: 10)
-                }
-                .scaleEffect(animateHeader ? 1 : 0.7)
-                .rotationEffect(.degrees(animateHeader ? 0 : -10))
+                Image(systemName: "crown.fill")
+                    .font(.system(size: 80))
+                    .foregroundStyle(
+                        subscriptionManager.isPro
+                            ? LinearGradient(
+                                colors: [.yellow, .orange],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                            : LinearGradient(
+                                colors: [.secondary.opacity(0.3), .secondary.opacity(0.1)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                    )
+                    .shadow(color: subscriptionManager.isPro ? .yellow.opacity(0.3) : .clear, radius: 20)
             }
+            .padding(.top, 20)
             
-            // Title
-            Text(subscriptionManager.isPro ? "Rune Pro" : "Станьте Pro")
-                .font(.system(size: 32, weight: .bold, design: .rounded))
-                .foregroundStyle(
-                    subscriptionManager.isPro
-                        ? LinearGradient(colors: [.yellow, .orange], startPoint: .leading, endPoint: .trailing)
-                        : LinearGradient(colors: [.primary, .primary], startPoint: .leading, endPoint: .trailing)
-                )
-            
-            // Subtitle
-            Text(subscriptionManager.isPro
-                 ? "Спасибо за поддержку! 💛"
-                 : "Разблокируйте весь потенциал Rune")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+            VStack(spacing: 8) {
+                Text(subscriptionManager.isPro ? "Rune Pro Активен" : "Разблокируйте Rune Pro")
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .foregroundStyle(.primary)
+                
+                Text(subscriptionManager.isPro
+                     ? "Спасибо, что помогаете нам расти! ✨"
+                     : "Читайте без границ с лучшими AI моделями")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
         }
-        .padding(.top, 20)
-        .scaleEffect(animateHeader ? 1 : 0.9)
-        .opacity(animateHeader ? 1 : 0)
+        .padding(.bottom, 10)
     }
     
     // MARK: - Status Card
     
     private var statusCard: some View {
-        VStack(spacing: 16) {
-            HStack {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        // Status indicator
-                        Circle()
-                            .fill(subscriptionManager.isPro ? .green : .orange)
-                            .frame(width: 10, height: 10)
-                            .overlay(
-                                Circle()
-                                    .stroke(subscriptionManager.isPro ? .green.opacity(0.3) : .orange.opacity(0.3), lineWidth: 3)
-                                    .scaleEffect(pulseScale)
-                            )
-                        
-                        Text(subscriptionManager.isPro ? "Активна" : "Бесплатный план")
-                            .font(.headline)
-                            .fontWeight(.semibold)
-                    }
-                    
-                    // Subscription details
-                    if subscriptionManager.isPro {
-                        if let renewalMessage = subscriptionManager.smartRenewalMessage {
-                            HStack(spacing: 4) {
-                                Image(systemName: "calendar")
-                                    .font(.caption)
-                                Text(renewalMessage)
-                                    .font(.caption)
-                            }
-                            .foregroundStyle(subscriptionManager.isSubscriptionExpiringSoon ? .orange : .secondary)
-                        }
-                        
-                        if let typeName = subscriptionManager.subscriptionTypeDisplayName {
-                            Text("Тариф: \(typeName)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    } else {
-                        Text("Ограниченный функционал")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                
-                Spacer()
-                
-                // Pro badge or upgrade hint
-                if subscriptionManager.isPro {
-                    Image(systemName: "checkmark.seal.fill")
-                        .font(.title)
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [.green, .mint],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                } else {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.title)
-                        .foregroundStyle(.blue)
-                }
-            }
+        SettingsRow(
+            icon: subscriptionManager.isPro ? "checkmark.seal.fill" : "person.fill",
+            iconColor: subscriptionManager.isPro ? .green : .secondary,
+            title: subscriptionManager.isPro ? "Подписка активна" : "Бесплатный план",
+            subtitle: statusSubtitle
+        )
+    }
+    
+    private var statusSubtitle: String {
+        if subscriptionManager.isPro {
+            return subscriptionManager.smartRenewalMessage ?? "Все функции доступны"
+        } else {
+            return "Смотрите рекламу для энергии"
         }
-        .padding(20)
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .shadow(color: .black.opacity(0.05), radius: 15, y: 5)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(
-                    LinearGradient(
-                        colors: subscriptionManager.isPro
-                            ? [.yellow.opacity(0.3), .orange.opacity(0.1)]
-                            : [.white.opacity(0.3), .white.opacity(0.1)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1
-                )
-        )
     }
     
     // MARK: - Action Buttons
     
-    private var actionButtons: some View {
-        VStack(spacing: 12) {
-            if !subscriptionManager.isPro {
-                // Upgrade button with shimmer
-                Button {
-                    Haptics.medium()
-                    showPaywall = true
-                } label: {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [.blue, .purple],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                        
-                        // Shimmer effect
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        .clear,
-                                        .white.opacity(0.3),
-                                        .clear
-                                    ],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                            .offset(x: shimmerOffset)
-                            .mask(
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            )
-                        
-                        HStack(spacing: 10) {
-                            Image(systemName: "sparkles")
-                                .font(.title3)
-                            Text("Перейти на Pro")
-                                .font(.headline)
-                                .fontWeight(.bold)
-                        }
-                        .foregroundColor(.white)
-                    }
-                    .frame(height: 56)
-                    .shadow(color: .blue.opacity(0.4), radius: 15, y: 8)
-                }
-                .scaleEffect(pulseScale * 0.98 + 0.02)
+    private var upgradeButton: some View {
+        Button {
+            Haptics.medium()
+            showPaywall = true
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "sparkles")
+                    .font(.headline)
+                Text("Разблокировать всё")
+                    .font(.headline)
+                    .fontWeight(.bold)
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .frame(height: 56)
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Color.blue.gradient)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(Color.white.opacity(0.2), lineWidth: 1)
+            )
+            .shadow(color: .blue.opacity(0.3), radius: 15, y: 8)
+        }
+        .padding(.top, 8)
+    }
+
+    private var secondaryButtons: some View {
+        Group {
+            SecondaryActionButton(
+                icon: "arrow.clockwise",
+                title: "Восстановить"
+            ) {
+                Haptics.light()
+                Task { await restorePurchases() }
             }
             
-            // Secondary buttons
-            HStack(spacing: 12) {
-                // Restore button
+            if subscriptionManager.isPro {
                 SecondaryActionButton(
-                    icon: "arrow.clockwise",
-                    title: "Восстановить"
+                    icon: "gear",
+                    title: "Управление"
                 ) {
                     Haptics.light()
-                    Task { await restorePurchases() }
-                }
-                
-                if subscriptionManager.isPro {
-                    // Manage subscription
-                    SecondaryActionButton(
-                        icon: "gear",
-                        title: "Управление"
-                    ) {
-                        Haptics.light()
-                        UIApplication.shared.open(subscriptionManager.managementURL)
-                    }
+                    UIApplication.shared.open(subscriptionManager.managementURL)
                 }
             }
         }
@@ -324,57 +203,45 @@ struct SubscriptionSettingsView: View {
     
     // MARK: - Features Section
     
-    private var featuresSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Возможности Pro")
-                .font(.title3)
-                .fontWeight(.bold)
-                .padding(.leading, 4)
+    private var featuresGrid: some View {
+        VStack(spacing: 0) {
+            SettingsRow(
+                icon: "infinity",
+                iconColor: .orange,
+                title: "Без лимитов",
+                subtitle: "Неограниченная энергия и чтение"
+            )
             
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
-                FeatureCard(
-                    icon: "infinity",
-                    title: "Без лимитов",
-                    description: "Неограниченные переводы без рекламы",
-                    gradient: [.orange, .yellow],
-                    delay: 0.0,
-                    animate: animateFeatures
-                )
-                
-                FeatureCard(
-                    icon: "brain.head.profile",
-                    title: "AI+",
-                    description: "Премиальная AI модель для лучшего качества",
-                    gradient: [.purple, .pink],
-                    delay: 0.1,
-                    animate: animateFeatures
-                )
-                
-                FeatureCard(
-                    icon: "play.slash.fill",
-                    title: "Без рекламы",
-                    description: "Чтение без прерываний",
-                    gradient: [.blue, .cyan],
-                    delay: 0.2,
-                    animate: animateFeatures
-                )
-                
-                FeatureCard(
-                    icon: "bolt.fill",
-                    title: "Приоритет",
-                    description: "Быстрая обработка запросов",
-                    gradient: [.green, .mint],
-                    delay: 0.3,
-                    animate: animateFeatures
-                )
-            }
+            Divider()
+                .padding(.leading, 64)
             
-            // Free tier info
-            if !subscriptionManager.isPro {
-                freeUserInfo
-            }
+            SettingsRow(
+                icon: "brain.head.profile",
+                iconColor: .purple,
+                title: "Премиум AI",
+                subtitle: "Лучшие модели для перевода"
+            )
+            
+            Divider()
+                .padding(.leading, 64)
+            
+            SettingsRow(
+                icon: "play.slash.fill",
+                iconColor: .blue,
+                title: "Без рекламы",
+                subtitle: "Чистый опыт чтения"
+            )
+            
+            Divider()
+                .padding(.leading, 64)
+            
+            SettingsRow(
+                icon: "bolt.fill",
+                iconColor: .green,
+                title: "Высокая скорость",
+                subtitle: "Масштабируемая мощность"
+            )
         }
-        .padding(.top, 8)
     }
     
     // MARK: - Free User Info
@@ -472,25 +339,7 @@ struct SubscriptionSettingsView: View {
     // MARK: - Animations
     
     private func startAnimations() {
-        // Header animation
-        withAnimation(.spring(response: 0.7, dampingFraction: 0.7)) {
-            animateHeader = true
-        }
-        
-        // Features stagger animation
-        withAnimation(.spring(response: 0.6, dampingFraction: 0.8).delay(0.3)) {
-            animateFeatures = true
-        }
-        
-        // Pulse animation
-        withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
-            pulseScale = 1.05
-        }
-        
-        // Shimmer animation
-        withAnimation(.linear(duration: 2).repeatForever(autoreverses: false)) {
-            shimmerOffset = 400
-        }
+        // Reduced to only essential haptics or small reveals if needed
     }
     
     private func triggerConfetti() {
@@ -553,65 +402,6 @@ private struct SecondaryActionButton: View {
 
 // MARK: - Feature Card
 
-private struct FeatureCard: View {
-    let icon: String
-    let title: String
-    let description: String
-    let gradient: [Color]
-    let delay: Double
-    let animate: Bool
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Icon with gradient background
-            ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: gradient,
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 44, height: 44)
-                
-                Image(systemName: icon)
-                    .font(.title3)
-                    .foregroundColor(.white)
-            }
-            .shadow(color: gradient[0].opacity(0.3), radius: 8, y: 4)
-            
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.primary)
-                
-                Text(description)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .frame(height: 160)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(.ultraThinMaterial)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.white.opacity(0.2), lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(0.03), radius: 10, y: 5)
-        .opacity(animate ? 1 : 0)
-        .offset(y: animate ? 0 : 30)
-        .animation(.spring(response: 0.6, dampingFraction: 0.8).delay(delay), value: animate)
-    }
-}
 
 // MARK: - Confetti View
 
