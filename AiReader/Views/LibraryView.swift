@@ -213,7 +213,6 @@ private extension LibraryView {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 24) {
                 filterChips
-                heroSection
                 librarySection
             }
             .padding(.top, 8)
@@ -254,25 +253,6 @@ private extension LibraryView {
         }
     }
     
-    @ViewBuilder
-    var heroSection: some View {
-        if searchText.isEmpty,
-           selectedFilter == .all || selectedFilter == .reading,
-           let lastBook = recentlyReadBook {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Продолжить чтение")
-                    .font(.title3)
-                    .fontWeight(.bold)
-                    .padding(.horizontal)
-                    .opacity(0.8)
-                
-                NavigationLink(destination: ReaderView(book: lastBook)) {
-                    HeroBookCard(book: lastBook)
-                }
-                .buttonStyle(ScaleButtonStyle())
-            }
-        }
-    }
     
     var librarySection: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -315,8 +295,9 @@ private extension LibraryView {
         
         LazyVStack(spacing: 12) {
             ForEach(books) { book in
+                let isRecent = book.id == recentlyReadBook?.id
                 NavigationLink(destination: ReaderView(book: book)) {
-                    BookListItem(book: book)
+                    BookListItem(book: book, showContinueBadge: isRecent)
                 }
                 .buttonStyle(ScaleButtonStyle())
                 .contextMenu {
@@ -470,16 +451,12 @@ private extension LibraryView {
     }
 }
 
-// MARK: - HeroBookCard
-
-// MARK: - HeroBookCard
-
 // MARK: - BookCard (Unified)
 
 struct BookCard: View {
     @Environment(\.colorScheme) private var colorScheme
     let book: Book
-    var isHero: Bool = false
+    var showContinueBadge: Bool = false
     
     var body: some View {
         HStack(spacing: 0) {
@@ -503,13 +480,15 @@ struct BookCard: View {
                     
                     Spacer(minLength: 4)
                     
-                    if book.progress > 0 || isHero {
+                    Spacer(minLength: 4)
+                    
+                    if book.progress > 0 || showContinueBadge {
                         progressSection
                     }
                 }
                 .padding(.vertical, 12)
                 
-                if !isHero {
+                if !showContinueBadge {
                     Spacer()
                     
                     if book.isFinished {
@@ -523,17 +502,17 @@ struct BookCard: View {
         }
         .background(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(isHero ? Color.blue.opacity(0.05) : Color.primary.opacity(0.03))
+                .fill(Color.primary.opacity(0.03))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .strokeBorder(
-                    isHero ? Color.blue.opacity(0.3) : Color.primary.opacity(0.06),
-                    lineWidth: isHero ? 1.5 : 1
+                    Color.primary.opacity(0.06),
+                    lineWidth: 1
                 )
         )
         .shadow(
-            color: isHero ? (colorScheme == .dark ? Color.white.opacity(0.2) : Color.black.opacity(0.1)) : .clear,
+            color: .clear,
             radius: 12, x: 0, y: 6
         )
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -545,21 +524,21 @@ struct BookCard: View {
                 Text("\(Int(book.progress * 100))%")
                     .font(.system(.caption2, design: .rounded))
                     .fontWeight(.bold)
-                    .foregroundColor(.blue)
+                    .foregroundColor(.primary)
                 
                 Spacer()
                 
-                if isHero {
+                if showContinueBadge {
                     HStack(spacing: 4) {
                         Image(systemName: "play.fill")
                             .font(.system(size: 8, weight: .bold))
                         Text("Продолжить")
                             .font(.system(size: 9, weight: .black))
                     }
-                    .foregroundColor(.blue)
+                    .foregroundColor(.primary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(Color.blue.opacity(0.1))
+                    .background(Color.primary.opacity(0.1))
                     .clipShape(Capsule())
                 }
             }
@@ -567,10 +546,10 @@ struct BookCard: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color.blue.opacity(0.1))
+                        .fill(Color.primary.opacity(0.1))
                     
                     Capsule()
-                        .fill(Color.blue)
+                        .fill(Color.primary)
                         .frame(width: geo.size.width * book.progress)
                 }
             }
@@ -579,28 +558,13 @@ struct BookCard: View {
     }
 }
 
-struct HeroBookCard: View {
-    let book: Book
-    @State private var isAppearing = false
-    
-    var body: some View {
-        BookCard(book: book, isHero: true)
-            .padding(.horizontal)
-            .scaleEffect(isAppearing ? 1.0 : 0.98)
-            .opacity(isAppearing ? 1.0 : 0)
-            .onAppear {
-                withAnimation(.easeOut(duration: 0.3)) {
-                    isAppearing = true
-                }
-            }
-    }
-}
 
 struct BookListItem: View {
     let book: Book
+    var showContinueBadge: Bool = false
     
     var body: some View {
-        BookCard(book: book, isHero: false)
+        BookCard(book: book, showContinueBadge: showContinueBadge)
     }
 }
 
