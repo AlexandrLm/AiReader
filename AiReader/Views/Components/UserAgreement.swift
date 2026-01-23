@@ -264,7 +264,8 @@ struct UserAgreementView: View {
         }
         .navigationTitle("Соглашение")
         .navigationBarTitleDisplayMode(.inline)
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(Color.black)
+        .preferredColorScheme(.dark)
     }
 }
 
@@ -473,7 +474,7 @@ struct DataCollectionItem: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .fill(Color.white.opacity(0.05))
         )
     }
 }

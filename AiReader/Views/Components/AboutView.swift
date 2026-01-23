@@ -99,7 +99,9 @@ struct AboutView: View {
                     .padding(.top, 20)
                     .padding(.bottom, 40)
                 }
+                .buttonStyle(.plain)
             }
+            .tint(.white)
             .navigationTitle("Rune")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
