@@ -474,35 +474,13 @@ private extension LibraryView {
 
 // MARK: - HeroBookCard
 
-struct HeroBookCard: View {
+// MARK: - BookCard (Unified)
+
+struct BookCard: View {
     let book: Book
-    @EnvironmentObject private var bookManager: BookManager
-    @State private var gradientColors: (start: Color, end: Color) = (.blue.opacity(0.6), .purple.opacity(0.6))
-    @State private var isAppearing = false
+    var isHero: Bool = false
     
     var body: some View {
-        cardContent
-            .background(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
-                    .shadow(color: .black.opacity(0.05), radius: 10, y: 5)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-            )
-            .padding(.horizontal)
-            .scaleEffect(isAppearing ? 1.0 : 0.98)
-            .opacity(isAppearing ? 1.0 : 0)
-            .task(id: book.id) {
-                await updateGradient()
-                withAnimation(.easeOut(duration: 0.3)) {
-                    isAppearing = true
-                }
-            }
-    }
-    
-    private var cardContent: some View {
         HStack(spacing: 16) {
             BookCoverView(book: book, size: CGSize(width: 50, height: 75))
                 .shadow(color: .black.opacity(0.1), radius: 5, y: 3)
@@ -510,13 +488,13 @@ struct HeroBookCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(book.title)
-                        .font(.system(.subheadline, design: .rounded))
+                        .font(.system(.headline, design: .rounded))
                         .fontWeight(.bold)
                         .foregroundColor(.primary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                     
                     Text(book.author)
-                        .font(.system(.caption2, design: .rounded))
+                        .font(.system(.subheadline, design: .rounded))
                         .fontWeight(.medium)
                         .foregroundColor(.secondary)
                         .lineLimit(1)
@@ -524,11 +502,31 @@ struct HeroBookCard: View {
                 
                 Spacer(minLength: 4)
                 
-                progressSection
+                if book.progress > 0 || isHero {
+                    progressSection
+                }
             }
             .padding(.vertical, 2)
+            
+            if !isHero {
+                Spacer()
+                
+                if book.isFinished {
+                    Image(systemName: "checkmark.seal.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(.blue)
+                }
+            }
         }
         .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(Color.primary.opacity(0.03))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+        )
     }
     
     private var progressSection: some View {
@@ -541,17 +539,19 @@ struct HeroBookCard: View {
                 
                 Spacer()
                 
-                HStack(spacing: 4) {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 8, weight: .bold))
-                    Text("Продолжить")
-                        .font(.system(size: 9, weight: .black))
+                if isHero {
+                    HStack(spacing: 4) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 8, weight: .bold))
+                        Text("Продолжить")
+                            .font(.system(size: 9, weight: .black))
+                    }
+                    .foregroundColor(.blue)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.blue.opacity(0.1))
+                    .clipShape(Capsule())
                 }
-                .foregroundColor(.blue)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(Color.blue.opacity(0.1))
-                .clipShape(Capsule())
             }
             
             GeometryReader { geo in
@@ -564,113 +564,33 @@ struct HeroBookCard: View {
                         .frame(width: geo.size.width * book.progress)
                 }
             }
-            .frame(height: 4)
-        }
-    }
-    
-    private func updateGradient() async {
-        // Always call loadCover(for:) on the main actor
-        let image = bookManager.loadCover(for: book)
-        if let image,
-           let avgColor = image.averageColor() {
-            withAnimation(.easeInOut(duration: 0.5)) {
-                gradientColors = (Color(avgColor).opacity(0.85), Color(avgColor).opacity(0.5))
-            }
-        } else {
-            let gradient = CoverGradient.generate(for: book)
-            withAnimation {
-                gradientColors = (gradient.start, gradient.end)
-            }
+            .frame(height: 3)
         }
     }
 }
 
-// MARK: - BookGridItem
-
-
-// MARK: - BookListItem
+struct HeroBookCard: View {
+    let book: Book
+    @State private var isAppearing = false
+    
+    var body: some View {
+        BookCard(book: book, isHero: true)
+            .padding(.horizontal)
+            .scaleEffect(isAppearing ? 1.0 : 0.98)
+            .opacity(isAppearing ? 1.0 : 0)
+            .onAppear {
+                withAnimation(.easeOut(duration: 0.3)) {
+                    isAppearing = true
+                }
+            }
+    }
+}
 
 struct BookListItem: View {
     let book: Book
     
     var body: some View {
-        HStack(spacing: 16) {
-            // Увеличенная обложка
-            BookCoverView(book: book, size: CGSize(width: 70, height: 105))
-                .shadow(color: .black.opacity(0.15), radius: 6, y: 3)
-            
-            VStack(alignment: .leading, spacing: 8) {
-                // Название книги
-                Text(book.title)
-                    .font(.system(.headline, design: .rounded))
-                    .fontWeight(.bold)
-                    .foregroundColor(.primary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                
-                // Автор
-                Text(book.author)
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                
-                Spacer()
-                
-                // Прогресс
-                if book.progress > 0 {
-                    HStack(spacing: 10) {
-                        // Кастомный прогресс-бар
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule()
-                                    .fill(Color.blue.opacity(0.15))
-                                
-                                Capsule()
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [.blue, .blue.opacity(0.7)],
-                                            startPoint: .leading,
-                                            endPoint: .trailing
-                                        )
-                                    )
-                                    .frame(width: geo.size.width * book.progress)
-                            }
-                        }
-                        .frame(height: 6)
-                        .frame(maxWidth: 100)
-                        
-                        Text("\(Int(book.progress * 100))%")
-                            .font(.caption.bold())
-                            .foregroundColor(.blue)
-                            .monospacedDigit()
-                    }
-                }
-            }
-            .padding(.vertical, 4)
-            
-            Spacer()
-            
-            // Статус
-            VStack {
-                if book.isFinished {
-                    Image(systemName: "checkmark.seal.fill")
-                        .font(.title2)
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [.green, .mint],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                } else {
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundColor(.secondary.opacity(0.5))
-                }
-            }
-        }
-        .padding(14)
-        .liquidGlass(cornerRadius: 18)
+        BookCard(book: book, isHero: false)
     }
 }
 
