@@ -477,56 +477,66 @@ private extension LibraryView {
 // MARK: - BookCard (Unified)
 
 struct BookCard: View {
+    @Environment(\.colorScheme) private var colorScheme
     let book: Book
     var isHero: Bool = false
     
     var body: some View {
-        HStack(spacing: 16) {
-            BookCoverView(book: book, size: CGSize(width: 50, height: 75))
-                .shadow(color: .black.opacity(0.1), radius: 5, y: 3)
+        HStack(spacing: 0) {
+            BookCoverView(book: book, size: CGSize(width: 96, height: 144))
             
-            VStack(alignment: .leading, spacing: 4) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(book.title)
-                        .font(.system(.headline, design: .rounded))
-                        .fontWeight(.bold)
-                        .foregroundColor(.primary)
-                        .lineLimit(2)
+            HStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(book.title)
+                            .font(.system(.headline, design: .rounded))
+                            .fontWeight(.bold)
+                            .foregroundColor(.primary)
+                            .lineLimit(2)
+                        
+                        Text(book.author)
+                            .font(.system(.subheadline, design: .rounded))
+                            .fontWeight(.medium)
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                    }
                     
-                    Text(book.author)
-                        .font(.system(.subheadline, design: .rounded))
-                        .fontWeight(.medium)
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    
+                    if book.progress > 0 || isHero {
+                        progressSection
+                    }
                 }
+                .padding(.vertical, 12)
                 
-                Spacer(minLength: 4)
-                
-                if book.progress > 0 || isHero {
-                    progressSection
-                }
-            }
-            .padding(.vertical, 2)
-            
-            if !isHero {
-                Spacer()
-                
-                if book.isFinished {
-                    Image(systemName: "checkmark.seal.fill")
-                        .font(.subheadline)
-                        .foregroundStyle(.blue)
+                if !isHero {
+                    Spacer()
+                    
+                    if book.isFinished {
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(.blue)
+                    }
                 }
             }
+            .padding(.horizontal, 16)
         }
-        .padding(12)
         .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(Color.primary.opacity(0.03))
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(isHero ? Color.blue.opacity(0.05) : Color.primary.opacity(0.03))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(
+                    isHero ? Color.blue.opacity(0.3) : Color.primary.opacity(0.06),
+                    lineWidth: isHero ? 1.5 : 1
+                )
         )
+        .shadow(
+            color: isHero ? (colorScheme == .dark ? Color.white.opacity(0.2) : Color.black.opacity(0.1)) : .clear,
+            radius: 12, x: 0, y: 6
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
     
     private var progressSection: some View {
@@ -617,7 +627,7 @@ struct BookCoverView: View {
             coverOverlay
         }
         .frame(width: size.width, height: size.height)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .task(id: book.id) {
             coverImage = nil
             coverImage = bookManager.loadCover(for: book)
@@ -626,24 +636,13 @@ struct BookCoverView: View {
     
     private var coverOverlay: some View {
         ZStack {
-            // Glare effect
+            // Glare effect (Top highlight only)
             LinearGradient(
-                colors: [.white.opacity(0.15), .clear, .black.opacity(0.08)],
+                colors: [.white.opacity(0.15), .clear],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
             .blendMode(.overlay)
-            
-            // Spine effect
-            HStack(spacing: 0) {
-                LinearGradient(
-                    colors: [.black.opacity(0.5), .black.opacity(0.2), .clear],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-                .frame(width: 8)
-                Spacer()
-            }
         }
     }
 }
@@ -702,7 +701,6 @@ private struct FallbackCoverView: View {
                         endPoint: .bottom
                     )
                 )
-                .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
             
             decorativeLine
             

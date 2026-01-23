@@ -129,40 +129,31 @@ struct AboutView: View {
     }
     
     private var refinedBackground: some View {
-        ZStack {
-            // Base fill
-            Color(uiColor: .systemGroupedBackground)
-                .ignoresSafeArea()
-            
-            // Subtle gradients for depth
-            GeometryReader { proxy in
-                let size = proxy.size
-                
-                Circle()
-                    .fill(Color.blue.opacity(0.1))
-                    .frame(width: size.width * 1.2)
-                    .position(x: size.width * 0.8, y: -size.height * 0.2)
-                    .blur(radius: 80)
-                
-                Circle()
-                    .fill(Color.purple.opacity(0.1))
-                    .frame(width: size.width)
-                    .position(x: 0, y: size.height * 0.4)
-                    .blur(radius: 60)
-            }
+        Color(uiColor: .systemGroupedBackground)
             .ignoresSafeArea()
-        }
     }
     
     private var headerSection: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 20) {
             ZStack {
-                RuneLogoView(size: 100)
-                    .shadow(color: .blue.opacity(0.3), radius: 15, x: 0, y: 10)
+                RuneLogoView(size: 110)
+                    .shadow(color: .black.opacity(0.1), radius: 20, x: 0, y: 10)
+            }
+            
+            VStack(spacing: 4) {
+                Text("Rune AI")
+                    .font(.system(size: 32, weight: .bold, design: .rounded))
+                    .foregroundStyle(.primary)
+                
+                Text("Версия 1.2.0")
+                    .font(.system(.footnote, design: .rounded))
+                    .fontWeight(.medium)
+                    .foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
+        .padding(.top, 20)
+        .padding(.bottom, 10)
     }
 
     private var subscriptionSubtitle: String {
@@ -184,109 +175,73 @@ struct AboutView: View {
 
 // MARK: - Story View Components
 struct AboutDetailsView: View {
-    @State private var scrollOffset: CGFloat = 0
-    
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: 0) {
-                    
-                    // Hero Section
-                    StoryHelper.HeroSection(
-                        title: "Магия Rune",
-                        subtitle: "Больше, чем просто читалка.",
-                        gradient: LinearGradient(colors: [.blue.opacity(0.6), .purple.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    )
-                    .frame(height: 300)
-                    
-                    VStack(spacing: 40) {
-                        // Section 1: The Magic
-                        StoryHelper.FeatureCard(
-                            icon: "wand.and.stars",
-                            color: .indigo,
-                            title: "Контекстный AI-перевод",
-                            description: "Rune не просто переводит слова. Он читает мысли автора.\n\nАнализируя сюжет и стиль, наш AI понимает игру слов и подтекст, превращая чтение на иностранном языке в удовольствие."
-                        )
-                        
-                        // Section 2: Smart Library
-                        StoryHelper.FeatureCard(
-                            icon: "books.vertical.fill",
-                            color: .orange,
-                            title: "Ваша библиотека",
-                            description: "FB2, EPUB, TXT — Rune всеяден.\n\nКрасивые обложки, умная сортировка и мгновенный поиск. Ваша коллекция книг никогда не выглядела так хорошо."
-                        )
-                        
-                        // Section 3: Reading Experience
-                        StoryHelper.FeatureCard(
-                            icon: "textformat.size",
-                            color: .teal,
-                            title: "Комфорт для глаз",
-                            description: "От 'Сепии' до глубокого OLED-черного. Настройте шрифты и отступы под себя. Читайте часами, не уставая."
-                        )
-
-                        // Section 4: Privacy
-                        StoryHelper.FeatureCard(
-                            icon: "lock.shield.fill",
-                            color: .green,
-                            title: "Полная приватность",
-                            description: "Ваши книги — только ваши. Мы не храним тексты на серверах. Вся магия происходит анонимно и безопасно."
-                        )
-                        
-                        // Closing
-                        VStack(spacing: 16) {
-                            RuneLogoView(size: 60)
-                            Text("Rune Team")
-                                .font(.headline)
-                            Text("Сделано с вниманием к деталям.")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
+        ScrollView {
+            VStack(spacing: 32) {
+                // Simplified Hero for Minimalism
+                VStack(spacing: 16) {
+                    RuneLogoView(size: 80)
                         .padding(.top, 40)
-                        .padding(.bottom, 60)
+                    
+                    VStack(spacing: 8) {
+                        Text("Магия Rune")
+                            .font(.system(size: 36, weight: .bold, design: .rounded))
+                        
+                        Text("Больше, чем просто читалка")
+                            .font(.title3)
+                            .fontWeight(.medium)
+                            .foregroundStyle(.secondary)
                     }
-                    .padding(24)
-                    .background(Color(uiColor: .systemBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-                    .offset(y: -40) // Overlap effect
                 }
+                .multilineTextAlignment(.center)
+                .padding(.bottom, 20)
+                
+                VStack(spacing: 24) {
+                    StoryHelper.FeatureCard(
+                        icon: "wand.and.stars",
+                        color: .indigo,
+                        title: "AI-перевод",
+                        description: "Понимание контекста и игры слов. Читайте зарубежных авторов в оригинале, сохраняя атмосферу произведения."
+                    )
+                    
+                    StoryHelper.FeatureCard(
+                        icon: "books.vertical.fill",
+                        color: .orange,
+                        title: "Библиотека",
+                        description: "Поддержка FB2, EPUB и TXT. Умная каталогизация и мгновенный доступ к вашей коллекции книг."
+                    )
+                    
+                    StoryHelper.FeatureCard(
+                        icon: "textformat.size",
+                        color: .teal,
+                        title: "Комфорт",
+                        description: "Настраиваемая типографика, сепия и тёмная тема. Вашим глазам будет комфортно даже после 500 страниц."
+                    )
+                }
+                .padding(24)
+                .liquidGlass(cornerRadius: 32)
+                .padding(.horizontal)
+                
+                VStack(spacing: 12) {
+                    Text("Сделано с ❤️ Командой Rune")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    
+                    Text("© 2026 Rune")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.top, 40)
+                .padding(.bottom, 60)
             }
-            .background(Color(uiColor: .systemBackground))
-            .ignoresSafeArea()
-            .navigationBarTitleDisplayMode(.inline)
         }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
+// Story Helper removed HeroSection as it contained gradients
 enum StoryHelper {
-    struct HeroSection: View {
-        let title: String
-        let subtitle: String
-        let gradient: LinearGradient
-        
-        var body: some View {
-            ZStack {
-                gradient
-                    .ignoresSafeArea()
-                
-                VStack(spacing: 12) {
-                    Spacer()
-                    Text(title)
-                        .font(.system(size: 40, weight: .bold, design: .serif))
-                        .foregroundStyle(.white)
-                        .shadow(radius: 10)
-                    
-                    Text(subtitle)
-                        .font(.title3)
-                        .fontWeight(.medium)
-                        .foregroundStyle(.white.opacity(0.9))
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal)
-                    Spacer()
-                }
-                .padding(.bottom, 40)
-            }
-        }
-    }
     
     struct FeatureCard: View {
         let icon: String
@@ -338,75 +293,73 @@ enum StoryHelper {
 // MARK: - User Guide View
 struct UserGuideView: View {
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: 0) {
-                    
-                    // Hero Section
-                    StoryHelper.HeroSection(
-                        title: "Гайд по Rune",
-                        subtitle: "Как работает энергия и переводы",
-                        gradient: LinearGradient(colors: [.orange.opacity(0.6), .red.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    )
-                    .frame(height: 300)
-                    
-                    VStack(spacing: 40) {
-                        
-                        // Intro
-                        VStack(spacing: 16) {
-                            Text("Добро пожаловать!")
-                                .font(.title2.bold())
-                            
-                            Text("AiReader — умная читалка, которая помогает читать книги на иностранных языках с помощью продвинутого ИИ-перевода.")
-                                .multilineTextAlignment(.center)
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.bottom, 20)
-                        
-                        // Section 1: Energy
-                        StoryHelper.FeatureCard(
-                            icon: "bolt.fill",
-                            color: .yellow,
-                            title: "Как работает Энергия",
-                            description: "В основе бесплатной версии лежит механика Энергии — «топлива» для ИИ.\n\n• 1 единица ≈ 300 символов (один абзац)\n• Лимит: 100 единиц\n• Восстанавливается сама (+5 в час)"
-                        )
-                        
-                        // Section 2: Bonus
-                        StoryHelper.FeatureCard(
-                            icon: "gift.fill",
-                            color: .pink,
-                            title: "Как получить больше?",
-                            description: "Закончилась энергия? Есть способы пополнить запас:\n\n• Ежедневный бонус: +20 просто за вход (+бонус за серию дней)\n• Просмотр рекламы: +50 энергии мгновенно"
-                        )
-                        
-                        // Section 3: Pro
-                        StoryHelper.FeatureCard(
-                            icon: "crown.fill",
-                            color: .purple,
-                            title: "AiReader Pro",
-                            description: "Для тех, кто читает много.\n\n• Бесконечная энергия\n• Отключение рекламы\n• Доступ к лучшим моделям перевода"
-                        )
-                        
-                        // Closing
-                        VStack(spacing: 16) {
-                            RuneLogoView(size: 60)
-                            Text("Приятного чтения!")
-                                .font(.headline)
-                                .foregroundStyle(.secondary)
-                        }
+        ScrollView {
+            VStack(spacing: 32) {
+                // Minimalist Guide Header
+                VStack(spacing: 16) {
+                    Image(systemName: "bolt.ring.closed")
+                        .font(.system(size: 60))
+                        .foregroundStyle(.orange.gradient)
                         .padding(.top, 40)
-                        .padding(.bottom, 60)
+                    
+                    VStack(spacing: 8) {
+                        Text("Гайд Rune")
+                            .font(.system(size: 32, weight: .bold, design: .rounded))
+                        
+                        Text("Механика энергии и перевода")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                     }
-                    .padding(24)
-                    .background(Color(uiColor: .systemBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-                    .offset(y: -40) // Overlap effect
                 }
+                .padding(.bottom, 10)
+                
+                VStack(spacing: 24) {
+                    StoryHelper.FeatureCard(
+                        icon: "bolt.fill",
+                        color: .yellow,
+                        title: "Энергия",
+                        description: "1 единица ≈ 300 символов. Восстанавливается сама (+5 в час). Лимит: 100 единиц."
+                    )
+                    
+                    StoryHelper.FeatureCard(
+                        icon: "gift.fill",
+                        color: .pink,
+                        title: "Бонусы",
+                        description: "Получайте +20 энергии ежедневно за вход или +50 за просмотр рекламы."
+                    )
+                    
+                    StoryHelper.FeatureCard(
+                        icon: "crown.fill",
+                        color: .purple,
+                        title: "Rune Pro",
+                        description: "Никаких лимитов. Бесконечная энергия и лучшие модели искусственного интеллекта."
+                    )
+                }
+                .padding(24)
+                .liquidGlass(cornerRadius: 32)
+                .padding(.horizontal)
+                
+                VStack(spacing: 16) {
+                    Button {
+                        // Close or action
+                    } label: {
+                        Text("Понятно")
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 16)
+                            .background(Color.blue)
+                            .clipShape(Capsule())
+                    }
+                    .padding(.horizontal, 40)
+                    .buttonStyle(.plain)
+                }
+                .padding(.top, 20)
+                .padding(.bottom, 60)
             }
-            .background(Color(uiColor: .systemBackground))
-            .ignoresSafeArea()
-            .navigationBarTitleDisplayMode(.inline)
         }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
