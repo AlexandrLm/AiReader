@@ -5,6 +5,7 @@ import SwiftUI
 /// A styled group container with a "liquid glass" appearance
 struct LiquidGlassGroup<Content: View>: View {
     let title: String
+    var borderWidth: CGFloat = 0.5
     @ViewBuilder let content: Content
     
     var body: some View {
@@ -19,7 +20,7 @@ struct LiquidGlassGroup<Content: View>: View {
             VStack(spacing: 0) {
                 content
             }
-            .applyLiquidGlass(cornerRadius: 22)
+            .applyLiquidGlass(cornerRadius: 22, borderWidth: borderWidth)
             .shadow(color: .black.opacity(0.05), radius: 15, x: 0, y: 10)
         }
     }
@@ -91,49 +92,56 @@ struct SettingsRow<Accessory: View>: View {
 struct LiquidGlassModifier: ViewModifier {
     var cornerRadius: CGFloat = 20
     var opacity: Double = 0.4
+    var lineWidth: CGFloat = 0.5
     
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
             content
                 .glassEffect(.regular, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                 .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .white.opacity(opacity * 0.2), location: 0),
-                                    .init(color: .white.opacity(opacity * 0.05), location: 0.2),
-                                    .init(color: .clear, location: 0.5),
-                                    .init(color: .black.opacity(opacity * 0.1), location: 1)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 0.5
-                        )
-                )
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .if(lineWidth > 0) { view in
+                    view.overlay(
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .strokeBorder(
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .white.opacity(opacity * 0.2), location: 0),
+                                        .init(color: .white.opacity(opacity * 0.05), location: 0.2),
+                                        .init(color: .clear, location: 0.5),
+                                        .init(color: .black.opacity(opacity * 0.1), location: 1)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: lineWidth
+                            )
+                    )
+                }
                 .shadow(color: .black.opacity(0.15), radius: 15, x: 0, y: 10)
         } else {
             content
                 .background(.ultraThinMaterial)
                 .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .white.opacity(opacity * 0.15), location: 0),
-                                    .init(color: .white.opacity(opacity * 0.02), location: 0.3),
-                                    .init(color: .clear, location: 0.5),
-                                    .init(color: .black.opacity(opacity * 0.05), location: 1)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 0.5
-                        )
-                )
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .if(lineWidth > 0) { view in
+                    view.overlay(
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .strokeBorder(
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .white.opacity(opacity * 0.15), location: 0),
+                                        .init(color: .white.opacity(opacity * 0.02), location: 0.3),
+                                        .init(color: .clear, location: 0.5),
+                                        .init(color: .black.opacity(opacity * 0.05), location: 1)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: lineWidth
+                            )
+                    )
+                }
                 .shadow(color: .black.opacity(0.2), radius: 12, x: 0, y: 8)
         }
     }
@@ -141,15 +149,27 @@ struct LiquidGlassModifier: ViewModifier {
 
 extension View {
     /// Applies a premium Liquid Glass effect, using native iOS 18 glassEffect when available.
-    func liquidGlass(cornerRadius: CGFloat = 20, highlightOpacity: Double = 0.4) -> some View {
-        modifier(LiquidGlassModifier(cornerRadius: cornerRadius, opacity: highlightOpacity))
+    func liquidGlass(cornerRadius: CGFloat = 20, highlightOpacity: Double = 0.4, borderWidth: CGFloat = 0.5) -> some View {
+        modifier(LiquidGlassModifier(cornerRadius: cornerRadius, opacity: highlightOpacity, lineWidth: borderWidth))
     }
     
-    fileprivate func applyLiquidGlass(cornerRadius: CGFloat) -> some View {
-        self.liquidGlass(cornerRadius: cornerRadius, highlightOpacity: 0.4)
+    fileprivate func applyLiquidGlass(cornerRadius: CGFloat, borderWidth: CGFloat = 0.5) -> some View {
+        self.liquidGlass(cornerRadius: cornerRadius, highlightOpacity: 0.4, borderWidth: borderWidth)
     }
 }
 
 extension Notification.Name {
     static let showRewardedAd = Notification.Name("showRewardedAd")
+}
+
+extension View {
+    /// Conditionally applies a modifier/closure to the view
+    @ViewBuilder
+    func `if`<Content: View>(_ condition: Bool, transform: (Self) -> Content) -> some View {
+        if condition {
+            transform(self)
+        } else {
+            self
+        }
+    }
 }
