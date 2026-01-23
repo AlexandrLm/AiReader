@@ -22,22 +22,23 @@ actor TextLayoutEngine {
     }
     
     struct LayoutCacheKey: Hashable {
-        let settingsHash: Int
+        let fontSize: Double
+        let fontDesign: ReaderFont
+        let lineSpacing: Double
+        let paragraphSpacing: Double
+        let isPagedMode: Bool
         let themeRaw: String
         let pageSize: CGSize
         let paragraphCount: Int
         let translationsCount: Int
         let displayMode: TranslationDisplayMode
         
-        init(settings: ReaderSettings, theme: ReaderTheme, pageSize: CGSize, content: BookContent, translations: [UUID: String], displayMode: TranslationDisplayMode) {
-            var hasher = Hasher()
-            hasher.combine(settings.fontSize)
-            hasher.combine(settings.fontDesign)
-            hasher.combine(settings.lineSpacing)
-            hasher.combine(settings.paragraphSpacing)
-            hasher.combine(settings.isPagedMode)
-            self.settingsHash = hasher.finalize()
-            
+        init(fontSize: Double, fontDesign: ReaderFont, lineSpacing: Double, paragraphSpacing: Double, isPagedMode: Bool, theme: ReaderTheme, pageSize: CGSize, content: BookContent, translations: [UUID: String], displayMode: TranslationDisplayMode) {
+            self.fontSize = fontSize
+            self.fontDesign = fontDesign
+            self.lineSpacing = lineSpacing
+            self.paragraphSpacing = paragraphSpacing
+            self.isPagedMode = isPagedMode
             self.themeRaw = theme.rawValue
             self.pageSize = pageSize
             self.paragraphCount = content.paragraphs.count
@@ -55,7 +56,11 @@ actor TextLayoutEngine {
     
     func layoutBook(
         content: BookContent,
-        settings: ReaderSettings,
+        fontSize: Double,
+        fontDesign: ReaderFont,
+        lineSpacing: Double,
+        paragraphSpacing: Double,
+        isPagedMode: Bool,
         theme: ReaderTheme,
         pageSize: CGSize,
         safeAreaInsets: UIEdgeInsets = .zero,
@@ -64,7 +69,11 @@ actor TextLayoutEngine {
     ) -> LayoutResult {
         
         let cacheKey = LayoutCacheKey(
-            settings: settings,
+            fontSize: fontSize,
+            fontDesign: fontDesign,
+            lineSpacing: lineSpacing,
+            paragraphSpacing: paragraphSpacing,
+            isPagedMode: isPagedMode,
             theme: theme,
             pageSize: pageSize,
             content: content,
@@ -80,7 +89,16 @@ actor TextLayoutEngine {
         Log.layout.debug("Computing layout for \(content.paragraphs.count) paragraphs...")
         let startTime = CFAbsoluteTimeGetCurrent()
         
-        let (fullText, paragraphIndexMap, paragraphRanges) = constructAttributedText(from: content, settings: settings, theme: theme, translations: translations, displayMode: displayMode)
+        let (fullText, paragraphIndexMap, paragraphRanges) = constructAttributedText(
+            from: content,
+            fontSize: fontSize,
+            fontDesign: fontDesign,
+            lineSpacing: lineSpacing,
+            paragraphSpacing: paragraphSpacing,
+            theme: theme,
+            translations: translations,
+            displayMode: displayMode
+        )
         let textStorage = NSTextStorage(attributedString: fullText)
         
         let layoutManager = NSLayoutManager()
@@ -287,7 +305,10 @@ actor TextLayoutEngine {
     
     func layoutBookV2(
         content: BookContent,
-        settings: ReaderSettings,
+        fontSize: Double,
+        fontDesign: ReaderFont,
+        lineSpacing: Double,
+        paragraphSpacing: Double,
         theme: ReaderTheme,
         translations: [UUID: String] = [:],
         displayMode: TranslationDisplayMode = .replace
@@ -303,7 +324,10 @@ actor TextLayoutEngine {
             let paraString = createStyledParagraph(
                 paragraph: paragraph,
                 translation: translations[paragraph.id],
-                settings: settings,
+                fontSize: fontSize,
+                fontDesign: fontDesign,
+                lineSpacing: lineSpacing,
+                paragraphSpacing: paragraphSpacing,
                 theme: theme,
                 displayMode: displayMode
             )
@@ -331,7 +355,10 @@ actor TextLayoutEngine {
         in textStorage: NSTextStorage,
         updates: [(index: Int, paragraph: Paragraph, action: ParagraphUpdateAction)],
         currentRanges: [NSRange],
-        settings: ReaderSettings,
+        fontSize: Double,
+        fontDesign: ReaderFont,
+        lineSpacing: Double,
+        paragraphSpacing: Double,
         theme: ReaderTheme,
         displayMode: TranslationDisplayMode = .replace
     ) -> [NSRange] {
@@ -363,7 +390,10 @@ actor TextLayoutEngine {
             let newAttrString = createStyledParagraph(
                 paragraph: update.paragraph,
                 translation: translationText,
-                settings: settings,
+                fontSize: fontSize,
+                fontDesign: fontDesign,
+                lineSpacing: lineSpacing,
+                paragraphSpacing: paragraphSpacing,
                 theme: theme,
                 displayMode: displayMode
             )
@@ -386,7 +416,16 @@ actor TextLayoutEngine {
         return mutableRanges
     }
     
-    private func constructAttributedText(from content: BookContent, settings: ReaderSettings, theme: ReaderTheme, translations: [UUID: String], displayMode: TranslationDisplayMode = .replace) -> (NSAttributedString, [UUID: Int], [NSRange]) {
+    private func constructAttributedText(
+        from content: BookContent,
+        fontSize: Double,
+        fontDesign: ReaderFont,
+        lineSpacing: Double,
+        paragraphSpacing: Double,
+        theme: ReaderTheme,
+        translations: [UUID: String],
+        displayMode: TranslationDisplayMode = .replace
+    ) -> (NSAttributedString, [UUID: Int], [NSRange]) {
         let result = NSMutableAttributedString()
         var indexMap: [UUID: Int] = [:]
         var paragraphRanges: [NSRange] = []
@@ -398,7 +437,10 @@ actor TextLayoutEngine {
             let paraString = createStyledParagraph(
                 paragraph: paragraph,
                 translation: translations[paragraph.id],
-                settings: settings,
+                fontSize: fontSize,
+                fontDesign: fontDesign,
+                lineSpacing: lineSpacing,
+                paragraphSpacing: paragraphSpacing,
                 theme: theme,
                 displayMode: displayMode
             )
@@ -417,7 +459,10 @@ actor TextLayoutEngine {
     nonisolated func createStyledParagraph(
         paragraph: Paragraph,
         translation: String?,
-        settings: ReaderSettings,
+        fontSize: Double,
+        fontDesign: ReaderFont,
+        lineSpacing: Double,
+        paragraphSpacing: Double,
         theme: ReaderTheme,
         displayMode: TranslationDisplayMode = .replace
     ) -> NSMutableAttributedString {
@@ -426,25 +471,29 @@ actor TextLayoutEngine {
         // Determine what to display based on mode
         switch displayMode {
         case .off:
-            // Always show original, ignore translation
             return createSingleParagraph(
                 text: paragraph.content,
                 type: paragraph.type,
                 paragraphId: paragraph.id,
                 isTranslated: false,
-                settings: settings,
+                fontSize: fontSize,
+                fontDesign: fontDesign,
+                lineSpacing: lineSpacing,
+                paragraphSpacing: paragraphSpacing,
                 theme: theme
             )
             
         case .replace:
-            // Show translation if available, otherwise original (current behavior)
             let displayText = translation ?? paragraph.content
             return createSingleParagraph(
                 text: displayText,
                 type: paragraph.type,
                 paragraphId: paragraph.id,
                 isTranslated: hasTranslation,
-                settings: settings,
+                fontSize: fontSize,
+                fontDesign: fontDesign,
+                lineSpacing: lineSpacing,
+                paragraphSpacing: paragraphSpacing,
                 theme: theme
             )
             
@@ -456,17 +505,22 @@ actor TextLayoutEngine {
                     translation: translatedText,
                     type: paragraph.type,
                     paragraphId: paragraph.id,
-                    settings: settings,
+                    fontSize: fontSize,
+                    fontDesign: fontDesign,
+                    lineSpacing: lineSpacing,
+                    paragraphSpacing: paragraphSpacing,
                     theme: theme
                 )
             } else {
-                // No translation yet - show original normally
                 return createSingleParagraph(
                     text: paragraph.content,
                     type: paragraph.type,
                     paragraphId: paragraph.id,
                     isTranslated: false,
-                    settings: settings,
+                    fontSize: fontSize,
+                    fontDesign: fontDesign,
+                    lineSpacing: lineSpacing,
+                    paragraphSpacing: paragraphSpacing,
                     theme: theme
                 )
             }
@@ -479,18 +533,21 @@ actor TextLayoutEngine {
         type: ParagraphType,
         paragraphId: UUID,
         isTranslated: Bool,
-        settings: ReaderSettings,
+        fontSize: Double,
+        fontDesign: ReaderFont,
+        lineSpacing: Double,
+        paragraphSpacing: Double,
         theme: ReaderTheme
     ) -> NSMutableAttributedString {
         var paraString: NSMutableAttributedString
         
         switch type {
         case .header:
-            paraString = makeHeaderAttrString(text, settings: settings, theme: theme, isTranslated: isTranslated)
+            paraString = makeHeaderAttrString(text, fontSize: fontSize, fontDesign: fontDesign, paragraphSpacing: paragraphSpacing, theme: theme, isTranslated: isTranslated)
         case .subtitle:
-            paraString = makeSubtitleAttrString(text, settings: settings, theme: theme, isTranslated: isTranslated)
+            paraString = makeSubtitleAttrString(text, fontSize: fontSize, fontDesign: fontDesign, paragraphSpacing: paragraphSpacing, theme: theme, isTranslated: isTranslated)
         case .text:
-            paraString = makeBodyAttrString(text, settings: settings, theme: theme, isTranslated: isTranslated)
+            paraString = makeBodyAttrString(text, fontSize: fontSize, fontDesign: fontDesign, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing, theme: theme, isTranslated: isTranslated)
         }
         
         let fullRange = NSRange(location: 0, length: paraString.length)
@@ -509,20 +566,23 @@ actor TextLayoutEngine {
         translation: String,
         type: ParagraphType,
         paragraphId: UUID,
-        settings: ReaderSettings,
+        fontSize: Double,
+        fontDesign: ReaderFont,
+        lineSpacing: Double,
+        paragraphSpacing: Double,
         theme: ReaderTheme
     ) -> NSMutableAttributedString {
         let result = NSMutableAttributedString()
         
         // Original text styling - smaller and grey
-        let originalFontSize = settings.fontSize * 0.75
-        let originalFont = settings.fontDesign.uiFont(size: originalFontSize, bold: type == .header || type == .subtitle)
+        let originalFontSize = fontSize * 0.75
+        let originalFont = fontDesign.uiFont(size: originalFontSize, bold: type == .header || type == .subtitle)
         let originalColor = theme.uiTextColor.withAlphaComponent(0.5)
         
         let originalStyle = NSMutableParagraphStyle()
         originalStyle.alignment = type == .header || type == .subtitle ? .center : .justified
         originalStyle.paragraphSpacing = 4
-        originalStyle.lineSpacing = settings.lineSpacing * 0.8
+        originalStyle.lineSpacing = lineSpacing * 0.8
         if type == .text {
             originalStyle.firstLineHeadIndent = originalFontSize * 1.5
         }
@@ -537,15 +597,15 @@ actor TextLayoutEngine {
         result.append(originalStr)
         
         // Translation text styling - normal with slight tint
-        let translationFont = settings.fontDesign.uiFont(size: settings.fontSize, bold: type == .header || type == .subtitle)
+        let translationFont = fontDesign.uiFont(size: fontSize, bold: type == .header || type == .subtitle)
         let translationColor = blendColors(theme.uiTextColor, with: theme.uiTintColor, ratio: 0.15)
         
         let translationStyle = NSMutableParagraphStyle()
         translationStyle.alignment = type == .header || type == .subtitle ? .center : .justified
-        translationStyle.paragraphSpacing = settings.paragraphSpacing
-        translationStyle.lineSpacing = settings.lineSpacing
+        translationStyle.paragraphSpacing = paragraphSpacing
+        translationStyle.lineSpacing = lineSpacing
         if type == .text {
-            translationStyle.firstLineHeadIndent = settings.fontSize * 1.5
+            translationStyle.firstLineHeadIndent = fontSize * 1.5
         }
         translationStyle.hyphenationFactor = 1.0
         
@@ -566,15 +626,12 @@ actor TextLayoutEngine {
         return result
     }
     
-    private nonisolated func getFont(settings: ReaderSettings, size: CGFloat, bold: Bool = false) -> UIFont {
-        return settings.fontDesign.uiFont(size: size, bold: bold)
-    }
     
-    private nonisolated func makeHeaderAttrString(_ text: String, settings: ReaderSettings, theme: ReaderTheme, isTranslated: Bool = false) -> NSMutableAttributedString {
-        let font = getFont(settings: settings, size: settings.fontSize * 1.5, bold: true)
+    private nonisolated func makeHeaderAttrString(_ text: String, fontSize: Double, fontDesign: ReaderFont, paragraphSpacing: Double, theme: ReaderTheme, isTranslated: Bool = false) -> NSMutableAttributedString {
+        let font = fontDesign.uiFont(size: fontSize * 1.5, bold: true)
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.alignment = .center
-        paragraphStyle.paragraphSpacing = settings.paragraphSpacing
+        paragraphStyle.paragraphSpacing = paragraphSpacing
         paragraphStyle.lineHeightMultiple = 1.2
         
         let textColor = isTranslated 
@@ -590,11 +647,11 @@ actor TextLayoutEngine {
         return NSMutableAttributedString(string: text, attributes: attrs)
     }
     
-    private nonisolated func makeSubtitleAttrString(_ text: String, settings: ReaderSettings, theme: ReaderTheme, isTranslated: Bool = false) -> NSMutableAttributedString {
-        let font = getFont(settings: settings, size: settings.fontSize * 1.2, bold: true)
+    private nonisolated func makeSubtitleAttrString(_ text: String, fontSize: Double, fontDesign: ReaderFont, paragraphSpacing: Double, theme: ReaderTheme, isTranslated: Bool = false) -> NSMutableAttributedString {
+        let font = fontDesign.uiFont(size: fontSize * 1.2, bold: true)
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.alignment = .center
-        paragraphStyle.paragraphSpacing = settings.paragraphSpacing
+        paragraphStyle.paragraphSpacing = paragraphSpacing
         paragraphStyle.lineHeightMultiple = 1.1
         
         let textColor = isTranslated 
@@ -610,14 +667,14 @@ actor TextLayoutEngine {
         return NSMutableAttributedString(string: text, attributes: attrs)
     }
     
-    private nonisolated func makeBodyAttrString(_ text: String, settings: ReaderSettings, theme: ReaderTheme, isTranslated: Bool = false) -> NSMutableAttributedString {
-        let font = getFont(settings: settings, size: settings.fontSize, bold: false)
+    private nonisolated func makeBodyAttrString(_ text: String, fontSize: Double, fontDesign: ReaderFont, lineSpacing: Double, paragraphSpacing: Double, theme: ReaderTheme, isTranslated: Bool = false) -> NSMutableAttributedString {
+        let font = fontDesign.uiFont(size: fontSize, bold: false)
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.alignment = .justified
-        paragraphStyle.firstLineHeadIndent = settings.fontSize * 1.5 
-        paragraphStyle.paragraphSpacing = settings.paragraphSpacing
+        paragraphStyle.firstLineHeadIndent = fontSize * 1.5 
+        paragraphStyle.paragraphSpacing = paragraphSpacing
         paragraphStyle.lineHeightMultiple = 1.0
-        paragraphStyle.lineSpacing = settings.lineSpacing
+        paragraphStyle.lineSpacing = lineSpacing
         paragraphStyle.hyphenationFactor = 1.0 
         
         let textColor: UIColor

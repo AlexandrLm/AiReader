@@ -57,15 +57,6 @@ struct ReaderView: View {
         ReaderTheme(rawValue: themeName) ?? .paper
     }
     
-    private var currentSettings: ReaderSettings {
-        ReaderSettings(
-            fontSize: fontSize,
-            fontDesign: fontDesign,
-            lineSpacing: lineSpacing,
-            paragraphSpacing: paragraphSpacing,
-            isPagedMode: isPagedMode
-        )
-    }
     
     private var currentTranslations: [UUID: String] {
         translationManager.displayMode != .off ? translationManager.translations : [:]
@@ -226,7 +217,7 @@ struct ReaderView: View {
             translationManager.configure(book: book, content: content, modelContext: modelContext)
         }
         
-        await viewModel.prepareUnifiedContent(settings: currentSettings, theme: theme, translations: currentTranslations, displayMode: translationManager.displayMode)
+        await viewModel.prepareUnifiedContent(theme: theme, translations: currentTranslations, displayMode: translationManager.displayMode)
     }
     
     private func handleModeChange() {
@@ -403,7 +394,6 @@ extension ReaderView {
         
         Task {
             await viewModel.ensureContentForMode(
-                settings: currentSettings,
                 theme: theme,
                 translations: currentTranslations,
                 displayMode: translationManager.displayMode,
@@ -418,7 +408,6 @@ extension ReaderView {
         Task {
             await viewModel.applyTranslationUpdates(
                 newTranslations: currentTranslations,
-                settings: currentSettings,
                 theme: theme,
                 displayMode: translationManager.displayMode
             )

@@ -28,6 +28,15 @@ class ReaderViewModel: ObservableObject {
     @Published var currentPageIndex: Int = 0
     @Published var scrollTarget: Int?
     
+    // MARK: - Reader Settings (Reactive)
+    @Published var fontSize: Double = AppConfiguration.ReaderDefaults.fontSize
+    @Published var fontDesign: ReaderFont = .newYork
+    @Published var lineSpacing: Double = AppConfiguration.ReaderDefaults.lineSpacing
+    @Published var paragraphSpacing: Double = AppConfiguration.ReaderDefaults.paragraphSpacing
+    @Published var isPagedMode: Bool = AppConfiguration.ReaderDefaults.isPagedMode
+    
+    private var cancellables = Set<AnyCancellable>()
+    
     // Cache layout params for re-pagination
     private var lastPageSize: CGSize = .zero
     private var lastSafeArea: UIEdgeInsets = .zero
@@ -39,6 +48,69 @@ class ReaderViewModel: ObservableObject {
     
     init(book: Book) {
         self.book = book
+        setupSettingsSubscriptions()
+    }
+    
+    private func setupSettingsSubscriptions() {
+        let defaults = UserDefaults.standard
+        
+        // Initial values from UserDefaults
+        self.fontSize = defaults.double(forKey: AppConfiguration.UserDefaultsKeys.fontSize)
+        if self.fontSize == 0 { self.fontSize = AppConfiguration.ReaderDefaults.fontSize }
+        
+        if let fontRaw = defaults.string(forKey: AppConfiguration.UserDefaultsKeys.fontDesign),
+           let design = ReaderFont(rawValue: fontRaw) {
+            self.fontDesign = design
+        }
+        
+        self.lineSpacing = defaults.double(forKey: AppConfiguration.UserDefaultsKeys.lineSpacing)
+        if self.lineSpacing == 0 { self.lineSpacing = AppConfiguration.ReaderDefaults.lineSpacing }
+        
+        self.paragraphSpacing = defaults.double(forKey: AppConfiguration.UserDefaultsKeys.paragraphSpacing)
+        if self.paragraphSpacing == 0 { self.paragraphSpacing = AppConfiguration.ReaderDefaults.paragraphSpacing }
+        
+        if defaults.object(forKey: AppConfiguration.UserDefaultsKeys.isPagedMode) != nil {
+            self.isPagedMode = defaults.bool(forKey: AppConfiguration.UserDefaultsKeys.isPagedMode)
+        }
+        
+        // Subscribe to changes
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .sink { [weak self] _ in
+                self?.handleUserDefaultsChange()
+            }
+            .store(in: &cancellables)
+    }
+    
+    private func handleUserDefaultsChange() {
+        let defaults = UserDefaults.standard
+        let newFontSize = defaults.double(forKey: AppConfiguration.UserDefaultsKeys.fontSize)
+        let newFontRaw = defaults.string(forKey: AppConfiguration.UserDefaultsKeys.fontDesign) ?? ""
+        let newFontDesign = ReaderFont(rawValue: newFontRaw) ?? .newYork
+        let newLineSpacing = defaults.double(forKey: AppConfiguration.UserDefaultsKeys.lineSpacing)
+        let newParaSpacing = defaults.double(forKey: AppConfiguration.UserDefaultsKeys.paragraphSpacing)
+        let newIsPaged = defaults.bool(forKey: AppConfiguration.UserDefaultsKeys.isPagedMode)
+        
+        var needsUpdate = false
+        
+        if fontSize != newFontSize { fontSize = newFontSize; needsUpdate = true }
+        if fontDesign != newFontDesign { fontDesign = newFontDesign; needsUpdate = true }
+        if lineSpacing != newLineSpacing { lineSpacing = newLineSpacing; needsUpdate = true }
+        if paragraphSpacing != newParaSpacing { paragraphSpacing = newParaSpacing; needsUpdate = true }
+        
+        if isPagedMode != newIsPaged {
+            isPagedMode = newIsPaged
+            // Mode changes are handled by the view to orchestrate animations
+        } else if needsUpdate {
+            triggerRecalculate()
+        }
+    }
+    
+    private func triggerRecalculate() {
+        guard lastPageSize != .zero else { return }
+        // We use currentTranslations and theme from ReaderView usually, 
+        // but VM needs to know them or we need to pass them.
+        // For simplicity, we can let the View trigger re-pagination as it does now via .onChange
+        // but and VM will just have the latest values.
     }
     
     func setup(bookManager: BookManager) {
@@ -67,14 +139,14 @@ class ReaderViewModel: ObservableObject {
         self.currentVisibleIndex = book.lastReadPosition
     }
     
-    func rePaginate(size: CGSize, safeArea: UIEdgeInsets, settings: ReaderSettings, theme: ReaderTheme, translations: [UUID: String] = [:], displayMode: TranslationDisplayMode = .replace) {
-        guard settings.isPagedMode else { return }
+    func rePaginate(size: CGSize, safeArea: UIEdgeInsets, theme: ReaderTheme, translations: [UUID: String] = [:], displayMode: TranslationDisplayMode = .replace) {
+        guard isPagedMode else { return }
         
         Task { [weak self] in
             guard let self = self else { return }
             
             let targetPara = self.currentVisibleIndex
-            await self.calculatePages(size: size, safeArea: safeArea, settings: settings, theme: theme, translations: translations, displayMode: displayMode)
+            await self.calculatePages(size: size, safeArea: safeArea, theme: theme, translations: translations, displayMode: displayMode)
             
             if !self.pages.isEmpty {
                 self.navigateToParagraph(targetPara, isPagedMode: true)
@@ -83,24 +155,24 @@ class ReaderViewModel: ObservableObject {
     }
     
     /// Synchronizes content with the current reading mode (paged vs scroll).
-    func ensureContentForMode(settings: ReaderSettings, theme: ReaderTheme, translations: [UUID: String], displayMode: TranslationDisplayMode, size: CGSize, safeArea: UIEdgeInsets, forceRebuild: Bool = false) async {
+    func ensureContentForMode(theme: ReaderTheme, translations: [UUID: String], displayMode: TranslationDisplayMode, size: CGSize, safeArea: UIEdgeInsets, forceRebuild: Bool = false) async {
         self.lastPageSize = size
         self.lastSafeArea = safeArea
         
-        if settings.isPagedMode {
+        if isPagedMode {
             if forceRebuild || pages.isEmpty || pagedTextStorage == nil {
-                await calculatePages(size: size, safeArea: safeArea, settings: settings, theme: theme, translations: translations, displayMode: displayMode)
+                await calculatePages(size: size, safeArea: safeArea, theme: theme, translations: translations, displayMode: displayMode)
             }
             restorePageIndex()
         } else {
             if forceRebuild || unifiedTextStorage == nil {
-                await prepareUnifiedContent(settings: settings, theme: theme, translations: translations, displayMode: displayMode)
+                await prepareUnifiedContent(theme: theme, translations: translations, displayMode: displayMode)
             }
             scrollTarget = currentVisibleIndex
         }
     }
     
-    func calculatePages(size: CGSize, safeArea: UIEdgeInsets, settings: ReaderSettings, theme: ReaderTheme, translations: [UUID: String] = [:], displayMode: TranslationDisplayMode = .replace) async {
+    func calculatePages(size: CGSize, safeArea: UIEdgeInsets, theme: ReaderTheme, translations: [UUID: String] = [:], displayMode: TranslationDisplayMode = .replace) async {
         guard let content = bookContent else { return }
         
         isPaginationCalculating = true
@@ -108,7 +180,11 @@ class ReaderViewModel: ObservableObject {
         
         let result = await textLayoutEngine.layoutBook(
             content: content,
-            settings: settings,
+            fontSize: fontSize,
+            fontDesign: fontDesign,
+            lineSpacing: lineSpacing,
+            paragraphSpacing: paragraphSpacing,
+            isPagedMode: isPagedMode,
             theme: theme,
             pageSize: size,
             safeAreaInsets: safeArea,
@@ -128,7 +204,7 @@ class ReaderViewModel: ObservableObject {
         buildChapterIndex()
     }
     
-    func prepareUnifiedContent(settings: ReaderSettings, theme: ReaderTheme, translations: [UUID: String] = [:], displayMode: TranslationDisplayMode = .replace, showLoading: Bool = true) async {
+    func prepareUnifiedContent(theme: ReaderTheme, translations: [UUID: String] = [:], displayMode: TranslationDisplayMode = .replace, showLoading: Bool = true) async {
         guard let content = bookContent else { return }
         
         if showLoading {
@@ -138,7 +214,10 @@ class ReaderViewModel: ObservableObject {
         
         let result = await textLayoutEngine.layoutBookV2(
             content: content,
-            settings: settings,
+            fontSize: fontSize,
+            fontDesign: fontDesign,
+            lineSpacing: lineSpacing,
+            paragraphSpacing: paragraphSpacing,
             theme: theme,
             translations: translations,
             displayMode: displayMode
@@ -157,10 +236,10 @@ class ReaderViewModel: ObservableObject {
     }
     
     /// Applies translation updates incrementally without a full re-layout.
-    func applyTranslationUpdates(newTranslations: [UUID: String], settings: ReaderSettings, theme: ReaderTheme, displayMode: TranslationDisplayMode) async {
+    func applyTranslationUpdates(newTranslations: [UUID: String], theme: ReaderTheme, displayMode: TranslationDisplayMode) async {
         guard let content = bookContent else { return }
         
-        let storage = settings.isPagedMode ? pagedTextStorage : unifiedTextStorage
+        let storage = isPagedMode ? pagedTextStorage : unifiedTextStorage
         guard let textStorage = storage, !paragraphRanges.isEmpty else { return }
         
         let targetIDs = Set(newTranslations.keys)
@@ -169,7 +248,7 @@ class ReaderViewModel: ObservableObject {
         
         if toAdd.isEmpty && toRemove.isEmpty { return }
         
-        if settings.isPagedMode {
+        if isPagedMode {
             // OPTIMIZATION: Incremental update instead of full re-layout
             // 1. Update only changed paragraphs in TextStorage
             // 2. Recalculate page boundaries (faster than full layout)
@@ -199,7 +278,10 @@ class ReaderViewModel: ObservableObject {
                 in: textStorage,
                 updates: updates,
                 currentRanges: paragraphRanges,
-                settings: settings,
+                fontSize: fontSize,
+                fontDesign: fontDesign,
+                lineSpacing: lineSpacing,
+                paragraphSpacing: paragraphSpacing,
                 theme: theme,
                 displayMode: displayMode
             )
@@ -244,7 +326,10 @@ class ReaderViewModel: ObservableObject {
             in: textStorage,
             updates: updates,
             currentRanges: paragraphRanges,
-            settings: settings,
+            fontSize: fontSize,
+            fontDesign: fontDesign,
+            lineSpacing: lineSpacing,
+            paragraphSpacing: paragraphSpacing,
             theme: theme,
             displayMode: displayMode
         )
@@ -252,7 +337,7 @@ class ReaderViewModel: ObservableObject {
         self.paragraphRanges = newRanges
         self.appliedTranslations = targetIDs
         
-        if settings.isPagedMode {
+        if isPagedMode {
             // Trigger SwiftUI update for paged mode
             self.pages = Array(self.pages)
         }
@@ -367,10 +452,3 @@ class ReaderViewModel: ObservableObject {
     }
 }
 
-struct ReaderSettings {
-    var fontSize: Double
-    var fontDesign: ReaderFont
-    var lineSpacing: Double
-    var paragraphSpacing: Double
-    var isPagedMode: Bool
-}
