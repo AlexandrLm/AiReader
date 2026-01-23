@@ -93,24 +93,28 @@ struct SubscriptionSettingsView: View {
     
     // MARK: - Hero Header
     
+    // MARK: - Hero Header
+    
     private var heroHeader: some View {
-        VStack(spacing: 24) {
+        VStack(spacing: 16) {
             // Refined Crown
             ZStack {
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [.orange.opacity(0.3), .clear],
-                            center: .center,
-                            startRadius: 0,
-                            endRadius: 100
+                if subscriptionManager.isPro {
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                colors: [.orange.opacity(0.3), .clear],
+                                center: .center,
+                                startRadius: 0,
+                                endRadius: 70
+                            )
                         )
-                    )
-                    .frame(width: 200, height: 200)
-                    .blur(radius: 20)
+                        .frame(width: 140, height: 140)
+                        .blur(radius: 20)
+                }
                 
-                Image(systemName: "crown.fill")
-                    .font(.system(size: 80))
+                Image(systemName: subscriptionManager.isPro ? "crown.fill" : "crown")
+                    .font(.system(size: 60))
                     .foregroundStyle(
                         subscriptionManager.isPro
                             ? LinearGradient(
@@ -119,30 +123,30 @@ struct SubscriptionSettingsView: View {
                                 endPoint: .bottomTrailing
                             )
                             : LinearGradient(
-                                colors: [.yellow, .orange],
+                                colors: [.secondary.opacity(0.8), .secondary.opacity(0.6)],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
                     )
-                    .shadow(color: .orange.opacity(0.5), radius: 30, y: 10)
+                    .shadow(color: subscriptionManager.isPro ? .orange.opacity(0.5) : .clear, radius: 20, y: 5)
             }
-            .padding(.top, 20)
+            .padding(.top, 10)
             
-            VStack(spacing: 12) {
+            VStack(spacing: 8) {
                 Text(subscriptionManager.isPro ? "Rune Pro Активен" : "Разблокируйте Rune Pro")
-                    .font(.system(size: 32, weight: .bold, design: .rounded))
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
                     .foregroundStyle(.primary)
                 
                 Text(subscriptionManager.isPro
                      ? "Спасибо, что помогаете нам расти! ✨"
                      : "Полный доступ к AI переводам и премиум возможностям")
-                    .font(.body)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 40)
             }
         }
-        .padding(.bottom, 20)
+        .padding(.bottom, 10)
     }
     
     // MARK: - Status Card
