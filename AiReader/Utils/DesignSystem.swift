@@ -102,18 +102,18 @@ struct LiquidGlassModifier: ViewModifier {
                         .strokeBorder(
                             LinearGradient(
                                 stops: [
-                                    .init(color: .white.opacity(opacity * 0.8), location: 0),
-                                    .init(color: .white.opacity(opacity * 0.2), location: 0.2),
+                                    .init(color: .white.opacity(opacity * 0.4), location: 0),
+                                    .init(color: .white.opacity(opacity * 0.1), location: 0.2),
                                     .init(color: .clear, location: 0.5),
-                                    .init(color: .black.opacity(opacity * 0.1), location: 1)
+                                    .init(color: .black.opacity(opacity * 0.2), location: 1)
                                 ],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             ),
-                            lineWidth: 1
+                            lineWidth: 0.5
                         )
                 )
-                .shadow(color: .black.opacity(0.08), radius: 12, x: 0, y: 8)
+                .shadow(color: .black.opacity(0.15), radius: 15, x: 0, y: 10)
         } else {
             content
                 .background(.ultraThinMaterial)
@@ -123,18 +123,18 @@ struct LiquidGlassModifier: ViewModifier {
                         .strokeBorder(
                             LinearGradient(
                                 stops: [
-                                    .init(color: .white.opacity(opacity * 0.7), location: 0),
-                                    .init(color: .white.opacity(opacity * 0.1), location: 0.3),
+                                    .init(color: .white.opacity(opacity * 0.3), location: 0),
+                                    .init(color: .white.opacity(opacity * 0.05), location: 0.3),
                                     .init(color: .clear, location: 0.5),
-                                    .init(color: .black.opacity(opacity * 0.05), location: 1)
+                                    .init(color: .black.opacity(opacity * 0.1), location: 1)
                                 ],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             ),
-                            lineWidth: 1
+                            lineWidth: 0.5
                         )
                 )
-                .shadow(color: .black.opacity(0.1), radius: 10, x: 0, y: 6)
+                .shadow(color: .black.opacity(0.2), radius: 12, x: 0, y: 8)
         }
     }
 }

@@ -125,20 +125,13 @@ struct AboutView: View {
             .task {
                 await subscriptionManager.refreshCustomerInfo()
             }
+            .preferredColorScheme(.dark)
         }
     }
     
     private var refinedBackground: some View {
-        ZStack {
-            if #available(iOS 18.0, *) {
-                Rectangle()
-                    .glassEffect(.regular, in: Rectangle())
-            } else {
-                Rectangle()
-                    .fill(.ultraThinMaterial)
-            }
-        }
-        .ignoresSafeArea()
+        Color.black
+            .ignoresSafeArea()
     }
     
     private var headerSection: some View {
@@ -241,7 +234,8 @@ struct AboutDetailsView: View {
                 .padding(.bottom, 60)
             }
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(Color.black)
+        .preferredColorScheme(.dark)
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -346,8 +340,21 @@ struct UserGuideView: View {
                 Spacer(minLength: 40)
             }
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(Color.black)
+        .preferredColorScheme(.dark)
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - Safe Glass Effect Helpers
+extension View {
+    @ViewBuilder
+    func ifAvailable_glassEffectTransition() -> some View {
+        if #available(iOS 18.0, *) {
+            self.glassEffectTransition(.materialize)
+        } else {
+            self
+        }
     }
 }
 
