@@ -225,66 +225,65 @@ struct ChapterRow: View {
                         .multilineTextAlignment(.leading)
                         .lineLimit(2)
                     
-                    if isCurrent && progress > 0 && progress < 1 {
-                        HStack(spacing: 8) {
-                            ZStack(alignment: .leading) {
-                                Capsule()
-                                    .fill(Color.primary.opacity(0.05))
-                                    .frame(width: 60, height: 4)
-                                Capsule()
-                                    .fill(Color.blue.gradient)
-                                    .frame(width: 60 * progress, height: 4)
+                    HStack(spacing: 8) {
+                        if isCurrent && progress > 0 && progress < 1 {
+                            HStack(spacing: 8) {
+                                ZStack(alignment: .leading) {
+                                    Capsule()
+                                        .fill(Color.primary.opacity(0.05))
+                                        .frame(width: 60, height: 4)
+                                    Capsule()
+                                        .fill(Color.blue.gradient)
+                                        .frame(width: 60 * progress, height: 4)
+                                }
+                                
+                                Text("\(Int(progress * 100))%")
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                                    .foregroundColor(.blue.opacity(0.7))
+                                    .fixedSize()
                             }
-                            
-                            Text("\(Int(progress * 100))%")
-                                .font(.system(size: 10, weight: .bold, design: .rounded))
-                                .foregroundColor(.blue.opacity(0.7))
-                                .fixedSize()
-                        }
-                        .padding(.top, 2)
-                    } else if progress >= 1 {
-                        HStack(spacing: 4) {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.caption)
-                            Text("Прочитано")
-                                .font(.caption.bold())
-                        }
-                        .foregroundColor(.green)
-                    }
-                    
-                    // Translation progress indicator
-                    if translationProgress > 0 {
-                        HStack(spacing: 6) {
-                            Image(systemName: "globe")
-                                .font(.system(size: 10))
-                            if translationProgress >= 1 {
-                                Text("Переведено")
-                                    .font(.system(size: 10, weight: .bold))
-                                    .textCase(.uppercase)
-                            } else {
-                                ProgressView(value: translationProgress)
-                                    .tint(.purple)
-                                    .frame(maxWidth: 40)
-                                Text("\(Int(translationProgress * 100))%")
-                                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        } else if progress >= 1 {
+                            HStack(spacing: 4) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.caption)
+                                Text("Прочитано")
+                                    .font(.caption.bold())
                             }
+                            .foregroundColor(.green)
                         }
-                        .foregroundColor(.purple.opacity(0.8))
-                        .padding(.top, 2)
+                        
+                        if (isCurrent && progress > 0 && progress < 1 || progress >= 1) && translationProgress > 0 {
+                            Text("•")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        
+                        // Translation progress indicator
+                        if translationProgress > 0 {
+                            HStack(spacing: 6) {
+                                Image(systemName: "globe")
+                                    .font(.system(size: 10))
+                                if translationProgress >= 1 {
+                                    Text("Переведено")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .textCase(.uppercase)
+                                } else {
+                                    ProgressView(value: translationProgress)
+                                        .tint(.purple)
+                                        .frame(maxWidth: 40)
+                                    Text("\(Int(translationProgress * 100))%")
+                                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                }
+                            }
+                            .foregroundColor(.purple.opacity(0.8))
+                        }
                     }
+                    .padding(.top, 2)
                 }
                 
                 Spacer()
                 
-                if isCurrent {
-                    Text("Сейчас")
-                        .font(.caption2.bold())
-                        .foregroundColor(.blue)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Color.blue.opacity(0.12))
-                        .clipShape(Capsule())
-                }
+
             }
 
             .padding(.vertical, 16)
