@@ -48,27 +48,35 @@ struct ChaptersView: View {
                                 noResultsView
                             }
                         } else {
-                            ForEach(filteredChapters, id: \.chapter.id) { idx, chapter in
-                                let nextChapterStart = idx + 1 < chapters.count
-                                    ? chapters[idx + 1].startIndex
-                                    : totalParagraphs
-                                let isCurrent = isCurrentChapter(chapter, nextStart: nextChapterStart)
-                                let progress = calculateProgress(chapter, nextStart: nextChapterStart)
-                                
-                                ChapterRow(
-                                    chapter: chapter,
-                                    chapterNumber: idx + 1,
-                                    isCurrent: isCurrent,
-                                    progress: progress,
-                                    translationProgress: translationProgress[idx] ?? 0,
-                                    onSelect: {
-                                        Haptics.light()
-                                        onSelect(idx, chapter.startIndex)
-                                        dismiss()
+                            VStack(spacing: 0) {
+                                ForEach(filteredChapters, id: \.chapter.id) { idx, chapter in
+                                    let nextChapterStart = idx + 1 < chapters.count
+                                        ? chapters[idx + 1].startIndex
+                                        : totalParagraphs
+                                    let isCurrent = isCurrentChapter(chapter, nextStart: nextChapterStart)
+                                    let progress = calculateProgress(chapter, nextStart: nextChapterStart)
+                                    
+                                    ChapterRow(
+                                        chapter: chapter,
+                                        chapterNumber: idx + 1,
+                                        isCurrent: isCurrent,
+                                        progress: progress,
+                                        translationProgress: translationProgress[idx] ?? 0,
+                                        onSelect: {
+                                            Haptics.light()
+                                            onSelect(idx, chapter.startIndex)
+                                            dismiss()
+                                        }
+                                    )
+                                    .id(chapter.id)
+                                    
+                                    if idx < filteredChapters.count - 1 {
+                                        Divider()
+                                            .padding(.leading, 68) // Allign with text
                                     }
-                                )
-                                .id(chapter.id)
+                                }
                             }
+                            .liquidGlass(cornerRadius: 24, highlightOpacity: 0.1)
                         }
                     }
                     .padding(.horizontal)
@@ -278,15 +286,12 @@ struct ChapterRow: View {
                         .clipShape(Capsule())
                 }
             }
+
             .padding(.vertical, 16)
             .padding(.horizontal, 16)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .liquidGlass(
-            cornerRadius: 20,
-            highlightOpacity: isCurrent ? 0.2 : 0.08
-        )
         .accessibilityLabel("\(chapter.title)")
         .accessibilityHint(isCurrent ? "Текущая глава, прогресс \(Int(progress * 100)) процентов" : progress >= 1 ? "Прочитано" : "Нажмите чтобы перейти")
     }
