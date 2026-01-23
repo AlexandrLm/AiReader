@@ -5,8 +5,8 @@ import SwiftData
 // MARK: - Enums
 
 enum LibraryFilter: String, CaseIterable, Identifiable {
-    case all = "Все"
     case reading = "Читаю"
+    case all = "Все"
     case finished = "Прочитанные"
     
     var id: String { rawValue }
@@ -31,7 +31,7 @@ struct LibraryView: View {
     
     @State private var showFileImporter = false
     @State private var searchText = ""
-    @State private var selectedFilter: LibraryFilter = .all
+    @State private var selectedFilter: LibraryFilter = .reading
     @State private var sortOption: LibrarySortOption = .recent
     @State private var showAbout = false
     @State private var showSubscriptionSettings = false
@@ -234,7 +234,7 @@ private extension LibraryView {
                     .tint(selectedFilter == filter ? .blue : Color.clear)
                     .foregroundColor(selectedFilter == filter ? .white : .primary)
                     .clipShape(Capsule())
-                    .liquidGlass(cornerRadius: 12, highlightOpacity: 0.2)
+                    .liquidGlass(cornerRadius: 20, highlightOpacity: 0.2)
                 }
             }
             .padding(.horizontal)
