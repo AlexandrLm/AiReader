@@ -27,7 +27,7 @@ class EPUBParser: NSObject, XMLParserDelegate {
         }
         
         guard ZipUtils.unzip(sourceURL: url, destinationURL: tempDir) else {
-            print("Failed to unzip EPUB")
+            Log.error("Failed to unzip EPUB", category: Log.parsing)
             return nil
         }
         
@@ -42,7 +42,7 @@ class EPUBParser: NSObject, XMLParserDelegate {
         }
         
         guard FileManager.default.fileExists(atPath: opfPath.path) else {
-            print("Could not find content.opf")
+            Log.error("Could not find content.opf", category: Log.parsing)
             return nil
         }
         

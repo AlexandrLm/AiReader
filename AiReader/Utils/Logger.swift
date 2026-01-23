@@ -25,6 +25,10 @@ enum Log {
         category.info("\(message, privacy: .public)")
     }
     
+    static func warning(_ message: String, category: Logger = general) {
+        category.warning("\(message, privacy: .public)")
+    }
+    
     static func error(_ message: String, category: Logger = general) {
         category.error("\(message, privacy: .public)")
     }

@@ -112,7 +112,7 @@ final class TranslationEnergyManager: ObservableObject {
         trackCharsTranslated(charCount)
         
         #if DEBUG
-        print("[Energy] Consumed: -\(String(format: "%.1f", energyNeeded)) (remaining: \(String(format: "%.1f", currentEnergy)), bank: \(String(format: "%.0f", energyBank)))")
+        Log.info("[Energy] Consumed: -\(String(format: "%.1f", energyNeeded)) (remaining: \(String(format: "%.1f", currentEnergy)), bank: \(String(format: "%.0f", energyBank)))", category: Log.translation)
         #endif
         
         return true
@@ -155,8 +155,8 @@ final class TranslationEnergyManager: ObservableObject {
         incrementAdsWatched()
         
         #if DEBUG
-        print("[Energy] Rewarded: +\(String(format: "%.1f", toMain)) to main, +\(String(format: "%.1f", toBank)) to bank (bonus: \(String(format: "%.1f", bonus)))")
-        print("[Energy] Bank balance: \(String(format: "%.0f", energyBank)) (\(bankLevel.rawValue))")
+        Log.info("[Energy] Rewarded: +\(String(format: "%.1f", toMain)) to main, +\(String(format: "%.1f", toBank)) to bank (bonus: \(String(format: "%.1f", bonus)))", category: Log.translation)
+        Log.info("[Energy] Bank balance: \(String(format: "%.0f", energyBank)) (\(bankLevel.rawValue))", category: Log.translation)
         #endif
         
         return (toMain, toBank, bonus)
@@ -190,7 +190,7 @@ final class TranslationEnergyManager: ObservableObject {
         saveBankEnergy()
         
         #if DEBUG
-        print("[EnergyBank] Withdrew \(String(format: "%.1f", withdrawal)) from bank (remaining: \(String(format: "%.0f", energyBank)))")
+        Log.info("[EnergyBank] Withdrew \(String(format: "%.1f", withdrawal)) from bank (remaining: \(String(format: "%.0f", energyBank)))", category: Log.translation)
         #endif
         
         return withdrawal
@@ -213,7 +213,7 @@ final class TranslationEnergyManager: ObservableObject {
         if newLevel != bankLevel {
             bankLevel = newLevel
             #if DEBUG
-            print("[EnergyBank] Level up: \(newLevel.rawValue)!")
+            Log.info("[EnergyBank] Level up: \(newLevel.rawValue)!", category: Log.translation)
             #endif
         }
     }
@@ -261,8 +261,8 @@ final class TranslationEnergyManager: ObservableObject {
         let actualAdded = currentEnergy - previousEnergy
         
         #if DEBUG
-        print("🎁 Daily bonus claimed: +\(baseBonus) base + \(streakBonus) streak = \(totalBonus) (actual: \(actualAdded))")
-        print("🔥 Current streak: \(currentStreak) days")
+        Log.info("🎁 Daily bonus claimed: +\(baseBonus) base + \(streakBonus) streak = \(totalBonus) (actual: \(actualAdded))", category: Log.translation)
+        Log.info("🔥 Current streak: \(currentStreak) days", category: Log.translation)
         #endif
         
         return (baseBonus, min(streakBonus, actualAdded - baseBonus))
@@ -342,7 +342,7 @@ final class TranslationEnergyManager: ObservableObject {
                     saveEnergy()
                     
                     #if DEBUG
-                    print("[Energy] Passive regen: +\(String(format: "%.1f", regenAmount)) after \(Int(hoursPassed))h")
+                    Log.info("[Energy] Passive regen: +\(String(format: "%.1f", regenAmount)) after \(Int(hoursPassed))h", category: Log.translation)
                     #endif
                 }
             }
@@ -396,7 +396,7 @@ final class TranslationEnergyManager: ObservableObject {
         
         #if DEBUG
         if isDailyBonusAvailable {
-            print("🎁 Daily bonus available! Current streak: \(currentStreak)")
+            Log.info("🎁 Daily bonus available! Current streak: \(currentStreak)", category: Log.translation)
         }
         #endif
     }

@@ -59,7 +59,7 @@ final class RewardedAdManager: NSObject, ObservableObject {
     func configure() {
         guard shouldLoadAds else {
             #if DEBUG
-            print("[Ads] Ads disabled for Pro users")
+            Log.info("[Ads] Ads disabled for Pro users")
             #endif
             return
         }
@@ -68,7 +68,7 @@ final class RewardedAdManager: NSObject, ObservableObject {
         MobileAds.initializeSDK()
         
         #if DEBUG
-        print("[Ads] Yandex Ads SDK initialized")
+        Log.info("[Ads] Yandex Ads SDK initialized")
         #endif
         
         // Preload first ad
@@ -84,7 +84,7 @@ final class RewardedAdManager: NSObject, ObservableObject {
         errorMessage = nil
         
         #if DEBUG
-        print("[Ads] Loading rewarded ad...")
+        Log.info("[Ads] Loading rewarded ad...")
         #endif
         
         // Create loader if needed
@@ -105,7 +105,7 @@ final class RewardedAdManager: NSObject, ObservableObject {
     func showAd(from viewController: UIViewController, completion: @escaping (Bool) -> Void) {
         guard let rewardedAd = rewardedAd, isAdReady else {
             #if DEBUG
-            print("[Ads] No ad ready to show")
+            Log.warning("[Ads] No ad ready to show")
             #endif
             completion(false)
             return
@@ -115,7 +115,7 @@ final class RewardedAdManager: NSObject, ObservableObject {
         didEarnReward = false
         
         #if DEBUG
-        print("[Ads] Showing rewarded ad...")
+        Log.info("[Ads] Showing rewarded ad...")
         #endif
         
         rewardedAd.delegate = self
@@ -139,7 +139,7 @@ final class RewardedAdManager: NSObject, ObservableObject {
         errorMessage = nil
         
         #if DEBUG
-        print("[Ads] Rewarded ad loaded successfully")
+        Log.info("[Ads] Rewarded ad loaded successfully")
         #endif
     }
     
@@ -149,7 +149,7 @@ final class RewardedAdManager: NSObject, ObservableObject {
         errorMessage = error.localizedDescription
         
         #if DEBUG
-        print("[Ads] Failed to load ad: \(error.localizedDescription)")
+        Log.error("[Ads] Failed to load ad: \(error.localizedDescription)")
         #endif
         
         // Retry with exponential backoff
@@ -158,7 +158,7 @@ final class RewardedAdManager: NSObject, ObservableObject {
             let delay = Self.retryDelay * Double(retryCount)
             
             #if DEBUG
-            print("[Ads] Retrying ad load in \(delay)s (attempt \(retryCount)/\(Self.maxRetries))")
+            Log.info("[Ads] Retrying ad load in \(delay)s (attempt \(retryCount)/\(Self.maxRetries))")
             #endif
             
             Task {
@@ -177,7 +177,7 @@ final class RewardedAdManager: NSObject, ObservableObject {
             let reward = TranslationEnergyManager.shared.rewardForAd()
             
             #if DEBUG
-            print("[Ads] User earned reward: +\(reward.toMain) to main, +\(reward.toBank) to bank (bonus: +\(reward.bonus))")
+            Log.info("[Ads] User earned reward: +\(reward.toMain) to main, +\(reward.toBank) to bank (bonus: +\(reward.bonus))")
             #endif
         }
         
@@ -215,7 +215,7 @@ extension RewardedAdManager: RewardedAdDelegate {
             didEarnReward = true
             
             #if DEBUG
-            print("[Ads] User earned reward: \(reward.amount) \(reward.type)")
+            Log.info("[Ads] User earned reward: \(reward.amount) \(reward.type)")
             #endif
         }
     }
@@ -229,7 +229,7 @@ extension RewardedAdManager: RewardedAdDelegate {
     nonisolated func rewardedAd(_ rewardedAd: RewardedAd, didFailToShowWithError error: Error) {
         Task { @MainActor in
             #if DEBUG
-            print("[Ads] Failed to show ad: \(error.localizedDescription)")
+            Log.error("[Ads] Failed to show ad: \(error.localizedDescription)")
             #endif
             
             didEarnReward = false
@@ -243,13 +243,13 @@ extension RewardedAdManager: RewardedAdDelegate {
     
     nonisolated func rewardedAdDidShow(_ rewardedAd: RewardedAd) {
         #if DEBUG
-        print("[Ads] Rewarded ad is now showing")
+        Log.info("[Ads] Rewarded ad is now showing")
         #endif
     }
     
     nonisolated func rewardedAdDidClick(_ rewardedAd: RewardedAd) {
         #if DEBUG
-        print("[Ads] User clicked on ad")
+        Log.info("[Ads] User clicked on ad")
         #endif
     }
     

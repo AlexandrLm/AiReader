@@ -37,7 +37,7 @@ final class FB2Parser: NSObject, XMLParserDelegate, @unchecked Sendable {
         
         // Use mappedIfSafe to avoid loading entire file into RAM (mmap)
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
-            print("Failed to read file data")
+            Log.error("Failed to read file data", category: Log.parsing)
             return nil
         }
         
@@ -378,7 +378,7 @@ final class FB2Parser: NSObject, XMLParserDelegate, @unchecked Sendable {
         if (parseError as NSError).code == 4 && metadataOnly {
             return
         }
-        print("XML Parser Error: \(parseError.localizedDescription) code: \((parseError as NSError).code)")
+        Log.error("XML Parser Error: \(parseError.localizedDescription) code: \((parseError as NSError).code)", category: Log.parsing)
     }
     
     func parserDidStartDocument(_ parser: XMLParser) {

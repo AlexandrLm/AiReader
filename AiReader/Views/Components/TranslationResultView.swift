@@ -216,7 +216,7 @@ struct ActionButtons: View {
                 try audioSession.setCategory(.playback, mode: .spokenAudio, options: [])
                 try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
             } catch {
-                print("Failed to configure audio session: \(error)")
+                Log.error("Failed to configure audio session: \(error)", category: Log.general)
             }
             
             let utterance = AVSpeechUtterance(string: text)

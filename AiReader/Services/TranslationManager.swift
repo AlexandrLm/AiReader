@@ -129,7 +129,7 @@ class TranslationManager: ObservableObject {
             // If the new request is for nearby paragraphs (within batch size), skip it
             if abs(startIdx - pendingStart) < 25 {
                 #if DEBUG
-                print("[Translation] Skipping duplicate request: pending=\(pendingStart), new=\(startIdx)")
+                Log.info("[Translation] Skipping duplicate request: pending=\(pendingStart), new=\(startIdx)", category: Log.translation)
                 #endif
                 return
             }
@@ -205,7 +205,7 @@ class TranslationManager: ObservableObject {
                         _ = TranslationEnergyManager.shared.consumeEnergy(charCount: totalCharsTranslated)
                         
                         #if DEBUG
-                        print("[Energy] Consumed for \(totalCharsTranslated) chars, remaining: \(TranslationEnergyManager.shared.currentEnergy)")
+                        Log.info("[Energy] Consumed for \(totalCharsTranslated) chars, remaining: \(TranslationEnergyManager.shared.currentEnergy)", category: Log.translation)
                         #endif
                     }
                     

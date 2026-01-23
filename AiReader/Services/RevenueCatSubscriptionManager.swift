@@ -392,7 +392,7 @@ final class RevenueCatSubscriptionManager: NSObject, ObservableObject {
         }
         
         #if DEBUG
-        print("🔴 RevenueCat Error: \(error)")
+        Log.error("🔴 RevenueCat Error: \(error)", category: Log.network)
         #endif
     }
 }
