@@ -344,9 +344,7 @@ class BookManager: ObservableObject {
             return image
         }
         
-        let fallback = generateFallbackCover(for: book)
-        coverCache.setObject(fallback, forKey: key)
-        return fallback
+        return nil
     }
     
     func preloadCovers(for books: [Book], limit: Int = 20) async {
@@ -367,60 +365,6 @@ class BookManager: ObservableObject {
     }
     
     
-    private func generateFallbackCover(for book: Book) -> UIImage {
-        let width: CGFloat = 200
-        let height = width * 1.5 
-        let size = CGSize(width: width, height: height)
-        let renderer = UIGraphicsImageRenderer(size: size)
-        
-        return renderer.image { context in
-            let ctx = context.cgContext
-            
-            let stableHash = book.title.utf8.reduce(0) { $0 + Int($1) }
-            let index = stableHash % 6
-            
-            let colors: [CGColor]
-            switch index {
-            case 0: colors = [UIColor.systemBlue.cgColor, UIColor.systemPurple.cgColor]
-            case 1: colors = [UIColor.systemGreen.cgColor, UIColor.systemTeal.cgColor]
-            case 2: colors = [UIColor.systemOrange.cgColor, UIColor.systemRed.cgColor]
-            case 3: colors = [UIColor.systemPink.cgColor, UIColor.systemPurple.cgColor]
-            case 4: colors = [UIColor.systemCyan.cgColor, UIColor.systemBlue.cgColor]
-            default: colors = [UIColor.systemMint.cgColor, UIColor.systemGreen.cgColor]
-            }
-            
-            let colorSpace = CGColorSpaceCreateDeviceRGB()
-            if let gradient = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: [0, 1]) {
-                ctx.drawLinearGradient(
-                    gradient,
-                    start: CGPoint(x: 0, y: 0),
-                    end: CGPoint(x: 0, y: height),
-                    options: []
-                )
-            }
-            
-            let letter = book.title.prefix(1).uppercased()
-            let attributes: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: width * 0.4, weight: .bold),
-                .foregroundColor: UIColor.white.withAlphaComponent(0.9)
-            ]
-            
-            let string = NSAttributedString(string: letter, attributes: attributes)
-            let textSize = string.size()
-            let textRect = CGRect(
-                x: (width - textSize.width) / 2,
-                y: (height - textSize.height) / 2,
-                width: textSize.width,
-                height: textSize.height
-            )
-            
-            string.draw(in: textRect)
-            
-            ctx.setStrokeColor(UIColor.white.withAlphaComponent(0.2).cgColor)
-            ctx.setLineWidth(1)
-            ctx.stroke(CGRect(origin: .zero, size: size))
-        }
-    }
     
     /// Downsample image to target width while preserving aspect ratio.
     /// This reduces memory footprint significantly for large cover images.
