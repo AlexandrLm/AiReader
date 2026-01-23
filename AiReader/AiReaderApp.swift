@@ -25,13 +25,6 @@ struct AiReaderApp: App {
     @StateObject private var subscriptionManager = RevenueCatSubscriptionManager.shared
     
     init() {
-        // Fix for CoreData "Application Support" missing error
-        let fileManager = FileManager.default
-        if let supportDir = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
-             if !fileManager.fileExists(atPath: supportDir.path) {
-                 try? fileManager.createDirectory(at: supportDir, withIntermediateDirectories: true)
-             }
-        }
         
         // Configure RevenueCat SDK
         RevenueCatSubscriptionManager.shared.configure()
