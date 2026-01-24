@@ -115,12 +115,4 @@ struct BookContent: Identifiable, Codable, Sendable {
     var id = UUID()
     var paragraphs: [Paragraph]
     var chapters: [Chapter] = []
-    
-    var fullText: String {
-        return paragraphs.map { $0.content }.joined(separator: "\n\n")
-    }
-    
-    var textOnly: [String] {
-        return paragraphs.filter { $0.type == .text || $0.type == .subtitle }.map { $0.content }
-    }
 }
