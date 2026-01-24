@@ -192,7 +192,7 @@ class ReaderViewModel: ObservableObject {
             displayMode: displayMode
         )
         
-        self.pagedTextStorage = result.textStorage
+        self.pagedTextStorage = NSTextStorage(attributedString: result.attributedString)
         self.pages = result.pages
         self.paragraphRanges = result.paragraphRanges
         self.paragraphIndexMap = result.paragraphIndexMap
@@ -223,7 +223,7 @@ class ReaderViewModel: ObservableObject {
             displayMode: displayMode
         )
         
-        self.unifiedTextStorage = result.textStorage
+        self.unifiedTextStorage = NSTextStorage(attributedString: result.attributedString)
         self.paragraphRanges = result.paragraphRanges
         self.paragraphIndexMap = result.paragraphIndexMap
         
@@ -289,7 +289,7 @@ class ReaderViewModel: ObservableObject {
             
             // Step 2: Recalculate page boundaries (faster than full layout)
             let newPages = await textLayoutEngine.recalculatePages(
-                textStorage: textStorage,
+                attributedString: textStorage,
                 paragraphRanges: newRanges,
                 paragraphIndexMap: paragraphIndexMap,
                 pageSize: lastPageSize,

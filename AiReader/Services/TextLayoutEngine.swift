@@ -8,20 +8,21 @@ enum ParagraphUpdateAction {
 }
 
 actor TextLayoutEngine {
-    struct LayoutResult {
-        let textStorage: NSTextStorage
+    struct LayoutResult: Sendable {
+        let attributedString: NSAttributedString
         let pages: [RenderPage]
         let paragraphRanges: [NSRange]
         let paragraphIndexMap: [UUID: Int]
     }
     
-    struct LayoutResultV2 {
-        let textStorage: NSTextStorage
+    struct LayoutResultV2: Sendable {
+        let attributedString: NSAttributedString
         let paragraphRanges: [NSRange]
         let paragraphIndexMap: [UUID: Int]
     }
     
     struct LayoutCacheKey: Hashable {
+        let bookId: UUID
         let fontSize: Double
         let fontDesign: ReaderFont
         let lineSpacing: Double
@@ -30,10 +31,11 @@ actor TextLayoutEngine {
         let themeRaw: String
         let pageSize: CGSize
         let paragraphCount: Int
-        let translationsCount: Int
+        let translationsHash: Int
         let displayMode: TranslationDisplayMode
         
-        init(fontSize: Double, fontDesign: ReaderFont, lineSpacing: Double, paragraphSpacing: Double, isPagedMode: Bool, theme: ReaderTheme, pageSize: CGSize, content: BookContent, translations: [UUID: String], displayMode: TranslationDisplayMode) {
+        init(bookId: UUID, fontSize: Double, fontDesign: ReaderFont, lineSpacing: Double, paragraphSpacing: Double, isPagedMode: Bool, theme: ReaderTheme, pageSize: CGSize, content: BookContent, translations: [UUID: String], displayMode: TranslationDisplayMode) {
+            self.bookId = bookId
             self.fontSize = fontSize
             self.fontDesign = fontDesign
             self.lineSpacing = lineSpacing
@@ -42,7 +44,13 @@ actor TextLayoutEngine {
             self.themeRaw = theme.rawValue
             self.pageSize = pageSize
             self.paragraphCount = content.paragraphs.count
-            self.translationsCount = translations.count
+            // Compute stable hash for translations
+            var hasher = Hasher()
+            for (id, text) in translations {
+                hasher.combine(id)
+                hasher.combine(text)
+            }
+            self.translationsHash = hasher.finalize()
             self.displayMode = displayMode
         }
     }
@@ -66,9 +74,10 @@ actor TextLayoutEngine {
         safeAreaInsets: UIEdgeInsets = .zero,
         translations: [UUID: String] = [:],
         displayMode: TranslationDisplayMode = .replace
-    ) -> LayoutResult {
+    ) async -> LayoutResult {
         
         let cacheKey = LayoutCacheKey(
+            bookId: content.id,
             fontSize: fontSize,
             fontDesign: fontDesign,
             lineSpacing: lineSpacing,
@@ -89,6 +98,9 @@ actor TextLayoutEngine {
         Log.layout.debug("Computing layout for \(content.paragraphs.count) paragraphs...")
         let startTime = CFAbsoluteTimeGetCurrent()
         
+        // Yield to allow other tasks to proceed before heavy work
+        await Task.yield()
+        
         let (fullText, paragraphIndexMap, paragraphRanges) = constructAttributedText(
             from: content,
             fontSize: fontSize,
@@ -99,6 +111,8 @@ actor TextLayoutEngine {
             translations: translations,
             displayMode: displayMode
         )
+        
+        // Use local storage for calculation
         let textStorage = NSTextStorage(attributedString: fullText)
         
         let layoutManager = NSLayoutManager()
@@ -125,6 +139,7 @@ actor TextLayoutEngine {
         measureContainer.lineBreakMode = .byWordWrapping
         layoutManager.addTextContainer(measureContainer)
         
+        // Ensure layout
         layoutManager.ensureLayout(for: measureContainer)
         let totalGlyphRange = layoutManager.glyphRange(for: measureContainer)
         
@@ -135,6 +150,8 @@ actor TextLayoutEngine {
         var pageIndex = 0
         var currentGlyphLocation = totalGlyphRange.location
         let endGlyphLocation = NSMaxRange(totalGlyphRange)
+        
+        // Create a dedicated text container for pagination loop
         
         while currentGlyphLocation < endGlyphLocation {
             let textContainer = NSTextContainer(size: contentSize)
@@ -181,8 +198,11 @@ actor TextLayoutEngine {
             pageIndex += 1
         }
         
+        // Cleanup: Remove layout manager to verify no retention cycles and clean up memory
+        textStorage.removeLayoutManager(layoutManager)
+        
         let result = LayoutResult(
-            textStorage: textStorage, 
+            attributedString: fullText, // Return immutable string
             pages: pages,
             paragraphRanges: paragraphRanges,
             paragraphIndexMap: paragraphIndexMap
@@ -203,7 +223,8 @@ actor TextLayoutEngine {
     /// Recalculates page boundaries from existing TextStorage without rebuilding attributed text.
     /// Much faster than full layoutBook - used for incremental translation updates.
     func recalculatePages(
-        textStorage: NSTextStorage,
+
+        attributedString: NSAttributedString,
         paragraphRanges: [NSRange],
         paragraphIndexMap: [UUID: Int],
         pageSize: CGSize,
@@ -211,12 +232,17 @@ actor TextLayoutEngine {
     ) -> [RenderPage] {
         let startTime = CFAbsoluteTimeGetCurrent()
         
+        // Create local storage for calculation
+        let textStorage = NSTextStorage(attributedString: attributedString)
+        
         let layoutManager = NSLayoutManager()
         layoutManager.allowsNonContiguousLayout = false
         textStorage.addLayoutManager(layoutManager)
         
         defer {
-            textStorage.removeLayoutManager(layoutManager)
+            // No need to remove layoutManager explicitly in defer if textStorage is local and released,
+            // but effectively good practice if we were reusing it.
+            // But since textStorage is local scope, it will be deinit'd along with manager.
         }
         
         let horizontalPadding: CGFloat = 20
@@ -312,7 +338,7 @@ actor TextLayoutEngine {
         theme: ReaderTheme,
         translations: [UUID: String] = [:],
         displayMode: TranslationDisplayMode = .replace
-    ) -> LayoutResultV2 {
+    ) async -> LayoutResultV2 {
         let result = NSMutableAttributedString()
         var indexMap: [UUID: Int] = [:]
         var paragraphRanges: [NSRange] = []
@@ -340,10 +366,8 @@ actor TextLayoutEngine {
             result.append(separator)
         }
         
-        let textStorage = NSTextStorage(attributedString: result)
-        
         return LayoutResultV2(
-            textStorage: textStorage,
+            attributedString: result,
             paragraphRanges: paragraphRanges,
             paragraphIndexMap: indexMap
         )
