@@ -127,10 +127,9 @@ class ReaderViewModel: ObservableObject {
             self.bookContent = content
             self.restorePosition()
             
-            if book.totalParagraphs == 0 {
-                let total = content.paragraphs.count
-                bookManager.saveProgress(for: book.id, position: book.lastReadPosition, total: total)
-            }
+            // ENSURE: Update lastOpened date immediately
+            let total = content.paragraphs.count
+            bookManager.saveProgress(for: book.id, position: book.lastReadPosition, total: total)
         }
         self.isLoading = false
     }

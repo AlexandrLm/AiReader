@@ -25,14 +25,6 @@ struct Book: Identifiable, Codable, Hashable, Sendable {
     var isFinished: Bool {
         return progress > 0.95 // Read if > 95%
     }
-    
-    static func == (lhs: Book, rhs: Book) -> Bool {
-        lhs.id == rhs.id
-    }
-    
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(id)
-    }
 }
 
 enum ParagraphType: String, Codable, Sendable {
