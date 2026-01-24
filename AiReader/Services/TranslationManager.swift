@@ -282,31 +282,16 @@ class TranslationManager: ObservableObject {
     }
     
     private func getContext(before index: Int, content: BookContent) -> String {
-        // Engineering Wisdom:
-        // 1. Metadata Injection (Title/Author)
-        // 2. Global Style Instructions
-        // 3. Sliding Window / Overlapping (Previous 5 paragraphs as context)
-        
-        var contextString = """
-        Context: You are translating the book '\(bookTitle)' by \(bookAuthor).
-        Target audience: Russian readers.
-        Style: Maintain a literary, slightly archaic style suitable for the genre.
-        
-        Previous text (for context only):
-        """
+        var contextString = ""
         
         let windowSize = 5
         let contextStart = max(0, index - windowSize)
         let contextEnd = index
         
         if contextStart < contextEnd {
-            let previousText = content.paragraphs[contextStart..<contextEnd]
+            contextString = content.paragraphs[contextStart..<contextEnd]
                 .map { $0.content }
                 .joined(separator: "\n\n")
-            
-            contextString += "\n" + previousText
-        } else {
-            contextString += "\n(Beginning of book)"
         }
         
         return contextString
@@ -446,10 +431,7 @@ class TranslationManager: ObservableObject {
         let segmentId = paragraphId?.uuidString ?? UUID().uuidString
         let segment = TranslationSegment(id: segmentId, text: text)
         
-        let context = """
-        Context: Quick translation of selected text from '\(bookTitle)' by \(bookAuthor).
-        Translate naturally, preserving meaning and style.
-        """
+        let context = ""
         
         let result = try await service.translateBatch(
             segments: [segment],
