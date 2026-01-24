@@ -179,13 +179,11 @@ private extension AppearanceSettingsView {
     
     var fontSection: some View {
         SettingsCard(title: "Шрифт", icon: "textformat") {
-            LazyVGrid(columns: [
-                GridItem(.flexible(), spacing: 8),
-                GridItem(.flexible(), spacing: 8),
-                GridItem(.flexible(), spacing: 8)
-            ], spacing: 8) {
-                ForEach(ReaderFont.allCases.filter { $0.isAvailable }) { font in
-                    fontButton(font)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(ReaderFont.allCases.filter { $0.isAvailable }) { font in
+                        fontButton(font)
+                    }
                 }
             }
         }
@@ -556,33 +554,30 @@ private extension AppearanceSettingsView {
                 fontDesign = font
             }
         } label: {
-            VStack(spacing: 6) {
+            HStack(spacing: 10) {
                 Text("Aa")
-                    .font(.custom(font.fontFamily ?? (font == .system ? ".AppleSystemUIFont" : "NewYork-Regular"), size: 22))
+                    .font(.custom(font.fontFamily ?? (font == .system ? ".AppleSystemUIFont" : "NewYork-Regular"), size: 16))
                     .fontWeight(font == .system ? .regular : .medium)
                     .fontDesign(font.design)
-                    .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-                    .frame(height: 28)
+                    .foregroundStyle(isSelected ? Color.blue : Color.secondary)
                 
                 Text(font.displayName)
-                    .font(.caption2.weight(isSelected ? .bold : .medium))
-                    .foregroundStyle(isSelected ? Color.primary : Color.secondary.opacity(0.75))
+                    .font(.subheadline.weight(isSelected ? .bold : .medium))
+                    .foregroundStyle(isSelected ? Color.primary : Color.secondary.opacity(0.85))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
             .background {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(isSelected ? Color.blue.opacity(0.1) : Color.primary.opacity(0.06))
+                Capsule()
+                    .fill(isSelected ? Color.blue.opacity(0.12) : Color.primary.opacity(0.06))
                     .overlay {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        Capsule()
                             .strokeBorder(isSelected ? Color.blue.opacity(0.4) : .clear, lineWidth: 1.5)
                     }
             }
         }
         .buttonStyle(.plain)
-        .scaleEffect(isSelected ? 1.02 : 1.0)
     }
 }
 

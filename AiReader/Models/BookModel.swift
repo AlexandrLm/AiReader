@@ -8,6 +8,9 @@ enum ReaderFont: String, CaseIterable, Identifiable, Sendable {
     case palatino = "Palatino"
     case charter = "Charter"
     case literata = "Literata"
+    case iowan = "Iowan Old Style"
+    case baskerville = "Baskerville"
+    case seravek = "Seravek"
     
     var id: String { rawValue }
     
@@ -27,6 +30,9 @@ enum ReaderFont: String, CaseIterable, Identifiable, Sendable {
         case .palatino: return "Palatino"
         case .charter: return "Charter"
         case .literata: return "Literata"
+        case .iowan: return "Iowan Old Style"
+        case .baskerville: return "Baskerville"
+        case .seravek: return "Seravek"
         }
     }
     
@@ -42,14 +48,16 @@ enum ReaderFont: String, CaseIterable, Identifiable, Sendable {
     var design: Font.Design {
         switch self {
         case .system: return .default
-        case .newYork, .georgia, .palatino, .charter, .literata: return .serif
+        case .newYork, .georgia, .palatino, .charter, .literata, .iowan, .baskerville: return .serif
+        case .seravek: return .default
         }
     }
     
     nonisolated var uiSystemDesign: UIFontDescriptor.SystemDesign {
         switch self {
         case .system: return .default
-        case .newYork, .georgia, .palatino, .charter, .literata: return .serif
+        case .newYork, .georgia, .palatino, .charter, .literata, .iowan, .baskerville: return .serif
+        case .seravek: return .default
         }
     }
     
@@ -63,7 +71,7 @@ enum ReaderFont: String, CaseIterable, Identifiable, Sendable {
             let descriptor = UIFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif) ?? UIFont.systemFont(ofSize: size).fontDescriptor
             return UIFont(descriptor: bold ? (descriptor.withSymbolicTraits(.traitBold) ?? descriptor) : descriptor, size: size)
             
-        case .georgia, .palatino, .charter, .literata:
+        case .georgia, .palatino, .charter, .literata, .iowan, .baskerville, .seravek:
             if let family = fontFamily, let font = UIFont(name: bold ? "\(family)-Bold" : family, size: size) {
                 return font
             }
