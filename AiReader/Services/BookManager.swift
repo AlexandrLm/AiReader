@@ -27,7 +27,6 @@ class BookManager: ObservableObject {
     @Published var isLoading: Bool = false
     @Published var errorMessage: String? = nil
     
-    private let documentsDirectory: URL
     private let databaseService: DatabaseService
     
     // Cover cache - nonisolated to avoid MainActor isolation issues in Swift 6
@@ -42,15 +41,7 @@ class BookManager: ObservableObject {
     
     init(modelContainer: ModelContainer) {
         self.databaseService = DatabaseService(modelContainer: modelContainer)
-        
-        let paths = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)
-        documentsDirectory = paths[0]
-        
-        let booksDir = documentsDirectory.appendingPathComponent("Books")
-        try? FileManager.default.createDirectory(at: booksDir, withIntermediateDirectories: true)
-        
-        let coversDir = documentsDirectory.appendingPathComponent("Covers")
-        try? FileManager.default.createDirectory(at: coversDir, withIntermediateDirectories: true)
+        StorageService.ensureDirectoriesExist()
         
         Task {
             await loadBooks()
@@ -75,7 +66,7 @@ class BookManager: ObservableObject {
              return false
         }
         
-        let destinationURL = documentsDirectory.appendingPathComponent("Books").appendingPathComponent(fileName)
+        let destinationURL = StorageService.bookURL(for: fileName)
         
         do {
             if FileManager.default.fileExists(atPath: destinationURL.path) {
@@ -204,9 +195,7 @@ class BookManager: ObservableObject {
     // MARK: - Caching Logic
     
     private func getCachedContentURL(for book: Book) -> URL {
-        let cacheDir = documentsDirectory.appendingPathComponent("BookCache")
-        try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
-        return cacheDir.appendingPathComponent("\(book.id.uuidString).json")
+        StorageService.cachedContentURL(for: book.id)
     }
     
     private func saveToCache(content: BookContent, for book: Book) throws {
@@ -236,9 +225,7 @@ class BookManager: ObservableObject {
     }
 
     private func saveCover(data: Data, fileName: String) {
-        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let coverName = (fileName as NSString).deletingPathExtension + ".jpg"
-        let coverUrl = docs.appendingPathComponent("Covers").appendingPathComponent(coverName)
+        let coverUrl = StorageService.coverURL(for: fileName)
         try? data.write(to: coverUrl)
     }
     

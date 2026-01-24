@@ -26,7 +26,16 @@ enum ReaderFont: String, CaseIterable, Identifiable, Sendable {
         case .georgia: return "Georgia"
         case .palatino: return "Palatino"
         case .charter: return "Charter"
-        case .literata: return "Georgia" // Fallback
+        case .literata: return "Literata"
+        }
+    }
+    
+    nonisolated var isAvailable: Bool {
+        switch self {
+        case .system, .newYork: return true
+        default:
+            guard let family = fontFamily else { return true }
+            return UIFont(name: family, size: 12) != nil
         }
     }
     
@@ -58,7 +67,8 @@ enum ReaderFont: String, CaseIterable, Identifiable, Sendable {
             if let family = fontFamily, let font = UIFont(name: bold ? "\(family)-Bold" : family, size: size) {
                 return font
             }
-            // Fallback to system serif
+            
+            // Final fallback to system serif if specific font fails
             let descriptor = UIFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif) ?? UIFont.systemFont(ofSize: size).fontDescriptor
             return UIFont(descriptor: bold ? (descriptor.withSymbolicTraits(.traitBold) ?? descriptor) : descriptor, size: size)
         }

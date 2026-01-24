@@ -1,0 +1,39 @@
+import Foundation
+
+enum StorageService {
+    static var documentsDirectory: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    }
+    
+    static var booksDirectory: URL {
+        documentsDirectory.appendingPathComponent("Books")
+    }
+    
+    static var coversDirectory: URL {
+        documentsDirectory.appendingPathComponent("Covers")
+    }
+    
+    static var cacheDirectory: URL {
+        documentsDirectory.appendingPathComponent("BookCache")
+    }
+    
+    static func bookURL(for fileName: String) -> URL {
+        booksDirectory.appendingPathComponent(fileName)
+    }
+    
+    static func coverURL(for fileName: String) -> URL {
+        let fileNameWithoutExtension = (fileName as NSString).deletingPathExtension
+        return coversDirectory.appendingPathComponent(fileNameWithoutExtension + ".jpg")
+    }
+    
+    static func cachedContentURL(for bookId: UUID) -> URL {
+        cacheDirectory.appendingPathComponent("\(bookId.uuidString).json")
+    }
+    
+    static func ensureDirectoriesExist() {
+        let dirs = [booksDirectory, coversDirectory, cacheDirectory]
+        for dir in dirs {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+    }
+}

@@ -184,7 +184,7 @@ private extension AppearanceSettingsView {
                 GridItem(.flexible(), spacing: 8),
                 GridItem(.flexible(), spacing: 8)
             ], spacing: 8) {
-                ForEach(ReaderFont.allCases) { font in
+                ForEach(ReaderFont.allCases.filter { $0.isAvailable }) { font in
                     fontButton(font)
                 }
             }

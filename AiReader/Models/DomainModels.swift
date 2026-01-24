@@ -10,18 +10,11 @@ struct Book: Identifiable, Codable, Hashable, Sendable {
     var totalParagraphs: Int = 0
     
     var url: URL {
-        let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        return documentsDirectory
-            .appendingPathComponent("Books")
-            .appendingPathComponent(fileName)
+        StorageService.bookURL(for: fileName)
     }
     
     var coverUrl: URL {
-        let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let fileNameWithoutExtension = (fileName as NSString).deletingPathExtension
-        return documentsDirectory
-            .appendingPathComponent("Covers")
-            .appendingPathComponent(fileNameWithoutExtension + ".jpg")
+        StorageService.coverURL(for: fileName)
     }
     
     var progress: Double {
