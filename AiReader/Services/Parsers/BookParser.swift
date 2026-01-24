@@ -83,7 +83,10 @@ struct EPUBParserAdapter: BookParser {
         return parser.parseFile(at: url)
     }
     
-    // EPUB cover extraction could be added here
+    func extractCover(at url: URL) -> Data? {
+        let parser = EPUBParser()
+        return parser.extractCover(at: url)
+    }
 }
 
 /// Adapter for TXTParser to conform to BookParser protocol.

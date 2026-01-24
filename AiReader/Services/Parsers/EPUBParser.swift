@@ -80,6 +80,58 @@ class EPUBParser: NSObject, XMLParserDelegate {
         
         return (bookWithCount, content)
     }
+
+    func extractCover(at url: URL) -> Data? {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        
+        guard ZipUtils.unzip(sourceURL: url, destinationURL: tempDir) else { return nil }
+        
+        var opfPath = tempDir.appendingPathComponent("OEBPS/content.opf")
+        if !FileManager.default.fileExists(atPath: opfPath.path) {
+             opfPath = tempDir.appendingPathComponent("content.opf")
+        }
+        if !FileManager.default.fileExists(atPath: opfPath.path) {
+            if let rootPath = parseContainer(at: tempDir) {
+                opfPath = tempDir.appendingPathComponent(rootPath)
+            }
+        }
+        
+        guard FileManager.default.fileExists(atPath: opfPath.path) else { return nil }
+        
+        // Parse OPF to find cover ID and manifest
+        guard let parser = XMLParser(contentsOf: opfPath) else { return nil }
+        let delegate = OPFDelegate()
+        parser.delegate = delegate
+        parser.parse()
+        
+        var coverHref: String? = nil
+        
+        // 1. Try to find cover ID from meta
+        if let coverId = delegate.coverId {
+            coverHref = delegate.manifest[coverId]
+        }
+        
+        // 2. Try to find item with property="cover-image" if ID not found or href not found
+        if coverHref == nil {
+            coverHref = delegate.coverImageHref
+        }
+        
+        // 3. Last resort: try to find file with "cover" or "thumb" in name in the manifest
+        if coverHref == nil {
+            coverHref = delegate.manifest.values.first { href in
+                let lower = href.lowercased()
+                return lower.contains("cover") || lower.contains("thumb")
+            }
+        }
+        
+        guard let href = coverHref else { return nil }
+        
+        let opfDir = opfPath.deletingLastPathComponent()
+        let coverURL = opfDir.appendingPathComponent(href)
+        
+        return try? Data(contentsOf: coverURL)
+    }
     
     private func parseContainer(at dir: URL) -> String? {
         let containerURL = dir.appendingPathComponent("META-INF/container.xml")
@@ -141,6 +193,8 @@ class OPFDelegate: NSObject, XMLParserDelegate {
     var author: String = ""
     var manifest: [String: String] = [:]
     var spine: [String] = []
+    var coverId: String? = nil
+    var coverImageHref: String? = nil
     
     private var currentElement: String = ""
     
@@ -150,10 +204,20 @@ class OPFDelegate: NSObject, XMLParserDelegate {
         if elementName == "item" {
             if let id = attributeDict["id"], let href = attributeDict["href"] {
                 manifest[id] = href
+                
+                // EPUB 3 support for cover image property
+                if let properties = attributeDict["properties"], properties.contains("cover-image") {
+                    coverImageHref = href
+                }
             }
         } else if elementName == "itemref" {
             if let idref = attributeDict["idref"] {
                 spine.append(idref)
+            }
+        } else if elementName == "meta" {
+            // EPUB 2 support for cover image via name="cover"
+            if attributeDict["name"] == "cover" {
+                coverId = attributeDict["content"]
             }
         }
     }
