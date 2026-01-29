@@ -25,6 +25,7 @@ actor TextLayoutEngine {
         let bodyFont: UIFont
         let headerFont: UIFont
         let subtitleFont: UIFont
+        let boldBodyFont: UIFont
         let bodyStyle: NSParagraphStyle
         let headerStyle: NSParagraphStyle
         let subtitleStyle: NSParagraphStyle
@@ -36,6 +37,7 @@ actor TextLayoutEngine {
         
         init(fontSize: Double, fontDesign: ReaderFont, lineSpacing: Double, paragraphSpacing: Double) {
             self.bodyFont = fontDesign.uiFont(size: fontSize, bold: false)
+            self.boldBodyFont = fontDesign.uiFont(size: fontSize, bold: true)
             self.headerFont = fontDesign.uiFont(size: fontSize * 1.5, bold: true)
             self.subtitleFont = fontDesign.uiFont(size: fontSize * 1.2, bold: true)
             
@@ -74,9 +76,9 @@ actor TextLayoutEngine {
         let paragraphCount: Int
         let translationsHash: Int
         let displayMode: TranslationDisplayMode
-        let glossaryTermsHash: Int
+        let glossaryHash: Int
         
-        init(bookId: UUID, fontSize: Double, fontDesign: ReaderFont, lineSpacing: Double, paragraphSpacing: Double, isPagedMode: Bool, theme: ReaderTheme, pageSize: CGSize, content: BookContent, translations: [UUID: String], displayMode: TranslationDisplayMode, glossaryTerms: Set<String>) {
+        init(bookId: UUID, fontSize: Double, fontDesign: ReaderFont, lineSpacing: Double, paragraphSpacing: Double, isPagedMode: Bool, theme: ReaderTheme, pageSize: CGSize, content: BookContent, translations: [UUID: String], displayMode: TranslationDisplayMode, glossary: [String: String]) {
             self.bookId = bookId
             self.fontSize = fontSize
             self.fontDesign = fontDesign
@@ -99,10 +101,11 @@ actor TextLayoutEngine {
             self.displayMode = displayMode
             
             var glossaryHasher = Hasher()
-            for term in glossaryTerms.sorted() {
+            for (term, translation) in glossary.sorted(by: { $0.key < $1.key }) {
                 glossaryHasher.combine(term)
+                glossaryHasher.combine(translation)
             }
-            self.glossaryTermsHash = glossaryHasher.finalize()
+            self.glossaryHash = glossaryHasher.finalize()
         }
     }
     
@@ -123,9 +126,9 @@ actor TextLayoutEngine {
         theme: ReaderTheme,
         pageSize: CGSize,
         safeAreaInsets: UIEdgeInsets = .zero,
-        translations: [UUID: String] = [:],
-        displayMode: TranslationDisplayMode = .replace,
-        glossaryTerms: Set<String> = []
+        translations: [UUID: String],
+        displayMode: TranslationDisplayMode,
+        glossary: [String: String] = [:]
     ) async -> LayoutResult {
         
         let cacheKey = LayoutCacheKey(
@@ -140,7 +143,7 @@ actor TextLayoutEngine {
             content: content,
             translations: translations,
             displayMode: displayMode,
-            glossaryTerms: glossaryTerms
+            glossary: glossary
         )
         
         if let cached = layoutCache[cacheKey] {
@@ -163,7 +166,7 @@ actor TextLayoutEngine {
             theme: theme,
             translations: translations,
             displayMode: displayMode,
-            glossaryTerms: glossaryTerms
+            glossary: glossary
         )
         
         // Use local storage for calculation
@@ -392,7 +395,7 @@ actor TextLayoutEngine {
         theme: ReaderTheme,
         translations: [UUID: String] = [:],
         displayMode: TranslationDisplayMode = .replace,
-        glossaryTerms: Set<String> = []
+        glossary: [String: String] = [:]
     ) async -> LayoutResultV2 {
         let result = NSMutableAttributedString()
         var indexMap: [UUID: Int] = [:]
@@ -410,7 +413,7 @@ actor TextLayoutEngine {
                 styles: styles,
                 theme: theme,
                 displayMode: displayMode,
-                glossaryTerms: glossaryTerms
+                glossary: glossary
             )
             
             result.append(paraString)
@@ -440,7 +443,7 @@ actor TextLayoutEngine {
         paragraphSpacing: Double,
         theme: ReaderTheme,
         displayMode: TranslationDisplayMode = .replace,
-        glossaryTerms: Set<String> = []
+        glossary: [String: String] = [:]
     ) -> [NSRange] {
         var mutableRanges = currentRanges
         
@@ -468,14 +471,13 @@ actor TextLayoutEngine {
             } else {
                 translationText = nil
             }
-            
             let newAttrString = createStyledParagraph(
                 paragraph: update.paragraph,
                 translation: translationText,
                 styles: styles,
                 theme: theme,
                 displayMode: displayMode,
-                glossaryTerms: glossaryTerms
+                glossary: glossary
             )
             
             let originalLength = currentRange.length
@@ -505,7 +507,7 @@ actor TextLayoutEngine {
         theme: ReaderTheme,
         translations: [UUID: String],
         displayMode: TranslationDisplayMode = .replace,
-        glossaryTerms: Set<String>
+        glossary: [String: String] = [:]
     ) -> (NSAttributedString, [UUID: Int], [NSRange]) {
         let result = NSMutableAttributedString()
         var indexMap: [UUID: Int] = [:]
@@ -523,7 +525,7 @@ actor TextLayoutEngine {
                 styles: styles,
                 theme: theme,
                 displayMode: displayMode,
-                glossaryTerms: glossaryTerms
+                glossary: glossary
             )
             
             result.append(paraString)
@@ -543,7 +545,7 @@ actor TextLayoutEngine {
         styles: LayoutStyles,
         theme: ReaderTheme,
         displayMode: TranslationDisplayMode = .replace,
-        glossaryTerms: Set<String> = []
+        glossary: [String: String] = [:]
     ) -> NSMutableAttributedString {
         let hasTranslation = translation != nil
         
@@ -596,14 +598,53 @@ actor TextLayoutEngine {
         }
         
         // Apply Glossary Highlighting
-        applyGlossaryHighlighting(to: resultString, glossaryTerms: glossaryTerms, theme: theme)
+        applyGlossaryHighlighting(to: resultString, glossary: glossary, theme: theme, styles: styles)
         
         return resultString
     }
     
     // Helper to apply highlighting
-    private nonisolated func applyGlossaryHighlighting(to attributedString: NSMutableAttributedString, glossaryTerms: Set<String>, theme: ReaderTheme) {
-        // Highlighting removed as requested by user.
+    private nonisolated func applyGlossaryHighlighting(to attributedString: NSMutableAttributedString, glossary: [String: String], theme: ReaderTheme, styles: LayoutStyles) {
+        guard !glossary.isEmpty else { return }
+        
+        let text = attributedString.string
+        let range = NSRange(location: 0, length: text.utf16.count)
+        
+        // We iterate through entries. For each entry, we search for BOTH key and value.
+        // This ensures highlighting works regardless of whether we are looking at original or translation.
+        for (term, translation) in glossary {
+            let patterns = [
+                "\\b\(NSRegularExpression.escapedPattern(for: term))\\w*",
+                "\\b\(NSRegularExpression.escapedPattern(for: translation))\\w*"
+            ]
+            
+            for pattern in patterns {
+                guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { continue }
+                
+                regex.enumerateMatches(in: text, options: [], range: range) { result, _, _ in
+                    guard let matchRange = result?.range else { return }
+                    
+                    let currentFont = attributedString.attribute(.font, at: matchRange.location, effectiveRange: nil) as? UIFont
+                    
+                    if let font = currentFont {
+                        if let boldDescriptor = font.fontDescriptor.withSymbolicTraits(.traitBold) {
+                            let boldFont = UIFont(descriptor: boldDescriptor, size: font.pointSize)
+                            attributedString.addAttribute(.font, value: boldFont, range: matchRange)
+                        } else {
+                            attributedString.addAttribute(.font, value: styles.boldBodyFont.withSize(font.pointSize), range: matchRange)
+                        }
+                    }
+                    
+                    attributedString.addAttribute(.glossaryTerm, value: term, range: matchRange)
+                    
+                    let highlightColor = theme.uiTintColor.withAlphaComponent(0.25)
+                    attributedString.addAttribute(.backgroundColor, value: highlightColor, range: matchRange)
+                    
+                    attributedString.addAttribute(.underlineStyle, value: NSUnderlineStyle.thick.rawValue, range: matchRange)
+                    attributedString.addAttribute(.underlineColor, value: theme.uiTintColor.withAlphaComponent(0.6), range: matchRange)
+                }
+            }
+        }
     }
     
     /// Creates a single styled paragraph (for off/replace modes)

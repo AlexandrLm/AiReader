@@ -23,6 +23,7 @@ class ReaderViewModel: ObservableObject {
     /// Shared NSTextStorage for paged mode - pages reference this via ranges
     private(set) var pagedTextStorage: NSTextStorage?
     private var appliedTranslations: Set<UUID> = [] 
+    private var appliedGlossary: [String: String] = [:]
     
     @Published var currentVisibleIndex: Int = 0
     @Published var currentPageIndex: Int = 0
@@ -139,14 +140,14 @@ class ReaderViewModel: ObservableObject {
         self.currentVisibleIndex = book.lastReadPosition
     }
     
-    func rePaginate(size: CGSize, safeArea: UIEdgeInsets, theme: ReaderTheme, translations: [UUID: String] = [:], displayMode: TranslationDisplayMode = .replace, glossaryTerms: Set<String> = []) {
+    func rePaginate(size: CGSize, safeArea: UIEdgeInsets, theme: ReaderTheme, translations: [UUID: String] = [:], displayMode: TranslationDisplayMode = .replace, glossary: [String: String] = [:]) {
         guard isPagedMode else { return }
         
         Task { [weak self] in
             guard let self = self else { return }
             
             let targetPara = self.currentVisibleIndex
-            await self.calculatePages(size: size, safeArea: safeArea, theme: theme, translations: translations, displayMode: displayMode, glossaryTerms: glossaryTerms)
+            await self.calculatePages(size: size, safeArea: safeArea, theme: theme, translations: translations, displayMode: displayMode, glossary: glossary)
             
             if !self.pages.isEmpty {
                 self.navigateToParagraph(targetPara, isPagedMode: true)
@@ -155,24 +156,24 @@ class ReaderViewModel: ObservableObject {
     }
     
     /// Synchronizes content with the current reading mode (paged vs scroll).
-    func ensureContentForMode(theme: ReaderTheme, translations: [UUID: String], displayMode: TranslationDisplayMode, size: CGSize, safeArea: UIEdgeInsets, forceRebuild: Bool = false, glossaryTerms: Set<String> = []) async {
+    func ensureContentForMode(theme: ReaderTheme, translations: [UUID: String], displayMode: TranslationDisplayMode, size: CGSize, safeArea: UIEdgeInsets, forceRebuild: Bool = false, glossary: [String: String] = [:]) async {
         self.lastPageSize = size
         self.lastSafeArea = safeArea
         
         if isPagedMode {
             if forceRebuild || pages.isEmpty || pagedTextStorage == nil {
-                await calculatePages(size: size, safeArea: safeArea, theme: theme, translations: translations, displayMode: displayMode, glossaryTerms: glossaryTerms)
+                await calculatePages(size: size, safeArea: safeArea, theme: theme, translations: translations, displayMode: displayMode, glossary: glossary)
             }
             restorePageIndex()
         } else {
             if forceRebuild || unifiedTextStorage == nil {
-                await prepareUnifiedContent(theme: theme, translations: translations, displayMode: displayMode, glossaryTerms: glossaryTerms)
+                await prepareUnifiedContent(theme: theme, translations: translations, displayMode: displayMode, glossary: glossary)
             }
             scrollTarget = currentVisibleIndex
         }
     }
     
-    func calculatePages(size: CGSize, safeArea: UIEdgeInsets, theme: ReaderTheme, translations: [UUID: String] = [:], displayMode: TranslationDisplayMode = .replace, glossaryTerms: Set<String> = []) async {
+    func calculatePages(size: CGSize, safeArea: UIEdgeInsets, theme: ReaderTheme, translations: [UUID: String] = [:], displayMode: TranslationDisplayMode = .replace, glossary: [String: String] = [:]) async {
         guard let content = bookContent else { return }
         
         isPaginationCalculating = true
@@ -189,7 +190,8 @@ class ReaderViewModel: ObservableObject {
             pageSize: size,
             safeAreaInsets: safeArea,
             translations: translations,
-            displayMode: displayMode
+            displayMode: displayMode,
+            glossary: glossary
         )
         
         self.pagedTextStorage = NSTextStorage(attributedString: result.attributedString)
@@ -202,9 +204,10 @@ class ReaderViewModel: ObservableObject {
         
         restorePageIndex()
         buildChapterIndex()
+        self.appliedGlossary = glossary
     }
     
-    func prepareUnifiedContent(theme: ReaderTheme, translations: [UUID: String] = [:], displayMode: TranslationDisplayMode = .replace, showLoading: Bool = true, glossaryTerms: Set<String> = []) async {
+    func prepareUnifiedContent(theme: ReaderTheme, translations: [UUID: String] = [:], displayMode: TranslationDisplayMode = .replace, showLoading: Bool = true, glossary: [String: String] = [:]) async {
         guard let content = bookContent else { return }
         
         if showLoading {
@@ -220,7 +223,8 @@ class ReaderViewModel: ObservableObject {
             paragraphSpacing: paragraphSpacing,
             theme: theme,
             translations: translations,
-            displayMode: displayMode
+            displayMode: displayMode,
+            glossary: glossary
         )
         
         self.unifiedTextStorage = NSTextStorage(attributedString: result.attributedString)
@@ -233,10 +237,11 @@ class ReaderViewModel: ObservableObject {
         }
         
         self.appliedTranslations = Set(translations.keys)
+        self.appliedGlossary = glossary
     }
     
     /// Applies translation updates incrementally without a full re-layout.
-    func applyTranslationUpdates(newTranslations: [UUID: String], theme: ReaderTheme, displayMode: TranslationDisplayMode, glossaryTerms: Set<String> = []) async {
+    func applyTranslationUpdates(newTranslations: [UUID: String], theme: ReaderTheme, displayMode: TranslationDisplayMode, glossary: [String: String] = [:]) async {
         guard let content = bookContent else { return }
         
         let storage = isPagedMode ? pagedTextStorage : unifiedTextStorage
@@ -245,10 +250,19 @@ class ReaderViewModel: ObservableObject {
         let targetIDs = Set(newTranslations.keys)
         let toAdd = targetIDs.subtracting(appliedTranslations)
         let toRemove = appliedTranslations.subtracting(targetIDs)
+        let glossaryChanged = glossary != appliedGlossary
         
-        if toAdd.isEmpty && toRemove.isEmpty { return }
+        if toAdd.isEmpty && toRemove.isEmpty && !glossaryChanged { return }
+        
+        // If glossary changed, we might need to update MORE than just translated paragraphs.
+        // For efficiency, if glossary changed, we can either:
+        // A) Update only paragraphs containing those terms (hard to know which)
+        // B) Update all visible paragraphs (better)
+        // C) For now, to ensure "it just works", let's include all paragraphs that might be affected
+        // or just let the incremental logic handle it if we add them to 'updates'.
         
         if isPagedMode {
+            // ...
             // OPTIMIZATION: Incremental update instead of full re-layout
             // 1. Update only changed paragraphs in TextStorage
             // 2. Recalculate page boundaries (faster than full layout)
@@ -284,7 +298,7 @@ class ReaderViewModel: ObservableObject {
                 paragraphSpacing: paragraphSpacing,
                 theme: theme,
                 displayMode: displayMode,
-                glossaryTerms: glossaryTerms
+                glossary: glossary
             )
             self.paragraphRanges = newRanges
             
@@ -299,29 +313,46 @@ class ReaderViewModel: ObservableObject {
             
             self.pages = newPages
             self.appliedTranslations = targetIDs
+            self.appliedGlossary = glossary
             restorePageIndex()
             return
         }
         
         var updates: [(Int, Paragraph, ParagraphUpdateAction)] = []
         
-        for id in toAdd {
-            if let index = paragraphIndexMap[id], index < content.paragraphs.count {
-                let para = content.paragraphs[index]
-                if let text = newTranslations[id] {
-                    updates.append((index, para, .translate(text)))
+        if glossaryChanged {
+            // If glossary changed, we re-process ALL paragraphs to ensure highlighting is updated
+            for (index, para) in content.paragraphs.enumerated() {
+                if let translation = newTranslations[para.id] {
+                    updates.append((index, para, .translate(translation)))
+                } else {
+                    updates.append((index, para, .revert))
+                }
+            }
+        } else {
+            for id in toAdd {
+                if let index = paragraphIndexMap[id], index < content.paragraphs.count {
+                    let para = content.paragraphs[index]
+                    if let text = newTranslations[id] {
+                        updates.append((index, para, .translate(text)))
+                    }
+                }
+            }
+            
+            for id in toRemove {
+                if let index = paragraphIndexMap[id], index < content.paragraphs.count {
+                    let para = content.paragraphs[index]
+                    updates.append((index, para, .revert))
                 }
             }
         }
         
-        for id in toRemove {
-            if let index = paragraphIndexMap[id], index < content.paragraphs.count {
-                let para = content.paragraphs[index]
-                updates.append((index, para, .revert))
-            }
+        guard !updates.isEmpty else { 
+            // If glossary changed but we had no updates (unlikely if we just added all), 
+            // still update the tracking
+            if glossaryChanged { self.appliedGlossary = glossary }
+            return 
         }
-        
-        guard !updates.isEmpty else { return }
         
         let newRanges = textLayoutEngine.updateParagraphs(
             in: textStorage,
@@ -337,6 +368,7 @@ class ReaderViewModel: ObservableObject {
         
         self.paragraphRanges = newRanges
         self.appliedTranslations = targetIDs
+        self.appliedGlossary = glossary
         
         if isPagedMode {
             // Trigger SwiftUI update for paged mode

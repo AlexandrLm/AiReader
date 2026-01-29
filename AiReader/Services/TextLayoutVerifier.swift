@@ -32,7 +32,8 @@ enum TextLayoutVerifier {
             theme: .white,
             pageSize: CGSize(width: 300, height: 500),
             translations: [id1: "Translation A"],
-            displayMode: .replace
+            displayMode: .replace,
+            glossary: [:]
         )
         
         // Run 2: Translation "B" (Same param count, different content)
@@ -46,7 +47,8 @@ enum TextLayoutVerifier {
             theme: .white,
             pageSize: CGSize(width: 300, height: 500),
             translations: [id1: "Translation B"],
-            displayMode: .replace
+            displayMode: .replace,
+            glossary: [:]
         )
         
         // Compare Attributed Strings
