@@ -603,30 +603,7 @@ actor TextLayoutEngine {
     
     // Helper to apply highlighting
     private nonisolated func applyGlossaryHighlighting(to attributedString: NSMutableAttributedString, glossaryTerms: Set<String>, theme: ReaderTheme) {
-        guard !glossaryTerms.isEmpty else { return }
-        let text = attributedString.string
-        // Color for highlighting - typically the theme's tint color
-        let highlightColor = theme.uiTintColor
-        
-        for term in glossaryTerms {
-             // Use the "smart matching" regex pattern: \bTerm\w*
-             let escapedTerm = NSRegularExpression.escapedPattern(for: term)
-             let pattern = "\\b\(escapedTerm)\\w*"
-             
-             if let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) {
-                 let range = NSRange(location: 0, length: text.utf16.count)
-                 regex.enumerateMatches(in: text, options: [], range: range) { match, _, _ in
-                     if let matchRange = match?.range {
-                         // Apply tint color
-                         attributedString.addAttribute(.foregroundColor, value: highlightColor, range: matchRange)
-                         // Add underlining to indicate clickability
-                         attributedString.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: matchRange)
-                         // Add a specific attribute to handle taps later
-                         attributedString.addAttribute(.glossaryTerm, value: term, range: matchRange)
-                     }
-                 }
-             }
-        }
+        // Highlighting removed as requested by user.
     }
     
     /// Creates a single styled paragraph (for off/replace modes)

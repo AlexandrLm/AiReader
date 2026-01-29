@@ -50,7 +50,6 @@ struct ReaderView: View {
     @State private var showGlossaryAddAlert = false
     @State private var glossaryTermToAdd: String = ""
     @State private var glossaryTranslationInput: String = ""
-    @State private var selectedGlossaryTerm: String? = nil
     
     // MARK: - Debounce Tasks
     
@@ -224,17 +223,6 @@ struct ReaderView: View {
                 )
                 .transition(.opacity)
             }
-            
-            // Glossary term overlay
-            if let term = selectedGlossaryTerm {
-                GlossaryPopupOverlay(
-                    term: term,
-                    translation: translationManager.bookGlossary[term] ?? "Нет перевода",
-                    theme: theme,
-                    onClose: { selectedGlossaryTerm = nil }
-                )
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
         }
     }
     
@@ -337,7 +325,8 @@ private struct ReaderEventModifiers: ViewModifier {
     }
     
     private func handleTranslationsChange() {
-        guard translationManager.displayMode != .off else { return }
+        // Remove the guard check for displayMode != .off because glossary 
+        // should be visible even if global translation is off.
         translationUpdateTask?.cancel()
         translationUpdateTask = Task { @MainActor in
             // P0 FIX: Increased debounce 100ms → 300ms to reduce layout thrashing
@@ -502,8 +491,7 @@ extension ReaderView {
             currentPageIndex: $viewModel.currentPageIndex,
             theme: theme,
             onTap: { _, paragraphId in handleTap(paragraphId: paragraphId) },
-            onAddToGlossary: handleAddToGlossary,
-            onGlossaryTap: handleGlossaryTap
+            onAddToGlossary: handleAddToGlossary
         )
         .onChange(of: viewModel.currentPageIndex) { _, newIndex in
             viewModel.onPageChanged(newIndex: newIndex)
@@ -522,8 +510,7 @@ extension ReaderView {
             navigationTarget: viewModel.scrollTarget,
             onTap: { _, paragraphId in handleTap(paragraphId: paragraphId) },
             onAddToGlossary: handleAddToGlossary,
-            onTranslateSelection: handleTranslateSelection,
-            onGlossaryTap: handleGlossaryTap
+            onTranslateSelection: handleTranslateSelection
         )
         .transition(.opacity.animation(.easeInOut(duration: 0.2)))
     }
@@ -593,14 +580,6 @@ extension ReaderView {
         
         showGlossaryAddAlert = true
         Haptics.medium()
-    }
-    
-    private func handleGlossaryTap(_ term: String) {
-        selectedGlossaryTerm = term
-        Haptics.light()
-        
-        // Auto-close after some time? Or let user tap outside? 
-        // For now, modal-like.
     }
     
     // MARK: - Rewarded Ads

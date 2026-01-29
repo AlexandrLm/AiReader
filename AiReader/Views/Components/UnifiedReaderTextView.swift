@@ -18,7 +18,6 @@ struct UnifiedReaderTextView: UIViewRepresentable {
     var onTap: ((Int, UUID?) -> Void)?
     var onAddToGlossary: ((String) -> Void)?
     var onTranslateSelection: ((String) -> Void)?
-    var onGlossaryTap: ((String) -> Void)?
     
     func makeUIView(context: Context) -> ReaderUITextView {
         let textView = ReaderUITextView(usingTextLayoutManager: true)
@@ -159,9 +158,6 @@ struct UnifiedReaderTextView: UIViewRepresentable {
             
             let point = gesture.location(in: textView)
             
-            // Show ripple effect for visual feedback
-            textView.showRipple(at: point)
-            
             if let tapPosition = textView.closestPosition(to: point),
                let range = textView.tokenizer.rangeEnclosingPosition(
                    tapPosition,
@@ -177,12 +173,6 @@ struct UnifiedReaderTextView: UIViewRepresentable {
                         at: location,
                         effectiveRange: nil
                     ) as? UUID
-                }
-                
-                // NEW: Handle Glossary Tap
-                if let glossaryTerm = textView.attributedText.attribute(.glossaryTerm, at: location, effectiveRange: nil) as? String {
-                    parent.onGlossaryTap?(glossaryTerm)
-                    return // Skip the standard toggle controls logic
                 }
                 
                 parent.onTap?(location, paragraphId)
@@ -292,8 +282,6 @@ class ReaderUITextView: UITextView {
     var onCustomTranslate: ((String) -> Void)?
     var onAddToGlossary: ((String) -> Void)?
     
-    private var rippleLayer: CAShapeLayer?
-    
     override func buildMenu(with builder: UIMenuBuilder) {
         // Remove standard "Translate" action to block Apple's translation
         builder.remove(menu: .lookup)
@@ -330,60 +318,6 @@ class ReaderUITextView: UITextView {
         super.buildMenu(with: builder)
     }
     
-    // Ripple effect for visual feedback
-    func showRipple(at point: CGPoint) {
-        // Remove any existing ripple
-        rippleLayer?.removeFromSuperlayer()
-        
-        let ripple = CAShapeLayer()
-        let initialSize: CGFloat = 20
-        let initialRect = CGRect(
-            x: point.x - initialSize / 2,
-            y: point.y - initialSize / 2,
-            width: initialSize,
-            height: initialSize
-        )
-        
-        ripple.path = UIBezierPath(ovalIn: initialRect).cgPath
-        ripple.fillColor = tintColor.withAlphaComponent(0.15).cgColor
-        ripple.opacity = 1.0
-        
-        layer.addSublayer(ripple)
-        rippleLayer = ripple
-        
-        // Animate expansion and fade
-        let finalSize: CGFloat = 100
-        let finalRect = CGRect(
-            x: point.x - finalSize / 2,
-            y: point.y - finalSize / 2,
-            width: finalSize,
-            height: finalSize
-        )
-        
-        let pathAnimation = CABasicAnimation(keyPath: "path")
-        pathAnimation.toValue = UIBezierPath(ovalIn: finalRect).cgPath
-        pathAnimation.duration = 0.4
-        pathAnimation.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        
-        let opacityAnimation = CABasicAnimation(keyPath: "opacity")
-        opacityAnimation.toValue = 0
-        opacityAnimation.duration = 0.4
-        opacityAnimation.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        
-        let group = CAAnimationGroup()
-        group.animations = [pathAnimation, opacityAnimation]
-        group.duration = 0.4
-        group.isRemovedOnCompletion = true
-        
-        CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self] in
-            self?.rippleLayer?.removeFromSuperlayer()
-            self?.rippleLayer = nil
-        }
-        ripple.add(group, forKey: "ripple")
-        CATransaction.commit()
-    }
-    
     // For older iOS versions or valid action checking
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         // Explicitly block known translation selectors if needed
@@ -394,4 +328,3 @@ class ReaderUITextView: UITextView {
         return super.canPerformAction(action, withSender: sender)
     }
 }
-

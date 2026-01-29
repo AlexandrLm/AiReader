@@ -1,13 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// A UIViewControllerRepresentable that wraps UIPageViewController for book-like page turning.
-///
-/// Improvements:
-/// - Fixed page flipping direction inconsistency
-/// - Added user swipe tracking to avoid interference with programmatic navigation
-/// - Implemented view controller caching and preloading
-/// - Integrated haptic feedback on page turns
 struct PageViewController: UIViewControllerRepresentable {
     var pages: [RenderPage]
     let sharedTextStorage: NSTextStorage?
@@ -15,7 +8,6 @@ struct PageViewController: UIViewControllerRepresentable {
     let theme: ReaderTheme
     var onTap: ((Int, UUID?) -> Void)?
     var onAddToGlossary: ((String) -> Void)?
-    var onGlossaryTap: ((String) -> Void)?
     
     func makeUIViewController(context: Context) -> UIPageViewController {
         let pageViewController = UIPageViewController(
@@ -137,11 +129,8 @@ struct PageViewController: UIViewControllerRepresentable {
             vc.page = page
             vc.sharedTextStorage = parent.sharedTextStorage
             vc.theme = parent.theme
-            vc.theme = parent.theme
             vc.onTap = parent.onTap
             vc.onAddToGlossary = parent.onAddToGlossary
-            vc.onGlossaryTap = parent.onGlossaryTap
-            
             vcCache[index] = vc
             preloadAdjacentPages(around: index)
             pruneCache(around: index)
@@ -166,7 +155,6 @@ struct PageViewController: UIViewControllerRepresentable {
                     vc.theme = parent.theme
                     vc.onTap = parent.onTap
                     vc.onAddToGlossary = parent.onAddToGlossary
-                    vc.onGlossaryTap = parent.onGlossaryTap
                     vcCache[adjacentIndex] = vc
                 }
             }
@@ -238,14 +226,12 @@ struct PageViewController: UIViewControllerRepresentable {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
                         Haptics.light()
                     }
-                    showEdgePulse(on: visibleVC.view, edge: .left)
                 } else if newIndex == parent.pages.count - 1 {
                     // End of book - distinctive double tap
                     Haptics.rigid()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
                         Haptics.light()
                     }
-                    showEdgePulse(on: visibleVC.view, edge: .right)
                 } else {
                     // Normal page turn
                     Haptics.soft()
@@ -253,37 +239,6 @@ struct PageViewController: UIViewControllerRepresentable {
                 
                 DispatchQueue.main.async {
                     self.parent.currentPageIndex = newIndex
-                }
-            }
-        }
-        
-        /// Shows a subtle edge pulse effect to indicate book boundary
-        private func showEdgePulse(on view: UIView, edge: NSLayoutConstraint.Attribute) {
-            let pulseView = UIView()
-            pulseView.backgroundColor = UIColor(parent.theme.tintColor).withAlphaComponent(0.3)
-            pulseView.alpha = 0
-            pulseView.translatesAutoresizingMaskIntoConstraints = false
-            view.addSubview(pulseView)
-            
-            NSLayoutConstraint.activate([
-                pulseView.topAnchor.constraint(equalTo: view.topAnchor),
-                pulseView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-                pulseView.widthAnchor.constraint(equalToConstant: 4)
-            ])
-            
-            if edge == .left {
-                pulseView.leadingAnchor.constraint(equalTo: view.leadingAnchor).isActive = true
-            } else {
-                pulseView.trailingAnchor.constraint(equalTo: view.trailingAnchor).isActive = true
-            }
-            
-            UIView.animate(withDuration: 0.15, delay: 0, options: .curveEaseOut) {
-                pulseView.alpha = 1
-            } completion: { _ in
-                UIView.animate(withDuration: 0.25, delay: 0.05, options: .curveEaseIn) {
-                    pulseView.alpha = 0
-                } completion: { _ in
-                    pulseView.removeFromSuperview()
                 }
             }
         }
@@ -296,7 +251,6 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
     var theme: ReaderTheme?
     var onTap: ((Int, UUID?) -> Void)?
     var onAddToGlossary: ((String) -> Void)?
-    var onGlossaryTap: ((String) -> Void)?
     
     private var textView: ReaderUITextView?
     
@@ -410,12 +364,6 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
                     at: globalIndex,
                     effectiveRange: nil
                 ) as? UUID
-                
-                // NEW: Handle Glossary Tap
-                if let glossaryTerm = storage.attribute(.glossaryTerm, at: globalIndex, effectiveRange: nil) as? String {
-                    onGlossaryTap?(glossaryTerm)
-                    return // Skip the standard toggle controls logic
-                }
                 
                 onTap(globalIndex, paragraphId)
             } else {
