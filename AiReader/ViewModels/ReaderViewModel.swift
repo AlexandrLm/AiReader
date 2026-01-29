@@ -139,14 +139,14 @@ class ReaderViewModel: ObservableObject {
         self.currentVisibleIndex = book.lastReadPosition
     }
     
-    func rePaginate(size: CGSize, safeArea: UIEdgeInsets, theme: ReaderTheme, translations: [UUID: String] = [:], displayMode: TranslationDisplayMode = .replace) {
+    func rePaginate(size: CGSize, safeArea: UIEdgeInsets, theme: ReaderTheme, translations: [UUID: String] = [:], displayMode: TranslationDisplayMode = .replace, glossaryTerms: Set<String> = []) {
         guard isPagedMode else { return }
         
         Task { [weak self] in
             guard let self = self else { return }
             
             let targetPara = self.currentVisibleIndex
-            await self.calculatePages(size: size, safeArea: safeArea, theme: theme, translations: translations, displayMode: displayMode)
+            await self.calculatePages(size: size, safeArea: safeArea, theme: theme, translations: translations, displayMode: displayMode, glossaryTerms: glossaryTerms)
             
             if !self.pages.isEmpty {
                 self.navigateToParagraph(targetPara, isPagedMode: true)
@@ -155,24 +155,24 @@ class ReaderViewModel: ObservableObject {
     }
     
     /// Synchronizes content with the current reading mode (paged vs scroll).
-    func ensureContentForMode(theme: ReaderTheme, translations: [UUID: String], displayMode: TranslationDisplayMode, size: CGSize, safeArea: UIEdgeInsets, forceRebuild: Bool = false) async {
+    func ensureContentForMode(theme: ReaderTheme, translations: [UUID: String], displayMode: TranslationDisplayMode, size: CGSize, safeArea: UIEdgeInsets, forceRebuild: Bool = false, glossaryTerms: Set<String> = []) async {
         self.lastPageSize = size
         self.lastSafeArea = safeArea
         
         if isPagedMode {
             if forceRebuild || pages.isEmpty || pagedTextStorage == nil {
-                await calculatePages(size: size, safeArea: safeArea, theme: theme, translations: translations, displayMode: displayMode)
+                await calculatePages(size: size, safeArea: safeArea, theme: theme, translations: translations, displayMode: displayMode, glossaryTerms: glossaryTerms)
             }
             restorePageIndex()
         } else {
             if forceRebuild || unifiedTextStorage == nil {
-                await prepareUnifiedContent(theme: theme, translations: translations, displayMode: displayMode)
+                await prepareUnifiedContent(theme: theme, translations: translations, displayMode: displayMode, glossaryTerms: glossaryTerms)
             }
             scrollTarget = currentVisibleIndex
         }
     }
     
-    func calculatePages(size: CGSize, safeArea: UIEdgeInsets, theme: ReaderTheme, translations: [UUID: String] = [:], displayMode: TranslationDisplayMode = .replace) async {
+    func calculatePages(size: CGSize, safeArea: UIEdgeInsets, theme: ReaderTheme, translations: [UUID: String] = [:], displayMode: TranslationDisplayMode = .replace, glossaryTerms: Set<String> = []) async {
         guard let content = bookContent else { return }
         
         isPaginationCalculating = true
@@ -204,7 +204,7 @@ class ReaderViewModel: ObservableObject {
         buildChapterIndex()
     }
     
-    func prepareUnifiedContent(theme: ReaderTheme, translations: [UUID: String] = [:], displayMode: TranslationDisplayMode = .replace, showLoading: Bool = true) async {
+    func prepareUnifiedContent(theme: ReaderTheme, translations: [UUID: String] = [:], displayMode: TranslationDisplayMode = .replace, showLoading: Bool = true, glossaryTerms: Set<String> = []) async {
         guard let content = bookContent else { return }
         
         if showLoading {
@@ -236,7 +236,7 @@ class ReaderViewModel: ObservableObject {
     }
     
     /// Applies translation updates incrementally without a full re-layout.
-    func applyTranslationUpdates(newTranslations: [UUID: String], theme: ReaderTheme, displayMode: TranslationDisplayMode) async {
+    func applyTranslationUpdates(newTranslations: [UUID: String], theme: ReaderTheme, displayMode: TranslationDisplayMode, glossaryTerms: Set<String> = []) async {
         guard let content = bookContent else { return }
         
         let storage = isPagedMode ? pagedTextStorage : unifiedTextStorage
@@ -283,7 +283,8 @@ class ReaderViewModel: ObservableObject {
                 lineSpacing: lineSpacing,
                 paragraphSpacing: paragraphSpacing,
                 theme: theme,
-                displayMode: displayMode
+                displayMode: displayMode,
+                glossaryTerms: glossaryTerms
             )
             self.paragraphRanges = newRanges
             

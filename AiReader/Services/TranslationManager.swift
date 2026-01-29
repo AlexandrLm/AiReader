@@ -43,7 +43,7 @@ class TranslationManager: ObservableObject {
     private var bookTitle: String = ""
 
     private var bookAuthor: String = ""
-    private var bookGlossary: [String: String] = [:]
+    @Published var bookGlossary: [String: String] = [:]
     
     private var modelContext: ModelContext?
     private var cancellables = Set<AnyCancellable>()
@@ -538,8 +538,23 @@ class TranslationManager: ObservableObject {
         let lowerText = text.lowercased()
         
         for (term, translation) in bookGlossary {
-            if lowerText.contains(term.lowercased()) {
-                relevant[term] = translation
+            // Compromise Logic: Case-insensitive regex with word boundary check
+            // Pattern: \bTerm\w*
+            // Matches: "Term", "terms", "Term's"
+            // Does NOT match: "Determine" (no start boundary), "Terminal" (matches, which is usually desired for simple roots)
+            
+            let pattern = "\\b\(NSRegularExpression.escapedPattern(for: term))\\w*"
+            
+            if let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) {
+                let range = NSRange(location: 0, length: text.utf16.count)
+                if regex.firstMatch(in: text, options: [], range: range) != nil {
+                     relevant[term] = translation
+                }
+            } else {
+                // Fallback to simple contains if regex fails
+                 if lowerText.contains(term.lowercased()) {
+                    relevant[term] = translation
+                }
             }
         }
         return relevant.isEmpty ? nil : relevant

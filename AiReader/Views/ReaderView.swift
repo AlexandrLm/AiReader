@@ -234,7 +234,7 @@ struct ReaderView: View {
             translationManager.configure(book: book, content: content, modelContext: modelContext)
         }
         
-        await viewModel.prepareUnifiedContent(theme: theme, translations: currentTranslations, displayMode: translationManager.displayMode)
+        await viewModel.prepareUnifiedContent(theme: theme, translations: currentTranslations, displayMode: translationManager.displayMode, glossaryTerms: Set(translationManager.bookGlossary.keys))
     }
     
     private func handleModeChange() {
@@ -283,6 +283,9 @@ private struct ReaderEventModifiers: ViewModifier {
                 handleTranslationModeChange(newMode)
             }
             .onChange(of: translationManager.translations) { _, _ in
+                handleTranslationsChange()
+            }
+            .onChange(of: translationManager.bookGlossary) { _, _ in
                 handleTranslationsChange()
             }
             .onChange(of: fontSize) { _, _ in onDebouncedUpdate() }
@@ -423,7 +426,8 @@ extension ReaderView {
                 displayMode: translationManager.displayMode,
                 size: viewSize,
                 safeArea: safeArea,
-                forceRebuild: forceRebuild
+                forceRebuild: forceRebuild,
+                glossaryTerms: Set(translationManager.bookGlossary.keys)
             )
         }
     }
@@ -433,7 +437,8 @@ extension ReaderView {
             await viewModel.applyTranslationUpdates(
                 newTranslations: currentTranslations,
                 theme: theme,
-                displayMode: translationManager.displayMode
+                displayMode: translationManager.displayMode,
+                glossaryTerms: Set(translationManager.bookGlossary.keys)
             )
         }
     }
