@@ -50,6 +50,7 @@ struct ReaderView: View {
     @State private var showGlossaryAddAlert = false
     @State private var glossaryTermToAdd: String = ""
     @State private var glossaryTranslationInput: String = ""
+    @State private var selectedGlossaryTerm: String? = nil
     
     // MARK: - Debounce Tasks
     
@@ -222,6 +223,17 @@ struct ReaderView: View {
                     onWatchAd: showRewardedAd
                 )
                 .transition(.opacity)
+            }
+            
+            // Glossary term overlay
+            if let term = selectedGlossaryTerm {
+                GlossaryPopupOverlay(
+                    term: term,
+                    translation: translationManager.bookGlossary[term] ?? "Нет перевода",
+                    theme: theme,
+                    onClose: { selectedGlossaryTerm = nil }
+                )
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
     }
@@ -490,7 +502,8 @@ extension ReaderView {
             currentPageIndex: $viewModel.currentPageIndex,
             theme: theme,
             onTap: { _, paragraphId in handleTap(paragraphId: paragraphId) },
-            onAddToGlossary: handleAddToGlossary
+            onAddToGlossary: handleAddToGlossary,
+            onGlossaryTap: handleGlossaryTap
         )
         .onChange(of: viewModel.currentPageIndex) { _, newIndex in
             viewModel.onPageChanged(newIndex: newIndex)
@@ -509,7 +522,8 @@ extension ReaderView {
             navigationTarget: viewModel.scrollTarget,
             onTap: { _, paragraphId in handleTap(paragraphId: paragraphId) },
             onAddToGlossary: handleAddToGlossary,
-            onTranslateSelection: handleTranslateSelection
+            onTranslateSelection: handleTranslateSelection,
+            onGlossaryTap: handleGlossaryTap
         )
         .transition(.opacity.animation(.easeInOut(duration: 0.2)))
     }
@@ -579,6 +593,14 @@ extension ReaderView {
         
         showGlossaryAddAlert = true
         Haptics.medium()
+    }
+    
+    private func handleGlossaryTap(_ term: String) {
+        selectedGlossaryTerm = term
+        Haptics.light()
+        
+        // Auto-close after some time? Or let user tap outside? 
+        // For now, modal-like.
     }
     
     // MARK: - Rewarded Ads

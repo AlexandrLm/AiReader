@@ -15,6 +15,7 @@ struct PageViewController: UIViewControllerRepresentable {
     let theme: ReaderTheme
     var onTap: ((Int, UUID?) -> Void)?
     var onAddToGlossary: ((String) -> Void)?
+    var onGlossaryTap: ((String) -> Void)?
     
     func makeUIViewController(context: Context) -> UIPageViewController {
         let pageViewController = UIPageViewController(
@@ -139,6 +140,7 @@ struct PageViewController: UIViewControllerRepresentable {
             vc.theme = parent.theme
             vc.onTap = parent.onTap
             vc.onAddToGlossary = parent.onAddToGlossary
+            vc.onGlossaryTap = parent.onGlossaryTap
             
             vcCache[index] = vc
             preloadAdjacentPages(around: index)
@@ -164,6 +166,7 @@ struct PageViewController: UIViewControllerRepresentable {
                     vc.theme = parent.theme
                     vc.onTap = parent.onTap
                     vc.onAddToGlossary = parent.onAddToGlossary
+                    vc.onGlossaryTap = parent.onGlossaryTap
                     vcCache[adjacentIndex] = vc
                 }
             }
@@ -293,6 +296,7 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
     var theme: ReaderTheme?
     var onTap: ((Int, UUID?) -> Void)?
     var onAddToGlossary: ((String) -> Void)?
+    var onGlossaryTap: ((String) -> Void)?
     
     private var textView: ReaderUITextView?
     
@@ -406,6 +410,13 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
                     at: globalIndex,
                     effectiveRange: nil
                 ) as? UUID
+                
+                // NEW: Handle Glossary Tap
+                if let glossaryTerm = storage.attribute(.glossaryTerm, at: globalIndex, effectiveRange: nil) as? String {
+                    onGlossaryTap?(glossaryTerm)
+                    return // Skip the standard toggle controls logic
+                }
+                
                 onTap(globalIndex, paragraphId)
             } else {
                 onTap(-1, nil)

@@ -9,15 +9,14 @@ struct GlossaryListView: View {
     
     @Query private var glossaryItems: [GlossaryItem]
     
-    // We filter in the list because @Query with dynamic predicate is tricky in init
-    // Or we can use a custom init to set up the predicate.
-    // Let's use the init approach for better performance.
+    @State private var itemToEdit: GlossaryItem?
+    @State private var editTranslation: String = ""
+    @State private var showEditAlert = false
     
     init(bookId: UUID, theme: ReaderTheme) {
         self.bookId = bookId
         self.theme = theme
         
-        // Filter glossary items for this specific book
         let id = bookId
         _glossaryItems = Query(filter: #Predicate<GlossaryItem> { item in
             item.bookId == id
@@ -27,17 +26,28 @@ struct GlossaryListView: View {
     var body: some View {
         NavigationStack {
             ZStack {
+                // Premium background
                 theme.backgroundColor.ignoresSafeArea()
+                
+                // Subtle glass effect overlay
+                LinearGradient(
+                    colors: [theme.tintColor.opacity(0.05), .clear],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .ignoresSafeArea()
                 
                 if glossaryItems.isEmpty {
                     emptyState
                 } else {
                     List {
                         ForEach(glossaryItems) { item in
-                            GlossaryRow(item: item, theme: theme)
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
-                                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                            GlossaryRow(item: item, theme: theme) {
+                                startEditing(item)
+                            }
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                         }
                         .onDelete(perform: deleteItems)
                     }
@@ -57,26 +67,58 @@ struct GlossaryListView: View {
                     }
                 }
             }
+            .alert("Изменить перевод", isPresented: $showEditAlert) {
+                TextField("Перевод", text: $editTranslation)
+                Button("Отмена", role: .cancel) { }
+                Button("Сохранить") {
+                    saveEdit()
+                }
+            } message: {
+                if let item = itemToEdit {
+                    Text("Введите новый перевод для «\(item.term)»")
+                }
+            }
         }
     }
     
     private var emptyState: some View {
-        VStack(spacing: 20) {
-            Image(systemName: "book.closed")
-                .font(.system(size: 60))
-                .foregroundStyle(theme.tintColor.opacity(0.5))
+        VStack(spacing: 24) {
+            ZStack {
+                Circle()
+                    .fill(theme.tintColor.opacity(0.1))
+                    .frame(width: 120, height: 120)
+                
+                Image(systemName: "book.pages")
+                    .font(.system(size: 50))
+                    .foregroundStyle(theme.tintColor)
+            }
             
-            Text("Глоссарий пуст")
-                .font(.title3)
-                .fontWeight(.medium)
-                .foregroundStyle(theme.textColor)
-            
-            Text("Выделяйте слова в тексте и нажимайте\n«В глоссарий», чтобы добавить их сюда")
-                .font(.subheadline)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(theme.secondaryTextColor)
-                .padding(.horizontal)
+            VStack(spacing: 8) {
+                Text("Глоссарий пуст")
+                    .font(.title2)
+                    .fontWeight(.bold)
+                    .foregroundStyle(theme.textColor)
+                
+                Text("Выделяйте слова в тексте и нажимайте\n«В глоссарий», чтобы добавить их сюда")
+                    .font(.body)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(theme.secondaryTextColor)
+                    .padding(.horizontal, 40)
+            }
         }
+    }
+    
+    private func startEditing(_ item: GlossaryItem) {
+        itemToEdit = item
+        editTranslation = item.translation
+        showEditAlert = true
+    }
+    
+    private func saveEdit() {
+        guard let item = itemToEdit else { return }
+        item.translation = editTranslation
+        try? modelContext.save()
+        Haptics.success()
     }
     
     private func deleteItems(offsets: IndexSet) {
@@ -84,11 +126,7 @@ struct GlossaryListView: View {
             for index in offsets {
                 modelContext.delete(glossaryItems[index])
             }
-            // Note: TranslationManager listens to SwiftData changes or needs manual update?
-            // SwiftData auto-syncs, but TranslationManager caches terms. 
-            // We might need to notify TranslationManager or let it rely on its load method if called often.
-            // Ideally TranslationManager should observe changes, but for now simple deletion is enough.
-            // The ReaderView will likely reload or re-query if needed.
+            try? modelContext.save()
         }
     }
 }
@@ -96,30 +134,46 @@ struct GlossaryListView: View {
 struct GlossaryRow: View {
     let item: GlossaryItem
     let theme: ReaderTheme
+    let onEdit: () -> Void
     
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.term)
-                    .font(.headline)
-                    .foregroundStyle(theme.textColor)
-                
-                HStack(spacing: 6) {
-                    Image(systemName: "arrow.right")
-                        .font(.caption2)
-                        .foregroundStyle(theme.secondaryTextColor)
-                    Text(item.translation)
-                        .font(.body)
-                        .foregroundStyle(theme.tintColor)
+        Button(action: onEdit) {
+            HStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(item.term)
+                        .font(.headline)
+                        .foregroundStyle(theme.textColor)
+                    
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.right.circle.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(theme.tintColor.opacity(0.6))
+                        
+                        Text(item.translation)
+                            .font(.body)
+                            .fontWeight(.medium)
+                            .foregroundStyle(theme.tintColor)
+                    }
                 }
+                
+                Spacer()
+                
+                Image(systemName: "pencil.circle.fill")
+                    .font(.system(size: 22))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(theme.tintColor.opacity(0.4))
             }
-            
-            Spacer()
+            .padding(.vertical, 16)
+            .padding(.horizontal, 20)
+            .background {
+                RoundedRectangle(cornerRadius: 20)
+                    .fill(theme.textColor.opacity(0.04))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 20)
+                            .stroke(theme.textColor.opacity(0.06), lineWidth: 1)
+                    }
+            }
         }
-        .padding()
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(theme.textColor.opacity(0.05))
-        )
+        .buttonStyle(.plain)
     }
 }

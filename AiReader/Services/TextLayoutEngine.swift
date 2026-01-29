@@ -619,8 +619,10 @@ actor TextLayoutEngine {
                      if let matchRange = match?.range {
                          // Apply tint color
                          attributedString.addAttribute(.foregroundColor, value: highlightColor, range: matchRange)
-                         // Optionally add a specific attribute if we want to handle taps later
-                         // attributedString.addAttribute(.glossaryTerm, value: term, range: matchRange)
+                         // Add underlining to indicate clickability
+                         attributedString.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: matchRange)
+                         // Add a specific attribute to handle taps later
+                         attributedString.addAttribute(.glossaryTerm, value: term, range: matchRange)
                      }
                  }
              }

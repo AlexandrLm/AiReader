@@ -18,6 +18,7 @@ struct UnifiedReaderTextView: UIViewRepresentable {
     var onTap: ((Int, UUID?) -> Void)?
     var onAddToGlossary: ((String) -> Void)?
     var onTranslateSelection: ((String) -> Void)?
+    var onGlossaryTap: ((String) -> Void)?
     
     func makeUIView(context: Context) -> ReaderUITextView {
         let textView = ReaderUITextView(usingTextLayoutManager: true)
@@ -176,6 +177,12 @@ struct UnifiedReaderTextView: UIViewRepresentable {
                         at: location,
                         effectiveRange: nil
                     ) as? UUID
+                }
+                
+                // NEW: Handle Glossary Tap
+                if let glossaryTerm = textView.attributedText.attribute(.glossaryTerm, at: location, effectiveRange: nil) as? String {
+                    parent.onGlossaryTap?(glossaryTerm)
+                    return // Skip the standard toggle controls logic
                 }
                 
                 parent.onTap?(location, paragraphId)
