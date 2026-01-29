@@ -10,7 +10,8 @@ struct AiReaderApp: App {
             Translation.self,
             SDBook.self,
             SDChapter.self,
-            SDParagraph.self
+            SDParagraph.self,
+            GlossaryItem.self
         ])
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
 

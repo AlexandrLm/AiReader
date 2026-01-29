@@ -46,6 +46,11 @@ struct ReaderView: View {
     @State private var isTranslatingSelection = false
     @State private var showOutOfEnergyOverlay = false
     
+    // MARK: - Glossary State
+    @State private var showGlossaryAddAlert = false
+    @State private var glossaryTermToAdd: String = ""
+    @State private var glossaryTranslationInput: String = ""
+    
     // MARK: - Debounce Tasks
     
     @State private var translationUpdateTask: Task<Void, Never>?
@@ -178,6 +183,18 @@ struct ReaderView: View {
                 translation: selectedTextTranslation,
                 onClose: { showTranslationResult = false }
             )
+        }
+        .alert("Добавить в глоссарий", isPresented: $showGlossaryAddAlert) {
+            TextField("Перевод", text: $glossaryTranslationInput)
+            Button("Отмена", role: .cancel) { }
+            Button("Сохранить") {
+                if !glossaryTermToAdd.isEmpty && !glossaryTranslationInput.isEmpty {
+                    translationManager.addGlossaryTerm(term: glossaryTermToAdd, translation: glossaryTranslationInput)
+                    Haptics.success()
+                }
+            }
+        } message: {
+            Text("Введите правильный перевод для «\(glossaryTermToAdd)»")
         }
         .overlay {
             if isTranslatingSelection {
@@ -460,7 +477,8 @@ extension ReaderView {
             sharedTextStorage: viewModel.pagedTextStorage,
             currentPageIndex: $viewModel.currentPageIndex,
             theme: theme,
-            onTap: { _, paragraphId in handleTap(paragraphId: paragraphId) }
+            onTap: { _, paragraphId in handleTap(paragraphId: paragraphId) },
+            onAddToGlossary: handleAddToGlossary
         )
         .onChange(of: viewModel.currentPageIndex) { _, newIndex in
             viewModel.onPageChanged(newIndex: newIndex)
@@ -478,6 +496,7 @@ extension ReaderView {
             onScrollPositionChanged: handleScrollChange,
             navigationTarget: viewModel.scrollTarget,
             onTap: { _, paragraphId in handleTap(paragraphId: paragraphId) },
+            onAddToGlossary: handleAddToGlossary,
             onTranslateSelection: handleTranslateSelection
         )
         .transition(.opacity.animation(.easeInOut(duration: 0.2)))
@@ -534,6 +553,20 @@ extension ReaderView {
                 }
             }
         }
+    }
+    
+    private func handleAddToGlossary(_ text: String) {
+        let cleanText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanText.isEmpty else { return }
+        
+        glossaryTermToAdd = cleanText
+        // Check if there is already a translation to pre-fill? 
+        // For now, leave empty or maybe pre-fill with existing translation if users selects translated text?
+        // Assuming user selects ORIGINAL text essentially.
+        glossaryTranslationInput = "" 
+        
+        showGlossaryAddAlert = true
+        Haptics.medium()
     }
     
     // MARK: - Rewarded Ads

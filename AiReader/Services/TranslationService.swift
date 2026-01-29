@@ -27,7 +27,8 @@ struct ProxyTranslateRequest: Sendable {
     let segments: [TranslationSegment]
     let context: String
     let target_lang: String
-    let user_tier: String  // "free" or "pro" - determines AI model quality on proxy
+    let user_tier: String
+    let glossary: [String: String]?
 }
 
 extension ProxyTranslateRequest: Encodable {
@@ -37,10 +38,11 @@ extension ProxyTranslateRequest: Encodable {
         try container.encode(context, forKey: .context)
         try container.encode(target_lang, forKey: .target_lang)
         try container.encode(user_tier, forKey: .user_tier)
+        try container.encodeIfPresent(glossary, forKey: .glossary)
     }
     
     private enum CodingKeys: String, CodingKey {
-        case segments, context, target_lang, user_tier
+        case segments, context, target_lang, user_tier, glossary
     }
 }
 
@@ -71,18 +73,25 @@ actor TranslationService {
     func translateBatch(
         segments: [TranslationSegment],
         context: String,
-        targetLanguage: String = AppConfiguration.API.defaultTargetLanguage
+        targetLanguage: String = AppConfiguration.API.defaultTargetLanguage,
+        glossary: [String: String]? = nil
     ) async throws -> [TranslationSegment] {
         
         return try await withRetry(attempts: maxRetries) {
-            try await self.performTranslation(segments: segments, context: context, targetLanguage: targetLanguage)
+            try await self.performTranslation(
+                segments: segments,
+                context: context,
+                targetLanguage: targetLanguage,
+                glossary: glossary
+            )
         }
     }
     
     private func performTranslation(
         segments: [TranslationSegment],
         context: String,
-        targetLanguage: String
+        targetLanguage: String,
+        glossary: [String: String]?
     ) async throws -> [TranslationSegment] {
         
         guard let url = URL(string: translateURL) else { throw TranslationError.invalidURL }
@@ -99,7 +108,8 @@ actor TranslationService {
             segments: segments,
             context: context,
             target_lang: targetLanguage,
-            user_tier: userTier
+            user_tier: userTier,
+            glossary: glossary
         )
         
         var request = URLRequest(url: url)

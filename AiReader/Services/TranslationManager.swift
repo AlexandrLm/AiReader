@@ -41,7 +41,9 @@ class TranslationManager: ObservableObject {
     private var bookId: UUID?
     private var bookContent: BookContent?
     private var bookTitle: String = ""
+
     private var bookAuthor: String = ""
+    private var bookGlossary: [String: String] = [:]
     
     private var modelContext: ModelContext?
     private var cancellables = Set<AnyCancellable>()
@@ -170,10 +172,15 @@ class TranslationManager: ObservableObject {
         
         Task {
             do {
+                // Prepare glossary for this batch
+                let batchText = segments.map { $0.content }.joined(separator: " ")
+                let batchGlossary = self.filterGlossary(text: batchText)
+                
                 let translatedSegments = try await service.translateBatch(
                     segments: segments.map { TranslationSegment(id: $0.id.uuidString, text: $0.content) },
                     context: context,
-                    targetLanguage: self.targetLanguage
+                    targetLanguage: self.targetLanguage,
+                    glossary: batchGlossary
                 )
                 
                 await MainActor.run { [weak self] in
@@ -310,6 +317,17 @@ class TranslationManager: ObservableObject {
         } catch {
             Log.error("Failed to load translations from DB: \(error)", category: Log.database)
         }
+        
+        // Load Glossary
+        let glossaryDescriptor = FetchDescriptor<GlossaryItem>(
+            predicate: #Predicate { $0.bookId == bookId }
+        )
+        do {
+            let items = try context.fetch(glossaryDescriptor)
+            self.bookGlossary = Dictionary(items.map { ($0.term, $0.translation) }, uniquingKeysWith: { (_, last) in last })
+        } catch {
+            Log.error("Failed to load glossary: \(error)", category: Log.database)
+        }
     }
     
     private func saveBatchToDatabase(translations: [(UUID, String)]) {
@@ -433,10 +451,13 @@ class TranslationManager: ObservableObject {
         
         let context = ""
         
+        let batchGlossary = self.filterGlossary(text: text)
+        
         let result = try await service.translateBatch(
             segments: [segment],
             context: context,
-            targetLanguage: targetLanguage
+            targetLanguage: targetLanguage,
+            glossary: batchGlossary
         )
         
         guard let translated = result.first else {
@@ -459,5 +480,63 @@ class TranslationManager: ObservableObject {
         } else {
             displayMode = .off
         }
+    }
+
+    
+    func addGlossaryTerm(term: String, translation: String) {
+        guard let bookId = self.bookId, let context = self.modelContext else { return }
+        
+        // Update memory immediately
+        bookGlossary[term] = translation
+        
+        // Update Database
+        let descriptor = FetchDescriptor<GlossaryItem>(
+            predicate: #Predicate { $0.bookId == bookId && $0.term == term }
+        )
+        
+        do {
+            if let existing = try context.fetch(descriptor).first {
+                existing.translation = translation
+            } else {
+                let newItem = GlossaryItem(bookId: bookId, term: term, translation: translation)
+                context.insert(newItem)
+            }
+            try context.save()
+        } catch {
+            Log.error("Failed to save glossary term: \(error)", category: Log.database)
+        }
+    }
+    
+    func removeGlossaryTerm(term: String) {
+        guard let bookId = self.bookId, let context = self.modelContext else { return }
+        
+        bookGlossary.removeValue(forKey: term)
+        
+        let descriptor = FetchDescriptor<GlossaryItem>(
+            predicate: #Predicate { $0.bookId == bookId && $0.term == term }
+        )
+        
+        do {
+            if let existing = try context.fetch(descriptor).first {
+                context.delete(existing)
+                try context.save()
+            }
+        } catch {
+            Log.error("Failed to delete glossary term: \(error)", category: Log.database)
+        }
+    }
+    
+    private func filterGlossary(text: String) -> [String: String]? {
+        guard !bookGlossary.isEmpty else { return nil }
+        
+        var relevant: [String: String] = [:]
+        let lowerText = text.lowercased()
+        
+        for (term, translation) in bookGlossary {
+            if lowerText.contains(term.lowercased()) {
+                relevant[term] = translation
+            }
+        }
+        return relevant.isEmpty ? nil : relevant
     }
 }

@@ -16,6 +16,8 @@ struct UnifiedReaderTextView: UIViewRepresentable {
     var onScrollPositionChanged: ((Int) -> Void)?
     var navigationTarget: Int?
     var onTap: ((Int, UUID?) -> Void)?
+    var onAddToGlossary: ((String) -> Void)?
+    var onTranslateSelection: ((String) -> Void)?
     
     func makeUIView(context: Context) -> ReaderUITextView {
         let textView = ReaderUITextView(usingTextLayoutManager: true)
@@ -43,6 +45,10 @@ struct UnifiedReaderTextView: UIViewRepresentable {
              context.coordinator.parent.onTranslateSelection?(text)
         }
         
+        textView.onAddToGlossary = { text in
+            context.coordinator.parent.onAddToGlossary?(text)
+        }
+        
         let tapGesture = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
         tapGesture.delegate = context.coordinator
         textView.addGestureRecognizer(tapGesture)
@@ -50,8 +56,7 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         return textView
     }
     
-    // Add callback for custom translation
-    var onTranslateSelection: ((String) -> Void)?
+
     
     func updateUIView(_ uiView: ReaderUITextView, context: Context) {
         // CRITICAL: Keep this function as lightweight as possible to avoid blocking scrolling!
@@ -278,6 +283,7 @@ struct UnifiedReaderTextView: UIViewRepresentable {
 
 class ReaderUITextView: UITextView {
     var onCustomTranslate: ((String) -> Void)?
+    var onAddToGlossary: ((String) -> Void)?
     
     private var rippleLayer: CAShapeLayer?
     
@@ -298,7 +304,20 @@ class ReaderUITextView: UITextView {
             self.onCustomTranslate?(text)
         }
         
-        let menu = UIMenu(options: .displayInline, children: [translateAction])
+        // Add "Add to Glossary" action
+        let glossaryAction = UIAction(
+            title: "📖 В глоссарий",
+            image: UIImage(systemName: "book.closed")
+        ) { [weak self] action in
+            guard let self = self,
+                  let range = self.selectedTextRange,
+                  let text = self.text(in: range),
+                  !text.isEmpty else { return }
+            
+            self.onAddToGlossary?(text)
+        }
+        
+        let menu = UIMenu(options: .displayInline, children: [translateAction, glossaryAction])
         builder.insertChild(menu, atStartOfMenu: .root) 
         
         super.buildMenu(with: builder)

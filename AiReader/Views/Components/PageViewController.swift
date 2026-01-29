@@ -14,6 +14,7 @@ struct PageViewController: UIViewControllerRepresentable {
     @Binding var currentPageIndex: Int
     let theme: ReaderTheme
     var onTap: ((Int, UUID?) -> Void)?
+    var onAddToGlossary: ((String) -> Void)?
     
     func makeUIViewController(context: Context) -> UIPageViewController {
         let pageViewController = UIPageViewController(
@@ -135,7 +136,9 @@ struct PageViewController: UIViewControllerRepresentable {
             vc.page = page
             vc.sharedTextStorage = parent.sharedTextStorage
             vc.theme = parent.theme
+            vc.theme = parent.theme
             vc.onTap = parent.onTap
+            vc.onAddToGlossary = parent.onAddToGlossary
             
             vcCache[index] = vc
             preloadAdjacentPages(around: index)
@@ -160,6 +163,7 @@ struct PageViewController: UIViewControllerRepresentable {
                     vc.sharedTextStorage = parent.sharedTextStorage
                     vc.theme = parent.theme
                     vc.onTap = parent.onTap
+                    vc.onAddToGlossary = parent.onAddToGlossary
                     vcCache[adjacentIndex] = vc
                 }
             }
@@ -288,13 +292,14 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
     var sharedTextStorage: NSTextStorage?
     var theme: ReaderTheme?
     var onTap: ((Int, UUID?) -> Void)?
+    var onAddToGlossary: ((String) -> Void)?
     
-    private var textView: UITextView?
+    private var textView: ReaderUITextView?
     
     override func viewDidLoad() {
         super.viewDidLoad()
         
-        let tv = UITextView(usingTextLayoutManager: true)
+        let tv = ReaderUITextView(usingTextLayoutManager: true)
         tv.isEditable = false
         tv.isSelectable = true
         tv.isScrollEnabled = false
@@ -321,6 +326,10 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
         tap.delegate = self
         tap.cancelsTouchesInView = false
         tv.addGestureRecognizer(tap)
+        
+        tv.addGestureRecognizer(tap)
+        
+        tv.onAddToGlossary = onAddToGlossary
         
         view.addSubview(tv)
         self.textView = tv
