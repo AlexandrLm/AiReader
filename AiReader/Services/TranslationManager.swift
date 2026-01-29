@@ -304,7 +304,7 @@ class TranslationManager: ObservableObject {
         return contextString
     }
     
-    private func loadFromDatabase(bookId: UUID) {
+    func loadFromDatabase(bookId: UUID) {
         guard let context = modelContext else { return }
         
         let descriptor = FetchDescriptor<Translation>(
@@ -318,7 +318,12 @@ class TranslationManager: ObservableObject {
             Log.error("Failed to load translations from DB: \(error)", category: Log.database)
         }
         
-        // Load Glossary
+        loadGlossary(bookId: bookId)
+    }
+    
+    func loadGlossary(bookId: UUID) {
+        guard let context = modelContext else { return }
+        
         let glossaryDescriptor = FetchDescriptor<GlossaryItem>(
             predicate: #Predicate { $0.bookId == bookId }
         )

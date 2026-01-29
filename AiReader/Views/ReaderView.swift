@@ -375,8 +375,15 @@ private struct ReaderSheetModifiers: ViewModifier {
                 tocSheet
             }
             .sheet(isPresented: $translationManager.showAccessRequired) {
-                // Use the wrapper view that handles the RevenueCat paywall
                 RevenueCatPaywallView()
+            }
+            .sheet(isPresented: $viewModel.showGlossary, onDismiss: {
+                translationManager.loadGlossary(bookId: viewModel.book.id)
+            }) {
+                GlossaryListView(
+                    bookId: viewModel.book.id, 
+                    theme: ReaderTheme(rawValue: themeName) ?? .paper
+                )
             }
     }
     

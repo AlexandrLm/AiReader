@@ -44,6 +44,7 @@ class ReaderViewModel: ObservableObject {
     @Published var showControls = true
     @Published var showSettings = false
     @Published var showTOC = false
+    @Published var showGlossary = false
     @Published var showTranslationMode = false
     
     init(book: Book) {

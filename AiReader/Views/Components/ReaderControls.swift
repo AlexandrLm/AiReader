@@ -128,6 +128,11 @@ struct ReaderControls: View {
                 
                 Divider().frame(height: 24)
                 
+                controlButton(icon: "book.closed", action: { viewModel.showGlossary.toggle() })
+                    .accessibilityLabel("Глоссарий")
+                
+                Divider().frame(height: 24)
+                
                 translationButton
                     .accessibilityLabel(viewModel.showTranslationMode ? "Выключить перевод" : "Включить перевод")
             }

@@ -109,6 +109,10 @@ enum ReaderTheme: String, CaseIterable, Identifiable, Sendable {
         }
     }
     
+    var secondaryTextColor: Color {
+        textColor.opacity(0.6)
+    }
+    
     var tintColor: Color {
         switch self {
         case .sepia: return .brown
