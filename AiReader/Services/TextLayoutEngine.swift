@@ -1,6 +1,7 @@
 import UIKit
 import SwiftUI
 import os
+import NaturalLanguage
 
 enum ParagraphUpdateAction {
     case translate(String)
@@ -151,6 +152,8 @@ actor TextLayoutEngine {
             return cached
         }
         
+        let lemmaMap = prepareGlossaryLemmas(from: glossary)
+        
         Log.layout.debug("Computing layout for \(content.paragraphs.count) paragraphs...")
         let startTime = CFAbsoluteTimeGetCurrent()
         
@@ -166,7 +169,8 @@ actor TextLayoutEngine {
             theme: theme,
             translations: translations,
             displayMode: displayMode,
-            glossary: glossary
+            glossary: glossary,
+            lemmaMap: lemmaMap
         )
         
         // Use local storage for calculation
@@ -397,6 +401,7 @@ actor TextLayoutEngine {
         displayMode: TranslationDisplayMode = .replace,
         glossary: [String: String] = [:]
     ) async -> LayoutResultV2 {
+        let lemmaMap = prepareGlossaryLemmas(from: glossary)
         let result = NSMutableAttributedString()
         var indexMap: [UUID: Int] = [:]
         var paragraphRanges: [NSRange] = []
@@ -413,7 +418,8 @@ actor TextLayoutEngine {
                 styles: styles,
                 theme: theme,
                 displayMode: displayMode,
-                glossary: glossary
+                glossary: glossary,
+                lemmaMap: lemmaMap
             )
             
             result.append(paraString)
@@ -445,6 +451,7 @@ actor TextLayoutEngine {
         displayMode: TranslationDisplayMode = .replace,
         glossary: [String: String] = [:]
     ) -> [NSRange] {
+        let lemmaMap = prepareGlossaryLemmas(from: glossary)
         var mutableRanges = currentRanges
         
         // Use descending order to avoid shifting issues when processing multiple updates
@@ -477,7 +484,8 @@ actor TextLayoutEngine {
                 styles: styles,
                 theme: theme,
                 displayMode: displayMode,
-                glossary: glossary
+                glossary: glossary,
+                lemmaMap: lemmaMap
             )
             
             let originalLength = currentRange.length
@@ -507,7 +515,8 @@ actor TextLayoutEngine {
         theme: ReaderTheme,
         translations: [UUID: String],
         displayMode: TranslationDisplayMode = .replace,
-        glossary: [String: String] = [:]
+        glossary: [String: String] = [:],
+        lemmaMap: [String: String]
     ) -> (NSAttributedString, [UUID: Int], [NSRange]) {
         let result = NSMutableAttributedString()
         var indexMap: [UUID: Int] = [:]
@@ -525,7 +534,8 @@ actor TextLayoutEngine {
                 styles: styles,
                 theme: theme,
                 displayMode: displayMode,
-                glossary: glossary
+                glossary: glossary,
+                lemmaMap: lemmaMap
             )
             
             result.append(paraString)
@@ -545,7 +555,8 @@ actor TextLayoutEngine {
         styles: LayoutStyles,
         theme: ReaderTheme,
         displayMode: TranslationDisplayMode = .replace,
-        glossary: [String: String] = [:]
+        glossary: [String: String] = [:],
+        lemmaMap: [String: String] = [:]
     ) -> NSMutableAttributedString {
         let hasTranslation = translation != nil
         
@@ -598,53 +609,85 @@ actor TextLayoutEngine {
         }
         
         // Apply Glossary Highlighting
-        applyGlossaryHighlighting(to: resultString, glossary: glossary, theme: theme, styles: styles)
+        applyGlossaryHighlighting(to: resultString, glossary: glossary, lemmaMap: lemmaMap, theme: theme, styles: styles)
         
         return resultString
     }
     
     // Helper to apply highlighting
-    private nonisolated func applyGlossaryHighlighting(to attributedString: NSMutableAttributedString, glossary: [String: String], theme: ReaderTheme, styles: LayoutStyles) {
+    private nonisolated func applyGlossaryHighlighting(
+        to attributedString: NSMutableAttributedString,
+        glossary: [String: String],
+        lemmaMap: [String: String],
+        theme: ReaderTheme,
+        styles: LayoutStyles
+    ) {
         guard !glossary.isEmpty else { return }
         
         let text = attributedString.string
         let range = NSRange(location: 0, length: text.utf16.count)
         
-        // We iterate through entries. For each entry, we search for BOTH key and value.
-        // This ensures highlighting works regardless of whether we are looking at original or translation.
+        // 1. Lemma-based matching for single words (case-insensitive)
+        let tagger = NLTagger(tagSchemes: [.lemma])
+        tagger.string = text
+        
+        tagger.enumerateTags(in: text.startIndex..<text.endIndex, unit: .word, scheme: .lemma, options: [.omitPunctuation, .omitWhitespace]) { tag, tokenRange in
+            let word = String(text[tokenRange]).lowercased()
+            let lemma = tag?.rawValue.lowercased() ?? word
+            
+            // Check if either word itself or its lemma is in our map
+            if let originalTerm = lemmaMap[lemma] ?? lemmaMap[word] {
+                let matchRange = NSRange(tokenRange, in: text)
+                applyStyle(to: attributedString, range: matchRange, term: originalTerm, theme: theme, styles: styles)
+            }
+            return true
+        }
+        
+        // 2. Regex-based fallback for multi-word phrases or terms with specific requirements
+        // We only do this for terms that have spaces or weren't matched by lemmas (to be safe)
         for (term, translation) in glossary {
+            let isPhrase = term.contains(" ") || translation.contains(" ")
+            if !isPhrase { continue }
+            
             let patterns = [
-                "\\b\(NSRegularExpression.escapedPattern(for: term))\\w*",
-                "\\b\(NSRegularExpression.escapedPattern(for: translation))\\w*"
+                "\\b\(NSRegularExpression.escapedPattern(for: term))\\b",
+                "\\b\(NSRegularExpression.escapedPattern(for: translation))\\b"
             ]
             
             for pattern in patterns {
                 guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { continue }
-                
                 regex.enumerateMatches(in: text, options: [], range: range) { result, _, _ in
                     guard let matchRange = result?.range else { return }
-                    
-                    let currentFont = attributedString.attribute(.font, at: matchRange.location, effectiveRange: nil) as? UIFont
-                    
-                    if let font = currentFont {
-                        if let boldDescriptor = font.fontDescriptor.withSymbolicTraits(.traitBold) {
-                            let boldFont = UIFont(descriptor: boldDescriptor, size: font.pointSize)
-                            attributedString.addAttribute(.font, value: boldFont, range: matchRange)
-                        } else {
-                            attributedString.addAttribute(.font, value: styles.boldBodyFont.withSize(font.pointSize), range: matchRange)
-                        }
-                    }
-                    
-                    attributedString.addAttribute(.glossaryTerm, value: term, range: matchRange)
-                    
-                    let highlightColor = theme.uiTintColor.withAlphaComponent(0.25)
-                    attributedString.addAttribute(.backgroundColor, value: highlightColor, range: matchRange)
-                    
-                    attributedString.addAttribute(.underlineStyle, value: NSUnderlineStyle.thick.rawValue, range: matchRange)
-                    attributedString.addAttribute(.underlineColor, value: theme.uiTintColor.withAlphaComponent(0.6), range: matchRange)
+                    applyStyle(to: attributedString, range: matchRange, term: term, theme: theme, styles: styles)
                 }
             }
         }
+    }
+    
+    private nonisolated func applyStyle(to attributedString: NSMutableAttributedString, range: NSRange, term: String, theme: ReaderTheme, styles: LayoutStyles) {
+        // Only apply if not already highlighted as glossary (avoid double highlights)
+        if attributedString.attribute(.glossaryTerm, at: range.location, effectiveRange: nil) != nil {
+            return
+        }
+
+        let currentFont = attributedString.attribute(.font, at: range.location, effectiveRange: nil) as? UIFont
+        
+        if let font = currentFont {
+            if let boldDescriptor = font.fontDescriptor.withSymbolicTraits(.traitBold) {
+                let boldFont = UIFont(descriptor: boldDescriptor, size: font.pointSize)
+                attributedString.addAttribute(.font, value: boldFont, range: range)
+            } else {
+                attributedString.addAttribute(.font, value: styles.boldBodyFont.withSize(font.pointSize), range: range)
+            }
+        }
+        
+        attributedString.addAttribute(.glossaryTerm, value: term, range: range)
+        
+        let highlightColor = theme.uiTintColor.withAlphaComponent(0.25)
+        attributedString.addAttribute(.backgroundColor, value: highlightColor, range: range)
+        
+        attributedString.addAttribute(.underlineStyle, value: NSUnderlineStyle.thick.rawValue, range: range)
+        attributedString.addAttribute(.underlineColor, value: theme.uiTintColor.withAlphaComponent(0.6), range: range)
     }
     
     /// Creates a single styled paragraph (for off/replace modes)
@@ -818,5 +861,25 @@ actor TextLayoutEngine {
             blue: b1 + (b2 - b1) * ratio,
             alpha: a1
         )
+    }
+
+    private nonisolated func prepareGlossaryLemmas(from glossary: [String: String]) -> [String: String] {
+        let tagger = NLTagger(tagSchemes: [.lemma])
+        var lemmaMap: [String: String] = [:]
+        
+        for (term, translation) in glossary {
+            // We only lemmatize single words for primary matching
+            // For phrases, we rely on regex fallback in applyGlossaryHighlighting
+            let items = [term, translation]
+            for item in items {
+                if item.count < 2 || item.contains(" ") { continue }
+                
+                tagger.string = item
+                let (tag, _) = tagger.tag(at: item.startIndex, unit: .word, scheme: .lemma)
+                let lemma = tag?.rawValue.lowercased() ?? item.lowercased()
+                lemmaMap[lemma] = term // Map back to original glossary key
+            }
+        }
+        return lemmaMap
     }
 }
