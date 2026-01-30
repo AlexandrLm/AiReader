@@ -283,10 +283,10 @@ private extension LibraryView {
                 Haptics.light()
                 showAbout.toggle()
             } label: {
-                RuneLogoView(size: 38)
-                    .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
+                Image(systemName: "info.circle")
+                    .font(.title2)
+                    .foregroundStyle(.primary)
             }
-            .buttonStyle(.plain)
         }
         
         ToolbarItemGroup(placement: .navigationBarTrailing) {
