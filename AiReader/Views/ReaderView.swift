@@ -134,10 +134,11 @@ struct ReaderView: View {
                 themeName: themeName,
                 scenePhase: scenePhase,
                 viewSize: viewSize,
-                onDebouncedUpdate: debouncedSettingsUpdate,
+                onDebouncedUpdate: debouncedSettingsUpdate, // Assuming this method exists in ReaderView
                 onTriggerRecalculate: triggerRecalculate,
                 onUpdateTranslations: updateTranslationsOnly,
-                onModeChange: handleModeChange
+                onModeChange: handleModeChange,
+                onCheckMilestones: checkMilestones
             ))
             .modifier(ReaderSheetModifiers(
                 viewModel: viewModel,
@@ -300,10 +301,16 @@ private struct ReaderEventModifiers: ViewModifier {
     let onTriggerRecalculate: (Bool, Bool) -> Void
     let onUpdateTranslations: () -> Void
     let onModeChange: () -> Void
+    let onCheckMilestones: (Int) -> Void
     
     @State private var translationUpdateTask: Task<Void, Never>?
     
     func body(content: Content) -> some View {
+        registerObservers(to: content)
+    }
+    
+    @ViewBuilder
+    private func registerObservers(to content: Content) -> some View {
         content
             .onChange(of: translationManager.displayMode) { _, newMode in
                 handleTranslationModeChange(newMode)
@@ -320,19 +327,28 @@ private struct ReaderEventModifiers: ViewModifier {
             .onChange(of: paragraphSpacing) { _, _ in onDebouncedUpdate() }
             .onChange(of: themeName) { _, _ in onDebouncedUpdate() }
             .onChange(of: isPagedMode) { _, _ in onModeChange() }
-            .onChange(of: viewModel.currentPageIndex) { _, _ in
-                if isPagedMode && translationManager.displayMode != .off {
-                    translationManager.ensureTranslation(for: viewModel.currentVisibleIndex)
-                }
+            .onChange(of: viewModel.currentPageIndex) { _, newIndex in
+                handlePageIndexChange(newIndex)
             }
             .onDisappear { viewModel.onDisappear() }
             .onChange(of: scenePhase) { oldPhase, newPhase in
                 handleScenePhaseChange(oldPhase: oldPhase, newPhase: newPhase)
             }
             .onChange(of: translationManager.showAccessRequired) { _, isRequired in
-                guard isRequired, translationManager.displayMode != .off else { return }
-                withAnimation { translationManager.displayMode = .off }
+                handleAccessRequiredChange(isRequired)
             }
+    }
+    
+    private func handlePageIndexChange(_ newIndex: Int) {
+        if isPagedMode && translationManager.displayMode != .off {
+            translationManager.ensureTranslation(for: viewModel.currentVisibleIndex)
+        }
+        onCheckMilestones(newIndex)
+    }
+    
+    private func handleAccessRequiredChange(_ isRequired: Bool) {
+        guard isRequired, translationManager.displayMode != .off else { return }
+        withAnimation { translationManager.displayMode = .off }
     }
     
     private func handleTranslationModeChange(_ mode: TranslationDisplayMode) {
@@ -523,6 +539,7 @@ extension ReaderView {
         )
         .onChange(of: viewModel.currentPageIndex) { _, newIndex in
             viewModel.onPageChanged(newIndex: newIndex)
+            checkMilestones(newIndex: newIndex)
         }
         .transition(.opacity.animation(.easeInOut(duration: 0.2)))
     }
@@ -724,6 +741,37 @@ extension ReaderView {
         .padding(.horizontal, ReaderTheme.horizontalPadding)
         .padding(.bottom, 10)
         .opacity(0.7)
+    }
+    
+    private func checkMilestones(newIndex: Int) {
+        let total = viewModel.bookContent?.paragraphs.count ?? 0
+        guard total > 0 else { return }
+        
+        let progress = Double(viewModel.currentVisibleIndex) / Double(total)
+        
+        // Use UserDefaults to track if milestones were already triggered for this book
+        let bookId = book.id.uuidString
+        let key50 = "milestone_50_\(bookId)"
+        let key100 = "milestone_100_\(bookId)"
+        
+        if progress >= 0.5 && progress < 0.95 && !UserDefaults.standard.bool(forKey: key50) {
+            createReadingEvent(type: "progress50")
+            UserDefaults.standard.set(true, forKey: key50)
+        } else if progress >= 0.95 && !UserDefaults.standard.bool(forKey: key100) {
+            createReadingEvent(type: "finished")
+            UserDefaults.standard.set(true, forKey: key100)
+        }
+    }
+    
+    private func createReadingEvent(type: String) {
+        let event = SDReadingEvent(
+            bookId: book.id,
+            bookTitle: book.title,
+            author: book.author,
+            type: type
+        )
+        modelContext.insert(event)
+        Haptics.success()
     }
 }
 

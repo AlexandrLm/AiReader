@@ -82,6 +82,8 @@ final class SDParagraph {
     }
 }
 
+
+
 // MARK: - Domain Model Mapping
 
 extension SDBook {

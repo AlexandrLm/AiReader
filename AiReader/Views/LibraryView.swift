@@ -287,14 +287,21 @@ private extension LibraryView {
     @ToolbarContentBuilder
     private var libraryToolbar: some ToolbarContent {
         ToolbarItem(placement: .navigationBarLeading) {
-            Button {
-                Haptics.light()
-                showAbout.toggle()
-            } label: {
-                Image(systemName: "info.circle")
-                    .font(.title2)
-                    .foregroundStyle(.primary)
+            HStack(spacing: 16) {
+                Button {
+                    Haptics.light()
+                    showAbout.toggle()
+                } label: {
+                    Image(systemName: "info.circle")
+                        .font(.title3)
+                }
+
+                NavigationLink(destination: ReadingDiaryView()) {
+                    Image(systemName: "book.pages")
+                        .font(.title3)
+                }
             }
+            .foregroundStyle(.primary)
         }
         
         ToolbarItemGroup(placement: .navigationBarTrailing) {
