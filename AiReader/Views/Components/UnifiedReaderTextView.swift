@@ -18,6 +18,7 @@ struct UnifiedReaderTextView: UIViewRepresentable {
     var onTap: ((Int, UUID?) -> Void)?
     var onAddToGlossary: ((String) -> Void)?
     var onTranslateSelection: ((String) -> Void)?
+    var onShareQuote: ((String) -> Void)?
     
     func makeUIView(context: Context) -> ReaderUITextView {
         let textView = ReaderUITextView(usingTextLayoutManager: true)
@@ -47,6 +48,10 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         
         textView.onAddToGlossary = { text in
             context.coordinator.parent.onAddToGlossary?(text)
+        }
+        
+        textView.onShareQuote = { text in
+            context.coordinator.parent.onShareQuote?(text)
         }
         
         let tapGesture = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
@@ -281,6 +286,7 @@ struct UnifiedReaderTextView: UIViewRepresentable {
 class ReaderUITextView: UITextView {
     var onCustomTranslate: ((String) -> Void)?
     var onAddToGlossary: ((String) -> Void)?
+    var onShareQuote: ((String) -> Void)?
     
     override func buildMenu(with builder: UIMenuBuilder) {
         // Remove standard "Translate" action to block Apple's translation
@@ -288,7 +294,7 @@ class ReaderUITextView: UITextView {
         
         // Add our custom "AI Translate" action
         let translateAction = UIAction(
-            title: "🔮 AI-перевод",
+            title: "AI-перевод",
             image: UIImage(systemName: "sparkles")
         ) { [weak self] action in
             guard let self = self,
@@ -301,7 +307,7 @@ class ReaderUITextView: UITextView {
         
         // Add "Add to Glossary" action
         let glossaryAction = UIAction(
-            title: "📖 В глоссарий",
+            title: "В глоссарий",
             image: UIImage(systemName: "book.closed")
         ) { [weak self] action in
             guard let self = self,
@@ -312,7 +318,20 @@ class ReaderUITextView: UITextView {
             self.onAddToGlossary?(text)
         }
         
-        let menu = UIMenu(options: .displayInline, children: [translateAction, glossaryAction])
+        // Add "Create Quote Card" action
+        let quoteAction = UIAction(
+            title: "Цитата",
+            image: UIImage(systemName: "quote.bubble")
+        ) { [weak self] action in
+            guard let self = self,
+                  let range = self.selectedTextRange,
+                  let text = self.text(in: range),
+                  !text.isEmpty else { return }
+            
+            self.onShareQuote?(text)
+        }
+        
+        let menu = UIMenu(options: .displayInline, children: [translateAction, glossaryAction, quoteAction])
         builder.insertChild(menu, atStartOfMenu: .root) 
         
         super.buildMenu(with: builder)

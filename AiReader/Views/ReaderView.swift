@@ -51,6 +51,10 @@ struct ReaderView: View {
     @State private var glossaryTermToAdd: String = ""
     @State private var glossaryTranslationInput: String = ""
     
+    // MARK: - Quote Card State
+    @State private var showQuotePreview = false
+    @State private var selectedQuoteText: String = ""
+    
     // MARK: - Debounce Tasks
     
     @State private var translationUpdateTask: Task<Void, Never>?
@@ -215,13 +219,23 @@ struct ReaderView: View {
                 .transition(.opacity)
             }
             
-            // Out of energy overlay
             if showOutOfEnergyOverlay {
                 RewardedAdOverlay(
                     isPresented: $showOutOfEnergyOverlay,
                     onWatchAd: showRewardedAd
                 )
                 .transition(.opacity)
+            }
+        }
+        .sheet(isPresented: $showQuotePreview) {
+            if !selectedQuoteText.isEmpty {
+                QuotePreviewSheet(
+                    quote: selectedQuoteText,
+                    bookTitle: book.title,
+                    bookAuthor: book.author,
+                    coverImage: UIImage(contentsOfFile: book.coverUrl.path),
+                    onDismiss: { showQuotePreview = false }
+                )
             }
         }
     }
@@ -510,7 +524,8 @@ extension ReaderView {
             navigationTarget: viewModel.scrollTarget,
             onTap: { _, paragraphId in handleTap(paragraphId: paragraphId) },
             onAddToGlossary: handleAddToGlossary,
-            onTranslateSelection: handleTranslateSelection
+            onTranslateSelection: handleTranslateSelection,
+            onShareQuote: handleShareQuote
         )
         .transition(.opacity.animation(.easeInOut(duration: 0.2)))
     }
@@ -579,6 +594,13 @@ extension ReaderView {
         glossaryTranslationInput = "" 
         
         showGlossaryAddAlert = true
+        Haptics.medium()
+    }
+    
+    private func handleShareQuote(_ text: String) {
+        guard !text.isEmpty else { return }
+        selectedQuoteText = text
+        showQuotePreview = true
         Haptics.medium()
     }
     
