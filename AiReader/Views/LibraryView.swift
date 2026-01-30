@@ -307,9 +307,13 @@ private extension LibraryView {
         NavigationStack {
             SubscriptionSettingsView()
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Готово") {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
                             showSubscriptionSettings = false
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundStyle(.secondary)
                         }
                     }
                 }

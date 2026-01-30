@@ -60,10 +60,9 @@ struct GlossaryListView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(action: { dismiss() }) {
-                        Image(systemName: "xmark.circle.fill")
-                            .symbolRenderingMode(.hierarchical)
+                        Image(systemName: "xmark")
+                            .font(.system(size: 18, weight: .bold))
                             .foregroundStyle(theme.secondaryTextColor)
-                            .font(.system(size: 28))
                     }
                 }
             }

@@ -152,7 +152,7 @@ struct QuotePreviewSheet: View {
                     } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 18, weight: .bold)) // Standard close size
-                            .foregroundColor(.primary)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
