@@ -72,6 +72,7 @@ enum LibraryViewMode: String, CaseIterable, Identifiable {
 struct LibraryView: View {
     @EnvironmentObject private var bookManager: BookManager
     @EnvironmentObject private var subscriptionManager: RevenueCatSubscriptionManager
+    @Environment(\.modelContext) private var modelContext
     
     @State private var showFileImporter = false
     @State private var searchText = ""
@@ -838,6 +839,17 @@ private extension LibraryView {
                 if success {
                     generator.notificationOccurred(.success)
                     toast = ToastItem(message: "Книга успешно добавлена!", type: .success)
+                    
+                    // Create Chronicle Event
+                    if let newBook = bookManager.books.last {
+                        let event = SDReadingEvent(
+                            bookId: newBook.id,
+                            bookTitle: newBook.title,
+                            author: newBook.author,
+                            type: "added"
+                        )
+                        modelContext.insert(event)
+                    }
                 } else {
                     generator.notificationOccurred(.error)
                     toast = ToastItem(message: "Не удалось импортировать книгу", type: .error)

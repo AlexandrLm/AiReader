@@ -583,6 +583,7 @@ extension ReaderView {
         if translationManager.displayMode != .off {
             translationManager.ensureTranslation(for: index)
         }
+        checkMilestones(newIndex: index)
     }
     
     private func handleTranslateSelection(_ text: String) {
