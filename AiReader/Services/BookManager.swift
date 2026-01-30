@@ -271,6 +271,15 @@ class BookManager: ObservableObject {
         }
     }
     
+    func renameFolder(_ folder: Folder, newName: String) async {
+        do {
+            try await databaseService.renameFolder(id: folder.id, newName: newName)
+            await loadBooks()
+        } catch {
+            errorMessage = "Ошибка переименования папки: \(error.localizedDescription)"
+        }
+    }
+    
     func moveBook(_ book: Book, to folder: Folder?) async {
         do {
             try await databaseService.moveBookToFolder(bookId: book.id, folderId: folder?.id)

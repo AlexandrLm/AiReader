@@ -34,6 +34,20 @@ class DatabaseService {
         try modelContext.save()
     }
     
+    func renameFolder(id: UUID, newName: String) async throws {
+        let container = self.modelContainer
+        
+        try await Task.detached(priority: .userInitiated) {
+            let context = ModelContext(container)
+            let descriptor = FetchDescriptor<SDFolder>(predicate: #Predicate { $0.id == id })
+            
+            if let folder = try context.fetch(descriptor).first {
+                folder.name = newName
+                try context.save()
+            }
+        }.value
+    }
+    
     func moveBookToFolder(bookId: UUID, folderId: UUID?) async throws {
         let container = self.modelContainer
         

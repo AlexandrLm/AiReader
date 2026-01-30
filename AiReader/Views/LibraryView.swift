@@ -50,6 +50,8 @@ struct LibraryView: View {
     @State private var bookToEdit: Book?
     @State private var bookToMove: Book?
     @State private var showMoveToFolder = false
+    @State private var folderToRename: Folder?
+    @State private var startRenameFolder = false
     
     // P1 FIX: Cache gradient colors to avoid repeated image processing
     @State private var gradientColorCache: [UUID: (start: Color, end: Color)] = [:]
@@ -165,6 +167,22 @@ private extension LibraryView {
                 }
                 .disabled(newFolderName.isEmpty)
             }
+            .alert("Переименовать папку", isPresented: $startRenameFolder) {
+                TextField("Название", text: $newFolderName)
+                Button("Отмена", role: .cancel) { 
+                    newFolderName = ""
+                    folderToRename = nil
+                }
+                Button("Сохранить") {
+                    if let folder = folderToRename {
+                        let name = newFolderName
+                        Task { await bookManager.renameFolder(folder, newName: name) }
+                    }
+                    newFolderName = ""
+                    folderToRename = nil
+                }
+                .disabled(newFolderName.isEmpty)
+            }
             .fileImporter(
                 isPresented: $showFileImporter,
                 allowedContentTypes: [UTType.item],
@@ -215,6 +233,9 @@ private extension LibraryView {
                     updateCachedBooks()
                 }
             }
+            .onChange(of: selectedFolder) { _, _ in
+                updateCachedBooks()
+            }
     }
     
     @ToolbarContentBuilder
@@ -241,13 +262,6 @@ private extension LibraryView {
                 Label("Добавить", systemImage: "plus")
             }
             
-            Menu {
-                Button { showCreateFolder = true } label: {
-                    Label("Новая папка", systemImage: "folder.badge.plus")
-                }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-            }
         }
     }
     
@@ -316,6 +330,22 @@ private extension LibraryView {
         if !bookManager.folders.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
+                    // New Folder Button
+                    Button {
+                        Haptics.selection()
+                        showCreateFolder = true
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(.subheadline, design: .rounded))
+                            .fontWeight(.bold)
+                            .padding(12)
+                            .background(
+                                Circle()
+                                    .fill(Color.secondary.opacity(0.1))
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    
                     // "All Folders" option
                     Button {
                         Haptics.selection()
@@ -367,6 +397,14 @@ private extension LibraryView {
                         }
                         .buttonStyle(.plain)
                         .contextMenu {
+                            Button {
+                                newFolderName = folder.name
+                                folderToRename = folder
+                                startRenameFolder = true
+                            } label: {
+                                Label("Переименовать", systemImage: "pencil")
+                            }
+                            
                             Button(role: .destructive) {
                                 Task { await bookManager.deleteFolder(folder) }
                             } label: {
@@ -374,6 +412,31 @@ private extension LibraryView {
                             }
                         }
                     }
+                }
+                .padding(.horizontal)
+            }
+        } else {
+             // Show "New Folder" button even if no folders exist yet
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    Button {
+                        Haptics.selection()
+                        showCreateFolder = true
+                    } label: {
+                        HStack {
+                            Image(systemName: "plus")
+                            Text("Создать папку")
+                        }
+                        .font(.system(.subheadline, design: .rounded))
+                        .fontWeight(.medium)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(
+                            Capsule()
+                                .fill(Color.secondary.opacity(0.1))
+                        )
+                    }
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal)
             }
@@ -517,11 +580,21 @@ private extension LibraryView {
                         .multilineTextAlignment(.center)
                         .padding(.horizontal)
                 case .all:
-                    Text("Библиотека пуста")
-                        .font(.headline)
-                    Text("Добавьте вашу первую книгу (.fb2)")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    if let folder = selectedFolder {
+                        Text("В папке \"\(folder.name)\" нет книг")
+                            .font(.headline)
+                        Text("Переместите сюда книги из общей библиотеки")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal)
+                    } else {
+                        Text("Библиотека пуста")
+                            .font(.headline)
+                        Text("Добавьте вашу первую книгу (.fb2)")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
         }
