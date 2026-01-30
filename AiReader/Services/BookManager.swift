@@ -242,6 +242,7 @@ class BookManager: ObservableObject {
                     id: folder.id,
                     name: folder.name,
                     createdAt: folder.createdAt,
+                    sortOrder: folder.sortOrder,
                     bookCount: folder.books.count
                 )
             }
@@ -286,6 +287,30 @@ class BookManager: ObservableObject {
             await loadBooks()
         } catch {
             errorMessage = "Ошибка перемещения книги: \(error.localizedDescription)"
+        }
+    }
+    
+    func moveFolder(from source: IndexSet, to destination: Int) {
+        var updatedFolders = folders
+        updatedFolders.move(fromOffsets: source, toOffset: destination)
+        
+        // Optimistic update
+        folders = updatedFolders
+        
+        // Prepare persistence update
+        var updates: [UUID: Int] = [:]
+        for (index, folder) in updatedFolders.enumerated() {
+            updates[folder.id] = index
+        }
+        
+        Task {
+            do {
+                try await databaseService.updateFolderOrder(orders: updates)
+                await loadBooks() // Refresh to confirm
+            } catch {
+                errorMessage = "Ошибка сортировки папок: \(error.localizedDescription)"
+                await loadBooks() // Revert on failure
+            }
         }
     }
     

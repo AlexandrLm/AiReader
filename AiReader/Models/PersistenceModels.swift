@@ -37,13 +37,15 @@ final class SDFolder {
     @Attribute(.unique) var id: UUID
     var name: String
     var createdAt: Date
+    var sortOrder: Int = 0
     
     @Relationship(deleteRule: .nullify) var books: [SDBook] = []
     
-    init(name: String) {
+    init(name: String, sortOrder: Int = 0) {
         self.id = UUID()
         self.name = name
         self.createdAt = Date()
+        self.sortOrder = sortOrder
     }
 }
 

@@ -2,7 +2,44 @@ import SwiftUI
 import UniformTypeIdentifiers
 import SwiftData
 
-// MARK: - Enums
+// MARK: - Enums & Delegates
+
+struct FolderDropDelegate: DropDelegate {
+    let item: Folder
+    var items: Binding<[Folder]>
+    @Binding var draggingItemId: String?
+    var onMove: (IndexSet, Int) -> Void
+    
+    func dropEntered(info: DropInfo) {
+        // Only accept if dragging text/string
+        guard info.hasItemsConforming(to: [.text]) else { return }
+        
+        // If we have a tracked drag item ID, use it for live reorder
+        guard let draggingId = draggingItemId else { return }
+        
+        // Find indices
+        guard let fromIndex = items.wrappedValue.firstIndex(where: { $0.id.uuidString == draggingId }),
+              let toIndex = items.wrappedValue.firstIndex(of: item),
+              fromIndex != toIndex else { return }
+        
+        withAnimation {
+            onMove(IndexSet(integer: fromIndex), toIndex > fromIndex ? toIndex + 1 : toIndex)
+        }
+    }
+    
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        return DropProposal(operation: .move)
+    }
+    
+    func performDrop(info: DropInfo) -> Bool {
+        draggingItemId = nil
+        return true
+    }
+    
+    func validateDrop(info: DropInfo) -> Bool {
+        return info.hasItemsConforming(to: [.text])
+    }
+}
 
 enum LibraryFilter: String, CaseIterable, Identifiable {
     case reading = "Читаю"
@@ -52,6 +89,7 @@ struct LibraryView: View {
     @State private var showMoveToFolder = false
     @State private var folderToRename: Folder?
     @State private var startRenameFolder = false
+    @State private var draggingItemId: String? // For folder reordering
     
     // P1 FIX: Cache gradient colors to avoid repeated image processing
     @State private var gradientColorCache: [UUID: (start: Color, end: Color)] = [:]
@@ -329,16 +367,16 @@ private extension LibraryView {
         
         if !bookManager.folders.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
+                HStack(spacing: 8) { // Compact spacing
                     // New Folder Button
                     Button {
                         Haptics.selection()
                         showCreateFolder = true
                     } label: {
                         Image(systemName: "plus")
-                            .font(.system(.subheadline, design: .rounded))
+                            .font(.system(.caption, design: .rounded)) // Compact font
                             .fontWeight(.bold)
-                            .padding(12)
+                            .padding(10) // Compact padding
                             .background(
                                 Circle()
                                     .fill(Color.secondary.opacity(0.1))
@@ -351,14 +389,15 @@ private extension LibraryView {
                         Haptics.selection()
                         withAnimation { selectedFolder = nil }
                     } label: {
-                        HStack {
+                        HStack(spacing: 6) {
                             Image(systemName: "tray.full")
-                            Text("Все книги")
+                                .font(.caption)
+                            Text("Все") // Shortened name
                         }
-                        .font(.system(.subheadline, design: .rounded))
+                        .font(.system(.caption, design: .rounded)) // Compact font
                         .fontWeight(selectedFolder == nil ? .bold : .medium)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
+                        .padding(.horizontal, 12) // Compact padding
+                        .padding(.vertical, 6)
                         .background(
                             Capsule()
                                 .fill(selectedFolder == nil ? Color.blue.opacity(0.15) : Color.primary.opacity(0.04))
@@ -377,19 +416,20 @@ private extension LibraryView {
                                 }
                             }
                         } label: {
-                            HStack {
+                            HStack(spacing: 6) {
                                 Image(systemName: "folder.fill")
+                                    .font(.caption)
                                 Text(folder.name)
                                 Text("\(folder.bookCount)")
-                                    .font(.caption2)
-                                    .padding(.horizontal, 6)
+                                    .font(.system(size: 10, weight: .bold)) // Smaller count
+                                    .padding(.horizontal, 5)
                                     .background(Color.primary.opacity(0.1))
                                     .clipShape(Capsule())
                             }
-                            .font(.system(.subheadline, design: .rounded))
+                            .font(.system(.caption, design: .rounded)) // Compact font
                             .fontWeight(selectedFolder?.id == folder.id ? .bold : .medium)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
+                            .padding(.horizontal, 12) // Compact padding
+                            .padding(.vertical, 6)
                             .background(
                                 Capsule()
                                     .fill(selectedFolder?.id == folder.id ? Color.blue.opacity(0.15) : Color.primary.opacity(0.04))
@@ -411,6 +451,11 @@ private extension LibraryView {
                                 Label("Удалить папку", systemImage: "trash")
                             }
                         }
+                        .onDrag {
+                            draggingItemId = folder.id.uuidString
+                            return NSItemProvider(object: folder.id.uuidString as NSString)
+                        }
+                        .onDrop(of: [.text], delegate: FolderDropDelegate(item: folder, items: $bookManager.folders, draggingItemId: $draggingItemId, onMove: bookManager.moveFolder))
                     }
                 }
                 .padding(.horizontal)
@@ -418,25 +463,96 @@ private extension LibraryView {
         } else {
              // Show "New Folder" button even if no folders exist yet
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
+                HStack(spacing: 8) { // Compact spacing
+                    // New Folder Button
                     Button {
                         Haptics.selection()
                         showCreateFolder = true
                     } label: {
-                        HStack {
-                            Image(systemName: "plus")
-                            Text("Создать папку")
+                        Image(systemName: "plus")
+                            .font(.system(.caption, design: .rounded)) // Compact font
+                            .fontWeight(.bold)
+                            .padding(10) // Compact padding
+                            .background(
+                                Circle()
+                                    .fill(Color.secondary.opacity(0.1))
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    
+                    // "All Folders" option
+                    Button {
+                        Haptics.selection()
+                        withAnimation { selectedFolder = nil }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "tray.full")
+                                .font(.caption)
+                            Text("Все") // Shortened name
                         }
-                        .font(.system(.subheadline, design: .rounded))
-                        .fontWeight(.medium)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
+                        .font(.system(.caption, design: .rounded)) // Compact font
+                        .fontWeight(selectedFolder == nil ? .bold : .medium)
+                        .padding(.horizontal, 12) // Compact padding
+                        .padding(.vertical, 6)
                         .background(
                             Capsule()
-                                .fill(Color.secondary.opacity(0.1))
+                                .fill(selectedFolder == nil ? Color.blue.opacity(0.15) : Color.primary.opacity(0.04))
                         )
                     }
                     .buttonStyle(.plain)
+                    
+                    ForEach(bookManager.folders) { folder in
+                        Button {
+                            Haptics.selection()
+                            withAnimation {
+                                if selectedFolder?.id == folder.id {
+                                    selectedFolder = nil
+                                } else {
+                                    selectedFolder = folder
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "folder.fill")
+                                    .font(.caption)
+                                Text(folder.name)
+                                Text("\(folder.bookCount)")
+                                    .font(.system(size: 10, weight: .bold)) // Smaller count
+                                    .padding(.horizontal, 5)
+                                    .background(Color.primary.opacity(0.1))
+                                    .clipShape(Capsule())
+                            }
+                            .font(.system(.caption, design: .rounded)) // Compact font
+                            .fontWeight(selectedFolder?.id == folder.id ? .bold : .medium)
+                            .padding(.horizontal, 12) // Compact padding
+                            .padding(.vertical, 6)
+                            .background(
+                                Capsule()
+                                    .fill(selectedFolder?.id == folder.id ? Color.blue.opacity(0.15) : Color.primary.opacity(0.04))
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button {
+                                newFolderName = folder.name
+                                folderToRename = folder
+                                startRenameFolder = true
+                            } label: {
+                                Label("Переименовать", systemImage: "pencil")
+                            }
+                            
+                            Button(role: .destructive) {
+                                Task { await bookManager.deleteFolder(folder) }
+                            } label: {
+                                Label("Удалить папку", systemImage: "trash")
+                            }
+                        }
+                        .onDrag {
+                            draggingItemId = folder.id.uuidString
+                            return NSItemProvider(object: folder.id.uuidString as NSString)
+                        }
+                        .onDrop(of: [.text], delegate: FolderDropDelegate(item: folder, items: $bookManager.folders, draggingItemId: $draggingItemId, onMove: bookManager.moveFolder))
+                    }
                 }
                 .padding(.horizontal)
             }

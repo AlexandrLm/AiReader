@@ -37,6 +37,7 @@ struct Folder: Identifiable, Codable, Hashable, Sendable {
     var id: UUID
     var name: String
     var createdAt: Date
+    var sortOrder: Int
     var bookCount: Int
 }
 

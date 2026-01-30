@@ -18,7 +18,7 @@ class DatabaseService {
     }
     
     func fetchFolders() throws -> [SDFolder] {
-        let descriptor = FetchDescriptor<SDFolder>(sortBy: [SortDescriptor(\.createdAt, order: .forward)])
+        let descriptor = FetchDescriptor<SDFolder>(sortBy: [SortDescriptor(\.sortOrder, order: .forward), SortDescriptor(\.createdAt, order: .forward)])
         return try modelContext.fetch(descriptor)
     }
     
@@ -45,6 +45,23 @@ class DatabaseService {
                 folder.name = newName
                 try context.save()
             }
+        }.value
+    }
+    
+    func updateFolderOrder(orders: [UUID: Int]) async throws {
+        let container = self.modelContainer
+        
+        try await Task.detached(priority: .userInitiated) {
+            let context = ModelContext(container)
+            
+            // Batch update is most efficient
+            for (id, order) in orders {
+                let descriptor = FetchDescriptor<SDFolder>(predicate: #Predicate { $0.id == id })
+                if let folder = try context.fetch(descriptor).first {
+                    folder.sortOrder = order
+                }
+            }
+            try context.save()
         }.value
     }
     
