@@ -8,6 +8,8 @@ struct Book: Identifiable, Codable, Hashable, Sendable {
     var lastReadPosition: Int = 0
     var lastReadDate: Date?
     var totalParagraphs: Int = 0
+    var folderId: UUID?
+    var folderName: String?
     
     var url: URL {
         StorageService.bookURL(for: fileName)
@@ -25,6 +27,17 @@ struct Book: Identifiable, Codable, Hashable, Sendable {
     var isFinished: Bool {
         return progress > 0.95 // Read if > 95%
     }
+    
+    var folderDisplay: String {
+        folderName ?? "Без папки"
+    }
+}
+
+struct Folder: Identifiable, Codable, Hashable, Sendable {
+    var id: UUID
+    var name: String
+    var createdAt: Date
+    var bookCount: Int
 }
 
 enum ParagraphType: String, Codable, Sendable {

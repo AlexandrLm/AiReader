@@ -43,6 +43,14 @@ struct LibraryView: View {
     @State private var cachedRecentBook: Book?
     @State private var searchDebounceTask: Task<Void, Never>?
     
+    // New Folder & Edit State
+    @State private var selectedFolder: Folder?
+    @State private var showCreateFolder = false
+    @State private var newFolderName = ""
+    @State private var bookToEdit: Book?
+    @State private var bookToMove: Book?
+    @State private var showMoveToFolder = false
+    
     // P1 FIX: Cache gradient colors to avoid repeated image processing
     @State private var gradientColorCache: [UUID: (start: Color, end: Color)] = [:]
     
@@ -77,6 +85,10 @@ struct LibraryView: View {
         case .finished: books = books.filter { $0.isFinished }
         }
         
+        if let folder = selectedFolder {
+            books = books.filter { $0.folderId == folder.id }
+        }
+        
         if !searchText.isEmpty {
             let query = searchText.lowercased()
             books = books.filter {
@@ -109,38 +121,49 @@ struct LibraryView: View {
     
     var body: some View {
         NavigationStack {
-            ZStack {
-                Color(uiColor: .systemGroupedBackground)
-                    .ignoresSafeArea()
-                
-                mainContentView
-                
-                ImportLoadingOverlay(isPresented: isImporting, message: "Импорт книги...")
-            }
-            .searchable(text: $searchText, prompt: "Поиск книги или автора...")
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button {
-                        Haptics.light()
-                        showAbout.toggle()
-                    } label: {
-                        RuneLogoView(size: 38)
-                            .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
-                    }
-                    .buttonStyle(.plain)
-                }
-                
-                ToolbarItemGroup(placement: .navigationBarTrailing) {
-                    Button { showSubscriptionSettings.toggle() } label: {
-                        Label("Подписка", systemImage: subscriptionManager.isPro ? "crown.fill" : "crown")
-                            .foregroundStyle(subscriptionManager.isPro ? .yellow : .primary)
-                    }
-                    
+            modifiers(content: mainLibraryLayout)
+                .toolbar { libraryToolbar }
+        }
+    }
+    
+    @ViewBuilder
+    private var mainLibraryLayout: some View {
+        ZStack {
+            Color(uiColor: .systemGroupedBackground)
+                .ignoresSafeArea()
+            
+            mainContentView
+            
+            ImportLoadingOverlay(isPresented: isImporting, message: "Импорт книги...")
+        }
+        .searchable(text: $searchText, prompt: "Поиск книги или автора...")
+    }
+}
 
-                    Button { showFileImporter = true } label: {
-                        Label("Добавить", systemImage: "plus")
-                    }
+// MARK: - Subviews
+
+private extension LibraryView {
+    
+    @ViewBuilder
+    func modifiers<Content: View>(content: Content) -> some View {
+        content
+            .sheet(item: $bookToEdit) { book in
+                BookEditView(book: book)
+            }
+            .sheet(isPresented: $showMoveToFolder) {
+                if let book = bookToMove {
+                    FolderSelectionView(book: book)
                 }
+            }
+            .alert("Новая папка", isPresented: $showCreateFolder) {
+                TextField("Название", text: $newFolderName)
+                Button("Отмена", role: .cancel) { newFolderName = "" }
+                Button("Создать") {
+                    let name = newFolderName
+                    newFolderName = ""
+                    Task { await bookManager.createFolder(name: name) }
+                }
+                .disabled(newFolderName.isEmpty)
             }
             .fileImporter(
                 isPresented: $showFileImporter,
@@ -164,43 +187,80 @@ struct LibraryView: View {
                     Text("\"\(book.title)\" будет удалена из библиотеки.")
                 }
             }
-        }
-        .sheet(isPresented: $showAbout) { AboutView() }
-        .sheet(isPresented: $showSubscriptionSettings) {
-            NavigationStack {
-                SubscriptionSettingsView()
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Готово") {
-                                showSubscriptionSettings = false
-                            }
-                        }
-                    }
+            .sheet(isPresented: $showAbout) { AboutView() }
+            .sheet(isPresented: $showSubscriptionSettings) {
+                subscriptionSettingsSheet
             }
-        }
-        .toast($toast)
-        .task {
-            updateCachedBooks()
-            await bookManager.preloadCovers(for: filteredAndSortedBooks)
-        }
-        .onChange(of: bookManager.books) { _, _ in
-            updateCachedBooks()
-        }
-        .onChange(of: selectedFilter) { _, _ in
-            updateCachedBooks()
-            Task { await bookManager.preloadCovers(for: filteredAndSortedBooks) }
-        }
-        .onChange(of: sortOption) { _, _ in
-            updateCachedBooks()
-        }
-        .onChange(of: searchText) { _, _ in
-            // P1 FIX: Debounce search to avoid excessive filtering
-            searchDebounceTask?.cancel()
-            searchDebounceTask = Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 300_000_000)
-                guard !Task.isCancelled else { return }
+            .toast($toast)
+            .task {
+                updateCachedBooks()
+                await bookManager.preloadCovers(for: filteredAndSortedBooks)
+            }
+            .onChange(of: bookManager.books) { _, _ in
                 updateCachedBooks()
             }
+            .onChange(of: selectedFilter) { _, _ in
+                updateCachedBooks()
+                Task { await bookManager.preloadCovers(for: filteredAndSortedBooks) }
+            }
+            .onChange(of: sortOption) { _, _ in
+                updateCachedBooks()
+            }
+            .onChange(of: searchText) { _, _ in
+                // P1 FIX: Debounce search to avoid excessive filtering
+                searchDebounceTask?.cancel()
+                searchDebounceTask = Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    guard !Task.isCancelled else { return }
+                    updateCachedBooks()
+                }
+            }
+    }
+    
+    @ToolbarContentBuilder
+    private var libraryToolbar: some ToolbarContent {
+        ToolbarItem(placement: .navigationBarLeading) {
+            Button {
+                Haptics.light()
+                showAbout.toggle()
+            } label: {
+                RuneLogoView(size: 38)
+                    .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
+            }
+            .buttonStyle(.plain)
+        }
+        
+        ToolbarItemGroup(placement: .navigationBarTrailing) {
+            Button { showSubscriptionSettings.toggle() } label: {
+                Label("Подписка", systemImage: subscriptionManager.isPro ? "crown.fill" : "crown")
+                    .foregroundStyle(subscriptionManager.isPro ? .yellow : .primary)
+            }
+            
+
+            Button { showFileImporter = true } label: {
+                Label("Добавить", systemImage: "plus")
+            }
+            
+            Menu {
+                Button { showCreateFolder = true } label: {
+                    Label("Новая папка", systemImage: "folder.badge.plus")
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+        }
+    }
+    
+    private var subscriptionSettingsSheet: some View {
+        NavigationStack {
+            SubscriptionSettingsView()
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Готово") {
+                            showSubscriptionSettings = false
+                        }
+                    }
+                }
         }
     }
 }
@@ -220,6 +280,7 @@ private extension LibraryView {
         .scrollIndicators(.hidden)
     }
     
+    @ViewBuilder
     var filterChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 12) {
@@ -250,6 +311,72 @@ private extension LibraryView {
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
+        }
+        
+        if !bookManager.folders.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    // "All Folders" option
+                    Button {
+                        Haptics.selection()
+                        withAnimation { selectedFolder = nil }
+                    } label: {
+                        HStack {
+                            Image(systemName: "tray.full")
+                            Text("Все книги")
+                        }
+                        .font(.system(.subheadline, design: .rounded))
+                        .fontWeight(selectedFolder == nil ? .bold : .medium)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(
+                            Capsule()
+                                .fill(selectedFolder == nil ? Color.blue.opacity(0.15) : Color.primary.opacity(0.04))
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    
+                    ForEach(bookManager.folders) { folder in
+                        Button {
+                            Haptics.selection()
+                            withAnimation {
+                                if selectedFolder?.id == folder.id {
+                                    selectedFolder = nil
+                                } else {
+                                    selectedFolder = folder
+                                }
+                            }
+                        } label: {
+                            HStack {
+                                Image(systemName: "folder.fill")
+                                Text(folder.name)
+                                Text("\(folder.bookCount)")
+                                    .font(.caption2)
+                                    .padding(.horizontal, 6)
+                                    .background(Color.primary.opacity(0.1))
+                                    .clipShape(Capsule())
+                            }
+                            .font(.system(.subheadline, design: .rounded))
+                            .fontWeight(selectedFolder?.id == folder.id ? .bold : .medium)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .background(
+                                Capsule()
+                                    .fill(selectedFolder?.id == folder.id ? Color.blue.opacity(0.15) : Color.primary.opacity(0.04))
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button(role: .destructive) {
+                                Task { await bookManager.deleteFolder(folder) }
+                            } label: {
+                                Label("Удалить папку", systemImage: "trash")
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal)
+            }
         }
     }
     
@@ -309,6 +436,19 @@ private extension LibraryView {
                             book.isFinished ? "Отметить непрочитанной" : "Отметить прочитанной",
                             systemImage: book.isFinished ? "book.closed" : "checkmark.circle"
                         )
+                    }
+                    
+                    Button {
+                        bookToMove = book
+                        showMoveToFolder = true
+                    } label: {
+                        Label("В папку...", systemImage: "folder.badge.plus")
+                    }
+                    
+                    Button {
+                        bookToEdit = book
+                    } label: {
+                        Label("Редактировать", systemImage: "pencil")
                     }
                     
                     Button(role: .destructive) {
@@ -592,8 +732,7 @@ struct BookCoverView: View {
         }
         .frame(width: size.width, height: size.height)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .task(id: book.id) {
-            coverImage = nil
+        .task(id: book) {
             coverImage = bookManager.loadCover(for: book)
         }
     }

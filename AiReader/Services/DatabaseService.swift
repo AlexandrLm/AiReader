@@ -17,6 +17,58 @@ class DatabaseService {
         return try modelContext.fetch(descriptor)
     }
     
+    func fetchFolders() throws -> [SDFolder] {
+        let descriptor = FetchDescriptor<SDFolder>(sortBy: [SortDescriptor(\.createdAt, order: .forward)])
+        return try modelContext.fetch(descriptor)
+    }
+    
+    func createFolder(name: String) throws -> UUID {
+        let folder = SDFolder(name: name)
+        modelContext.insert(folder)
+        try modelContext.save()
+        return folder.id
+    }
+    
+    func deleteFolder(id: UUID) throws {
+        try modelContext.delete(model: SDFolder.self, where: #Predicate { $0.id == id })
+        try modelContext.save()
+    }
+    
+    func moveBookToFolder(bookId: UUID, folderId: UUID?) async throws {
+        let container = self.modelContainer
+        
+        try await Task.detached(priority: .userInitiated) {
+            let context = ModelContext(container)
+            
+            let bookDescriptor = FetchDescriptor<SDBook>(predicate: #Predicate { $0.id == bookId })
+            guard let book = try context.fetch(bookDescriptor).first else { return }
+            
+            if let fId = folderId {
+                let folderDescriptor = FetchDescriptor<SDFolder>(predicate: #Predicate { $0.id == fId })
+                book.folder = try context.fetch(folderDescriptor).first
+            } else {
+                book.folder = nil
+            }
+            
+            try context.save()
+        }.value
+    }
+    
+    func updateBookMetadata(bookId: UUID, title: String, author: String) async throws {
+        let container = self.modelContainer
+        
+        try await Task.detached(priority: .userInitiated) {
+            let context = ModelContext(container)
+            
+            let descriptor = FetchDescriptor<SDBook>(predicate: #Predicate { $0.id == bookId })
+            if let book = try context.fetch(descriptor).first {
+                book.title = title
+                book.author = author
+                try context.save()
+            }
+        }.value
+    }
+    
     func updateProgress(bookId: UUID, position: Int, total: Int? = nil) async {
         let container = self.modelContainer
         

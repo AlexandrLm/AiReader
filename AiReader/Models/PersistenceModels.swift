@@ -17,6 +17,8 @@ final class SDBook {
     @Relationship(deleteRule: .cascade) var chapters: [SDChapter] = []
     @Relationship(deleteRule: .cascade) var paragraphs: [SDParagraph] = []
     
+    @Relationship(inverse: \SDFolder.books) var folder: SDFolder?
+    
     init(title: String, author: String, fileName: String) {
         self.id = UUID()
         self.title = title
@@ -27,6 +29,21 @@ final class SDBook {
         self.lastReadPosition = 0
         self.totalParagraphs = 0
         self.isImported = false
+    }
+}
+
+@Model
+final class SDFolder {
+    @Attribute(.unique) var id: UUID
+    var name: String
+    var createdAt: Date
+    
+    @Relationship(deleteRule: .nullify) var books: [SDBook] = []
+    
+    init(name: String) {
+        self.id = UUID()
+        self.name = name
+        self.createdAt = Date()
     }
 }
 
@@ -77,6 +94,8 @@ extension SDBook {
         book.lastReadPosition = lastReadPosition
         book.lastReadDate = lastReadDate
         book.totalParagraphs = totalParagraphs
+        book.folderId = folder?.id
+        book.folderName = folder?.name
         return book
     }
 }

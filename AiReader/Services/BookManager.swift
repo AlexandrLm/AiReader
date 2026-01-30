@@ -24,6 +24,7 @@ enum BookManagerError: Error, LocalizedError {
 @MainActor
 class BookManager: ObservableObject {
     @Published var books: [Book] = []
+    @Published var folders: [Folder] = []
     @Published var isLoading: Bool = false
     @Published var errorMessage: String? = nil
     
@@ -234,10 +235,77 @@ class BookManager: ObservableObject {
         do {
             let sdBooks = try databaseService.fetchBooks()
             self.books = sdBooks.map { $0.domainModel }
+            
+            let sdFolders = try databaseService.fetchFolders()
+            self.folders = sdFolders.map { folder in
+                Folder(
+                    id: folder.id,
+                    name: folder.name,
+                    createdAt: folder.createdAt,
+                    bookCount: folder.books.count
+                )
+            }
         } catch {
             Log.database.error("Failed to load books: \(error.localizedDescription)")
         }
         isLoading = false
+    }
+
+    // MARK: - Folder Management
+    
+    func createFolder(name: String) async {
+        do {
+            _ = try databaseService.createFolder(name: name)
+            await loadBooks()
+        } catch {
+            errorMessage = "Ошибка создания папки: \(error.localizedDescription)"
+        }
+    }
+    
+    func deleteFolder(_ folder: Folder) async {
+        do {
+            try databaseService.deleteFolder(id: folder.id)
+            await loadBooks()
+        } catch {
+            errorMessage = "Ошибка удаления папки: \(error.localizedDescription)"
+        }
+    }
+    
+    func moveBook(_ book: Book, to folder: Folder?) async {
+        do {
+            try await databaseService.moveBookToFolder(bookId: book.id, folderId: folder?.id)
+            await loadBooks()
+        } catch {
+            errorMessage = "Ошибка перемещения книги: \(error.localizedDescription)"
+        }
+    }
+    
+    // MARK: - Metadata Editing
+    
+    func updateMetadata(for book: Book, title: String, author: String) async {
+        do {
+            try await databaseService.updateBookMetadata(bookId: book.id, title: title, author: author)
+            await loadBooks()
+        } catch {
+            errorMessage = "Ошибка обновления метаданных: \(error.localizedDescription)"
+        }
+    }
+    
+    func updateCover(for book: Book, image: UIImage) async {
+        guard let data = image.jpegData(compressionQuality: 0.8) else { return }
+        
+        let coverUrl = book.coverUrl
+        do {
+            try data.write(to: coverUrl)
+            
+            // Clear cache
+            coverCache.removeObject(forKey: book.fileName as NSString)
+            
+            // Trigger UI update by refreshing books (optional, but good for consistency)
+            await loadBooks()
+        } catch {
+            errorMessage = "Ошибка сохранения обложки: \(error.localizedDescription)"
+        }
     }
 
     
