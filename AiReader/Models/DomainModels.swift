@@ -121,4 +121,6 @@ struct BookContent: Identifiable, Codable, Sendable {
     var id = UUID()
     var paragraphs: [Paragraph]
     var chapters: [Chapter] = []
+    var binaries: [String: Data] = [:]
+    var footnotes: [String: String] = [:]
 }

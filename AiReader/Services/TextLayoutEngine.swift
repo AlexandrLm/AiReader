@@ -78,8 +78,9 @@ actor TextLayoutEngine {
         let translationsHash: Int
         let displayMode: TranslationDisplayMode
         let glossaryHash: Int
+        let searchQuery: String?
         
-        init(bookId: UUID, fontSize: Double, fontDesign: ReaderFont, lineSpacing: Double, paragraphSpacing: Double, isPagedMode: Bool, theme: ReaderTheme, pageSize: CGSize, content: BookContent, translations: [UUID: String], displayMode: TranslationDisplayMode, glossary: [String: String]) {
+        init(bookId: UUID, fontSize: Double, fontDesign: ReaderFont, lineSpacing: Double, paragraphSpacing: Double, isPagedMode: Bool, theme: ReaderTheme, pageSize: CGSize, content: BookContent, translations: [UUID: String], displayMode: TranslationDisplayMode, glossary: [String: String], searchQuery: String?) {
             self.bookId = bookId
             self.fontSize = fontSize
             self.fontDesign = fontDesign
@@ -107,6 +108,7 @@ actor TextLayoutEngine {
                 glossaryHasher.combine(translation)
             }
             self.glossaryHash = glossaryHasher.finalize()
+            self.searchQuery = searchQuery
         }
     }
     
@@ -129,7 +131,8 @@ actor TextLayoutEngine {
         safeAreaInsets: UIEdgeInsets = .zero,
         translations: [UUID: String],
         displayMode: TranslationDisplayMode,
-        glossary: [String: String] = [:]
+        glossary: [String: String] = [:],
+        searchQuery: String? = nil
     ) async -> LayoutResult {
         
         let cacheKey = LayoutCacheKey(
@@ -144,7 +147,8 @@ actor TextLayoutEngine {
             content: content,
             translations: translations,
             displayMode: displayMode,
-            glossary: glossary
+            glossary: glossary,
+            searchQuery: searchQuery
         )
         
         if let cached = layoutCache[cacheKey] {
@@ -170,7 +174,10 @@ actor TextLayoutEngine {
             translations: translations,
             displayMode: displayMode,
             glossary: glossary,
-            lemmaMap: lemmaMap
+            lemmaMap: lemmaMap,
+            binaries: content.binaries,
+            contentWidth: max(pageSize.width - safeAreaInsets.left - safeAreaInsets.right - 40, 100),
+            searchQuery: searchQuery
         )
         
         // Use local storage for calculation
@@ -399,7 +406,8 @@ actor TextLayoutEngine {
         theme: ReaderTheme,
         translations: [UUID: String] = [:],
         displayMode: TranslationDisplayMode = .replace,
-        glossary: [String: String] = [:]
+        glossary: [String: String] = [:],
+        searchQuery: String? = nil
     ) async -> LayoutResultV2 {
         let lemmaMap = prepareGlossaryLemmas(from: glossary)
         let result = NSMutableAttributedString()
@@ -407,6 +415,10 @@ actor TextLayoutEngine {
         var paragraphRanges: [NSRange] = []
         
         let styles = LayoutStyles(fontSize: fontSize, fontDesign: fontDesign, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing)
+        
+        // Approximate content width. In V2 (Unified), width is dynamic, but we need something for images.
+        // Assuming typical screen width if unknown.
+        let contentWidth = 350.0 
         
         for (index, paragraph) in content.paragraphs.enumerated() {
             indexMap[paragraph.id] = index
@@ -419,7 +431,10 @@ actor TextLayoutEngine {
                 theme: theme,
                 displayMode: displayMode,
                 glossary: glossary,
-                lemmaMap: lemmaMap
+                lemmaMap: lemmaMap,
+                binaries: content.binaries,
+                contentWidth: contentWidth,
+                searchQuery: searchQuery
             )
             
             result.append(paraString)
@@ -449,7 +464,9 @@ actor TextLayoutEngine {
         paragraphSpacing: Double,
         theme: ReaderTheme,
         displayMode: TranslationDisplayMode = .replace,
-        glossary: [String: String] = [:]
+        glossary: [String: String] = [:],
+        binaries: [String: Data] = [:],
+        searchQuery: String? = nil
     ) -> [NSRange] {
         let lemmaMap = prepareGlossaryLemmas(from: glossary)
         var mutableRanges = currentRanges
@@ -460,6 +477,9 @@ actor TextLayoutEngine {
         let styles = LayoutStyles(fontSize: fontSize, fontDesign: fontDesign, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing)
         
         textStorage.beginEditing()
+        
+        // Approximate content width for updates (assuming we don't resize often during translation updates)
+        let contentWidth = 350.0
         
         for update in sortedUpdates {
             let index = update.index
@@ -485,7 +505,10 @@ actor TextLayoutEngine {
                 theme: theme,
                 displayMode: displayMode,
                 glossary: glossary,
-                lemmaMap: lemmaMap
+                lemmaMap: lemmaMap,
+                binaries: binaries,
+                contentWidth: contentWidth,
+                searchQuery: searchQuery
             )
             
             let originalLength = currentRange.length
@@ -516,7 +539,10 @@ actor TextLayoutEngine {
         translations: [UUID: String],
         displayMode: TranslationDisplayMode = .replace,
         glossary: [String: String] = [:],
-        lemmaMap: [String: String]
+        lemmaMap: [String: String],
+        binaries: [String: Data] = [:],
+        contentWidth: CGFloat = 300,
+        searchQuery: String? = nil
     ) -> (NSAttributedString, [UUID: Int], [NSRange]) {
         let result = NSMutableAttributedString()
         var indexMap: [UUID: Int] = [:]
@@ -535,7 +561,10 @@ actor TextLayoutEngine {
                 theme: theme,
                 displayMode: displayMode,
                 glossary: glossary,
-                lemmaMap: lemmaMap
+                lemmaMap: lemmaMap,
+                binaries: binaries,
+                contentWidth: contentWidth,
+                searchQuery: searchQuery
             )
             
             result.append(paraString)
@@ -556,11 +585,14 @@ actor TextLayoutEngine {
         theme: ReaderTheme,
         displayMode: TranslationDisplayMode = .replace,
         glossary: [String: String] = [:],
-        lemmaMap: [String: String] = [:]
+        lemmaMap: [String: String] = [:],
+        binaries: [String: Data] = [:],
+        contentWidth: CGFloat = 300,
+        searchQuery: String? = nil
     ) -> NSMutableAttributedString {
         let hasTranslation = translation != nil
         
-        let resultString: NSMutableAttributedString
+        var resultString: NSMutableAttributedString
         
         // Determine what to display based on mode
         switch displayMode {
@@ -608,10 +640,142 @@ actor TextLayoutEngine {
             }
         }
         
+        // Process inline markers (Notes and Images)
+        processInlineContent(in: resultString, binaries: binaries, contentWidth: contentWidth, theme: theme, styles: styles)
+        
         // Apply Glossary Highlighting
         applyGlossaryHighlighting(to: resultString, glossary: glossary, lemmaMap: lemmaMap, theme: theme, styles: styles)
         
+        // Apply Search Highlighting
+        if let query = searchQuery, !query.isEmpty {
+            applySearchHighlighting(to: resultString, query: query, theme: theme)
+        }
+        
         return resultString
+    }
+    
+    // Helper to process {{note:...}} and {{image:...}}
+    private nonisolated func processInlineContent(
+        in attributedString: NSMutableAttributedString,
+        binaries: [String: Data],
+        contentWidth: CGFloat,
+        theme: ReaderTheme,
+        styles: LayoutStyles
+    ) {
+        let text = attributedString.string as NSString
+        
+        // 1. Process Images: {{image:ID}}
+        // We iterate backwards to avoiding invalidating ranges
+        let imagePattern = "\\{\\{image:([^}]+)\\}\\}"
+        if let regex = try? NSRegularExpression(pattern: imagePattern) {
+            let matches = regex.matches(in: String(text), range: NSRange(location: 0, length: text.length))
+            
+            for match in matches.reversed() {
+                let fullRange = match.range
+                if fullRange.location != NSNotFound, let idRange = Range(match.range(at: 1), in: String(text)) {
+                    let imageId = String(String(text)[idRange])
+                    
+                    if let imageData = binaries[imageId], let image = UIImage(data: imageData) {
+                        let attachment = NSTextAttachment()
+                        attachment.image = image
+                        
+                        // Resize image to fit content width while maintaining aspect ratio
+                        let originalSize = image.size
+                        let scaleFactor = min(1.0, (contentWidth - 20) / originalSize.width)
+                        let newSize = CGSize(width: originalSize.width * scaleFactor, height: originalSize.height * scaleFactor)
+                        attachment.bounds = CGRect(origin: .zero, size: newSize)
+                        
+                        let attrString = NSAttributedString(attachment: attachment)
+                        
+                        // Insert newline before and after for block images, or just inline?
+                        // User requested "inline", but big images usually block.
+                        // Lets wrap in newlines to be safe for layout
+                        let replacement = NSMutableAttributedString(string: "\n")
+                        replacement.append(attrString)
+                        replacement.append(NSAttributedString(string: "\n"))
+                        
+                        // Copy existing paragraph style from replaced text to maintain alignment
+                         attributedString.enumerateAttributes(in: NSRange(location: fullRange.location, length: 1), options: []) { attributes, _, _ in
+                             replacement.addAttributes(attributes, range: NSRange(location: 0, length: replacement.length))
+                         }
+                        
+                        attributedString.replaceCharacters(in: fullRange, with: replacement)
+                    } else {
+                        // Image not found, remove marker
+                        attributedString.replaceCharacters(in: fullRange, with: "")
+                    }
+                }
+            }
+        }
+        
+        // 2. Process Notes: {{note:ID|TEXT}}
+        let textAfterImages = attributedString.string as NSString // Refresh string after image edits
+        let notePattern = "\\{\\{note:([^|]+)\\|([^}]+)\\}\\}"
+        
+        if let regex = try? NSRegularExpression(pattern: notePattern) {
+             let matches = regex.matches(in: String(textAfterImages), range: NSRange(location: 0, length: textAfterImages.length))
+             
+             for match in matches.reversed() {
+                 let fullRange = match.range
+                 if fullRange.location != NSNotFound,
+                    let idRange = Range(match.range(at: 1), in: String(textAfterImages)),
+                    let contentRange = Range(match.range(at: 2), in: String(textAfterImages)) {
+                     
+                     let noteId = String(String(textAfterImages)[idRange])
+                     let noteText = String(String(textAfterImages)[contentRange])
+                     
+                     let replacement = NSMutableAttributedString(string: noteText)
+                     
+                     // Apply Footnote Style
+                     // 1. Superscript or distinct color?
+                     // 2. Add .footnoteId attribute
+                     
+                     let attributes: [NSAttributedString.Key: Any] = [
+                        .footnoteId: noteId,
+                        .foregroundColor: theme.uiTintColor,
+                        .baselineOffset: 3, // Superscript effect
+                        .font: styles.bodyFont.withSize(styles.bodyFont.pointSize * 0.8)
+                     ]
+                     
+                     replacement.addAttributes(attributes, range: NSRange(location: 0, length: replacement.length))
+                     
+                      // Copy Paragraph Style
+                      attributedString.enumerateAttributes(in: NSRange(location: fullRange.location, length: 1), options: []) { originalAttrs, _, _ in
+                          if let paraStyle = originalAttrs[.paragraphStyle] {
+                              replacement.addAttribute(.paragraphStyle, value: paraStyle, range: NSRange(location: 0, length: replacement.length))
+                          }
+                      }
+                     
+                     attributedString.replaceCharacters(in: fullRange, with: replacement)
+                 }
+             }
+        }
+    }
+    
+    private nonisolated func applySearchHighlighting(to attributedString: NSMutableAttributedString, query: String, theme: ReaderTheme) {
+        let text = attributedString.string
+        // Simple case-insensitive search
+        var searchRange = text.startIndex..<text.endIndex
+        
+        while let matchRange = text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive], range: searchRange) {
+             let nsRange = NSRange(matchRange, in: text)
+             
+             // Highlighting style: Yellow background
+             // For dark mode, maybe a different color? 
+             // User requested "Yellow background".
+             // We can use a semi-transparent yellow/orange that works on both dark/light
+             let highlightColor = UIColor.systemYellow.withAlphaComponent(0.4)
+             
+             attributedString.addAttribute(.backgroundColor, value: highlightColor, range: nsRange)
+             attributedString.addAttribute(.searchHighlight, value: true, range: nsRange)
+             
+             // Move to next
+             if matchRange.upperBound < text.endIndex {
+                 searchRange = matchRange.upperBound..<text.endIndex
+             } else {
+                 break
+             }
+        }
     }
     
     // Helper to apply highlighting

@@ -28,6 +28,7 @@ class ReaderViewModel: ObservableObject {
     @Published var currentVisibleIndex: Int = 0
     @Published var currentPageIndex: Int = 0
     @Published var scrollTarget: Int?
+    @Published var searchQuery: String?
     
     // MARK: - Reader Settings (Reactive)
     @Published var fontSize: Double = AppConfiguration.ReaderDefaults.fontSize
@@ -191,7 +192,8 @@ class ReaderViewModel: ObservableObject {
             safeAreaInsets: safeArea,
             translations: translations,
             displayMode: displayMode,
-            glossary: glossary
+            glossary: glossary,
+            searchQuery: searchQuery
         )
         
         self.pagedTextStorage = NSTextStorage(attributedString: result.attributedString)
@@ -224,7 +226,8 @@ class ReaderViewModel: ObservableObject {
             theme: theme,
             translations: translations,
             displayMode: displayMode,
-            glossary: glossary
+            glossary: glossary,
+            searchQuery: searchQuery
         )
         
         self.unifiedTextStorage = NSTextStorage(attributedString: result.attributedString)
@@ -298,7 +301,9 @@ class ReaderViewModel: ObservableObject {
                 paragraphSpacing: paragraphSpacing,
                 theme: theme,
                 displayMode: displayMode,
-                glossary: glossary
+                glossary: glossary,
+                binaries: content.binaries,
+                searchQuery: searchQuery
             )
             self.paragraphRanges = newRanges
             
@@ -363,7 +368,10 @@ class ReaderViewModel: ObservableObject {
             lineSpacing: lineSpacing,
             paragraphSpacing: paragraphSpacing,
             theme: theme,
-            displayMode: displayMode
+            displayMode: displayMode,
+            glossary: glossary,
+            binaries: content.binaries,
+            searchQuery: searchQuery
         )
         
         self.paragraphRanges = newRanges

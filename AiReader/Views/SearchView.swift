@@ -173,6 +173,7 @@ struct SearchView: View {
     private func resultRow(_ result: SearchResult) -> some View {
         Button(action: {
             Haptics.light()
+            viewModel.searchQuery = searchText
             viewModel.currentVisibleIndex = result.paragraphIndex
             onDismiss()
         }) {

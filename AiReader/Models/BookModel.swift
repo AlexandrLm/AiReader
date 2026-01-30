@@ -153,6 +153,8 @@ extension NSAttributedString.Key {
     nonisolated static let paragraphId = NSAttributedString.Key("AiReader.ParagraphId")
     nonisolated static let isTranslated = NSAttributedString.Key("AiReader.IsTranslated")
     nonisolated static let glossaryTerm = NSAttributedString.Key("AiReader.GlossaryTerm")
+    nonisolated static let footnoteId = NSAttributedString.Key("AiReader.FootnoteId")
+    nonisolated static let searchHighlight = NSAttributedString.Key("AiReader.SearchHighlight")
 }
 
 struct CoverGradient {
@@ -179,3 +181,4 @@ struct CoverGradient {
         return palettes[index]
     }
 }
+

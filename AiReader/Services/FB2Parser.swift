@@ -22,6 +22,16 @@ final class FB2Parser: NSObject, XMLParserDelegate, @unchecked Sendable {
     private var inTitleInfo: Bool = false 
     private var wasAbortedForMetadata: Bool = false
     
+    // Notes parsing
+    private var notes: [String: String] = [:]
+    private var parsingNotes: Bool = false
+    private var currentNoteId: String?
+    private var noteContentBuffer: String = ""
+    
+    // Inline formatting state
+    private var inLink: Bool = false
+    private var linkHref: String?
+    
     // Callback for streaming (batch) updates
     private var onBatchUpdate: (([Paragraph]) -> Void)?
     private let batchSize = 2000
@@ -119,6 +129,8 @@ final class FB2Parser: NSObject, XMLParserDelegate, @unchecked Sendable {
             
             var content = BookContent(paragraphs: paragraphsWithStableIds)
             content.chapters = chapters
+            content.binaries = binaries
+            content.footnotes = notes
             
             resetState()
             return (book, content)
@@ -222,6 +234,13 @@ final class FB2Parser: NSObject, XMLParserDelegate, @unchecked Sendable {
         onBatchUpdate = nil
         totalParsedParagraphs = 0
         wasAbortedForMetadata = false
+        
+        notes = [:]
+        parsingNotes = false
+        currentNoteId = nil
+        noteContentBuffer = ""
+        inLink = false
+        linkHref = nil
     }
     
     // ...
@@ -242,26 +261,45 @@ final class FB2Parser: NSObject, XMLParserDelegate, @unchecked Sendable {
         
         switch elementName {
         case "body":
-            inBody = true
-            if inBody {
+            let name = attributeDict["name"] ?? ""
+            if name == "notes" || name == "comments" {
+                parsingNotes = true
+            } else {
+                inBody = true
+                if inBody {
+                    inSection = true
+                }
+            }
+        case "section":
+            if parsingNotes {
+                if let id = attributeDict["id"] {
+                    currentNoteId = id
+                    noteContentBuffer = ""
+                }
+            } else if inBody {
                 inSection = true
             }
         case "title-info":
             inTitleInfo = true
         case "title":
-            if inBody || inSection {
+            if parsingNotes {
+                // Notes titles handled as text for now
+                inParagraph = true
+                currentParagraph = ""
+                currentType = .text
+            } else if inBody || inSection {
                 inTitle = true
                 currentParagraph = ""
                 currentType = .header
             }
         case "p":
-            if !inTitle && inBody {
+            if !inTitle && (inBody || parsingNotes) {
                 inParagraph = true
                 currentParagraph = ""
                 currentType = .text
             }
         case "subtitle":
-            if inBody {
+            if inBody && !parsingNotes {
                 inParagraph = true
                 currentParagraph = ""
                 currentType = .subtitle
@@ -271,7 +309,22 @@ final class FB2Parser: NSObject, XMLParserDelegate, @unchecked Sendable {
             currentBinaryString = ""
         case "image":
             if let href = attributeDict["l:href"] ?? attributeDict["xlink:href"] {
-                coverImageId = href.hasPrefix("#") ? String(href.dropFirst()) : href
+                // If in title-info, it's cover
+                if inTitleInfo {
+                    coverImageId = href.hasPrefix("#") ? String(href.dropFirst()) : href
+                } else if inParagraph {
+                    // Inline image
+                    let id = href.hasPrefix("#") ? String(href.dropFirst()) : href
+                    currentParagraph.append("{{image:\(id)}}")
+                }
+            }
+        case "a":
+            if inParagraph, let type = attributeDict["type"], type == "note" {
+                if let href = attributeDict["l:href"] ?? attributeDict["xlink:href"] {
+                    inLink = true
+                    linkHref = href.hasPrefix("#") ? String(href.dropFirst()) : href
+                    currentParagraph.append("{{note:\(linkHref ?? "")|")
+                }
             }
         default:
             break
@@ -291,6 +344,7 @@ final class FB2Parser: NSObject, XMLParserDelegate, @unchecked Sendable {
         } else if currentElement == "last-name" && inTitleInfo {
             authorLastName.append(string.trimmingCharacters(in: .whitespacesAndNewlines))
         } else if inParagraph || inTitle {
+             // Append to current paragraph buffer
             currentParagraph.append(string)
         }
     }
@@ -303,19 +357,42 @@ final class FB2Parser: NSObject, XMLParserDelegate, @unchecked Sendable {
                 parser.abortParsing()
             }
         case "body":
-            inBody = false
+            if parsingNotes {
+                parsingNotes = false
+            } else {
+                inBody = false
+            }
         case "title-info":
             inTitleInfo = false
         case "section":
-            inSection = false
+            if parsingNotes {
+                if let id = currentNoteId {
+                    notes[id] = noteContentBuffer.trimmingCharacters(in: .whitespacesAndNewlines)
+                    currentNoteId = nil
+                }
+            } else {
+                inSection = false
+            }
+        case "a":
+            if inLink {
+                currentParagraph.append("}}")
+                inLink = false
+                linkHref = nil
+            }
         case "title":
-            if inTitle {
+            if parsingNotes {
+                // Treat note title as paragraph
+                let cleaned = currentParagraph.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !cleaned.isEmpty {
+                   noteContentBuffer.append(cleaned + "\n")
+                }
+                currentParagraph = ""
+                inParagraph = false
+            } else if inTitle {
+                // ... logic for existing title ...
                 let cleanedTitle = currentParagraph.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !cleanedTitle.isEmpty {
-                    // Start Index matches the global count (which includes previously flushed batches)
-                    // plus current buffer size
                     let chapterStartIndex = totalParsedParagraphs + paragraphs.count
-                    
                     paragraphs.append(Paragraph(type: .header, content: cleanedTitle))
                     chapters.append(Chapter(title: cleanedTitle, startIndex: chapterStartIndex))
                 }
@@ -327,18 +404,19 @@ final class FB2Parser: NSObject, XMLParserDelegate, @unchecked Sendable {
             if inParagraph {
                 let cleanedParagraph = currentParagraph.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !cleanedParagraph.isEmpty {
-                    let p = Paragraph(type: currentType, content: cleanedParagraph)
-                    paragraphs.append(p)
-                    
-                    // STREAMING LOGIC
-                    if let callback = onBatchUpdate {
-                         if paragraphs.count >= batchSize {
-                             // Before flushing, update our global counter
-                             totalParsedParagraphs += paragraphs.count
-                             
-                             callback(paragraphs)
-                             paragraphs.removeAll(keepingCapacity: true)
-                         }
+                    if parsingNotes {
+                        noteContentBuffer.append(cleanedParagraph + "\n")
+                    } else {
+                        let p = Paragraph(type: currentType, content: cleanedParagraph)
+                        paragraphs.append(p)
+                        // STREAMING LOGIC...
+                        if let callback = onBatchUpdate {
+                             if paragraphs.count >= batchSize {
+                                 totalParsedParagraphs += paragraphs.count
+                                 callback(paragraphs)
+                                 paragraphs.removeAll(keepingCapacity: true)
+                             }
+                        }
                     }
                 }
                 currentParagraph = ""

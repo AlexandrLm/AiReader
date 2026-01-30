@@ -16,6 +16,7 @@ struct UnifiedReaderTextView: UIViewRepresentable {
     var onScrollPositionChanged: ((Int) -> Void)?
     var navigationTarget: Int?
     var onTap: ((Int, UUID?) -> Void)?
+    var onTapFootnote: ((String) -> Void)?
     var onAddToGlossary: ((String) -> Void)?
     var onTranslateSelection: ((String) -> Void)?
     var onShareQuote: ((String) -> Void)?
@@ -60,7 +61,6 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         
         return textView
     }
-    
 
     
     func updateUIView(_ uiView: ReaderUITextView, context: Context) {
@@ -171,16 +171,24 @@ struct UnifiedReaderTextView: UIViewRepresentable {
                ) {
                 let location = textView.offset(from: textView.beginningOfDocument, to: range.start)
                 
-                var paragraphId: UUID?
                 if location < textView.attributedText.length {
-                    paragraphId = textView.attributedText.attribute(
+                    // Check for footnote
+                    if let footnoteId = textView.attributedText.attribute(.footnoteId, at: location, effectiveRange: nil) as? String {
+                        parent.onTapFootnote?(footnoteId)
+                        return
+                    }
+                    
+                    // Check for paragraph ID
+                    let paragraphId = textView.attributedText.attribute(
                         .paragraphId,
                         at: location,
                         effectiveRange: nil
                     ) as? UUID
+                    
+                    parent.onTap?(location, paragraphId)
+                } else {
+                    parent.onTap?(-1, nil)
                 }
-                
-                parent.onTap?(location, paragraphId)
             } else {
                 parent.onTap?(-1, nil)
             }

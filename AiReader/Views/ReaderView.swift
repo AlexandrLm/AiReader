@@ -55,6 +55,10 @@ struct ReaderView: View {
     @State private var showQuotePreview = false
     @State private var selectedQuoteText: String = ""
     
+    // MARK: - Footnote State
+    @State private var showFootnotePopup = false
+    @State private var selectedFootnoteText: String = ""
+    
     // MARK: - Debounce Tasks
     
     @State private var translationUpdateTask: Task<Void, Never>?
@@ -187,6 +191,14 @@ struct ReaderView: View {
                 translation: selectedTextTranslation,
                 onClose: { showTranslationResult = false }
             )
+        }
+        .sheet(isPresented: $showFootnotePopup) {
+            FootnotePopupView(
+                text: selectedFootnoteText,
+                onClose: { showFootnotePopup = false }
+            )
+            .presentationDetents([.medium, .fraction(0.3)])
+            .presentationDragIndicator(.visible)
         }
         .alert("Добавить в глоссарий", isPresented: $showGlossaryAddAlert) {
             TextField("Перевод", text: $glossaryTranslationInput)
@@ -523,6 +535,7 @@ extension ReaderView {
             onScrollPositionChanged: handleScrollChange,
             navigationTarget: viewModel.scrollTarget,
             onTap: { _, paragraphId in handleTap(paragraphId: paragraphId) },
+            onTapFootnote: handleFootnoteTap,
             onAddToGlossary: handleAddToGlossary,
             onTranslateSelection: handleTranslateSelection,
             onShareQuote: handleShareQuote
@@ -531,6 +544,15 @@ extension ReaderView {
     }
     
     // MARK: - Event Handlers
+    
+    private func handleFootnoteTap(_ id: String) {
+        // Look up footnote content
+        guard let content = viewModel.bookContent, let text = content.footnotes[id] else { return }
+        
+        selectedFootnoteText = text
+        showFootnotePopup = true
+        Haptics.medium()
+    }
     
     private func handleScrollChange(_ index: Int) {
         viewModel.onScrollPositionChanged(newIndex: index)
@@ -667,5 +689,35 @@ extension ReaderView {
         .padding(.horizontal, ReaderTheme.horizontalPadding)
         .padding(.bottom, 10)
         .opacity(0.7)
+    }
+}
+
+
+struct FootnotePopupView: View {
+    let text: String
+    let onClose: () -> Void
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("Примечание")
+                    .font(.headline)
+                Spacer()
+                Button(action: onClose) {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.gray.opacity(0.5))
+                        .font(.title2)
+                }
+            }
+            .padding(.bottom, 8)
+            
+            ScrollView {
+                Text(text)
+                    .font(.body)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(24)
+        .background(Color(uiColor: .systemBackground))
     }
 }
