@@ -39,8 +39,14 @@ struct SearchView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Поиск по книге...")
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Закрыть") { onDismiss() }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            onDismiss()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     
                     if !searchResults.isEmpty {
