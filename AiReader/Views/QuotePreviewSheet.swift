@@ -10,41 +10,80 @@ struct QuotePreviewSheet: View {
     @State private var generatedImage: UIImage?
     @State private var isGenerating = false
     @State private var showShareSheet = false
+    @State private var selectedTheme: QuoteCardView.QuoteCardTheme = .editorial
+    
+    // Editing State
+    @State private var isEditingText = false
+    @State private var editableQuote: String = ""
     
     var body: some View {
         NavigationStack {
             VStack(spacing: 20) {
-                Spacer()
-                
                 // Interactive Preview (scaled down)
                 GeometryReader { geo in
                     let scale = min(geo.size.width / 375, geo.size.height / (375 * (16/9))) * 0.9
                     
                     ZStack {
                         QuoteCardView(
-                            quote: quote,
+                            quote: editableQuote.isEmpty ? quote : editableQuote,
                             author: bookAuthor,
                             title: bookTitle,
-                            coverImage: coverImage
+                            coverImage: coverImage,
+                            theme: selectedTheme
                         )
                         .scaleEffect(scale)
                     }
                     .frame(width: geo.size.width, height: geo.size.height)
                 }
+                .layoutPriority(1)
                 
-                Spacer()
+                // Theme Selector
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(QuoteCardView.QuoteCardTheme.allCases) { theme in
+                            Button {
+                                withAnimation { selectedTheme = theme }
+                                generateImage()
+                            } label: {
+                                Text(theme.rawValue)
+                                    .font(.subheadline)
+                                    .fontWeight(.medium)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 8)
+                                    .background(selectedTheme == theme ? Color.blue : Color.gray.opacity(0.1))
+                                    .foregroundColor(selectedTheme == theme ? .white : .primary)
+                                    .cornerRadius(20)
+                            }
+                        }
+                    }
+                    .padding(.horizontal)
+                }
                 
                 // Actions
-                HStack(spacing: 16) {
+                HStack(spacing: 12) {
+                    // Edit Button
+                    Button {
+                        if editableQuote.isEmpty { editableQuote = quote }
+                        isEditingText = true
+                    } label: {
+                        Image(systemName: "pencil")
+                            .font(.headline)
+                            .foregroundColor(.white)
+                            .frame(width: 50, height: 50)
+                            .background(Color.gray.opacity(0.3))
+                            .cornerRadius(12)
+                    }
+
+                    // Share Button
                     if let image = generatedImage {
                         Button {
                             showShareSheet = true
                         } label: {
-                            Label("Поделиться изображением", systemImage: "square.and.arrow.up")
+                            Label("Поделиться", systemImage: "square.and.arrow.up")
                                 .font(.headline)
                                 .foregroundColor(.white)
                                 .frame(maxWidth: .infinity)
-                                .padding()
+                                .frame(height: 50)
                                 .background(Color.blue)
                                 .cornerRadius(12)
                         }
@@ -54,16 +93,14 @@ struct QuotePreviewSheet: View {
                         } label: {
                             HStack {
                                 if isGenerating {
-                                    ProgressView()
-                                        .tint(.white)
-                                        .padding(.trailing, 8)
+                                    ProgressView().tint(.white)
                                 }
-                                Text(isGenerating ? "Создание..." : "Подготовить")
+                                Text("Обновить")
                             }
                             .font(.headline)
                             .foregroundColor(.white)
                             .frame(maxWidth: .infinity)
-                            .padding()
+                            .frame(height: 50)
                             .background(Color.blue)
                             .cornerRadius(12)
                         }
@@ -82,20 +119,48 @@ struct QuotePreviewSheet: View {
                         .presentationDetents([.medium, .large])
                 }
             }
-            .navigationTitle("Создание цитаты")
-            .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $isEditingText) {
+                NavigationStack {
+                    Form {
+                        Section("Текст цитаты") {
+                            TextEditor(text: $editableQuote)
+                                .frame(minHeight: 150)
+                        }
+                    }
+                    .navigationTitle("Редактировать")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Готово") {
+                                isEditingText = false
+                                generateImage()
+                            }
+                        }
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Отмена") {
+                                isEditingText = false
+                            }
+                        }
+                    }
+                }
+                .presentationDetents([.medium])
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Закрыть") {
+                    Button("Zakryt") {
                         onDismiss()
                     }
                 }
             }
             .onAppear {
-                // Auto-generate on appear after a slight delay to ensure layout
+                if editableQuote.isEmpty { editableQuote = quote }
+                // Delay to allow layout
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                     generateImage()
                 }
+            }
+            .onChange(of: selectedTheme) { _, _ in
+                // Debounced generation could go here if needed
             }
         }
     }
@@ -104,19 +169,21 @@ struct QuotePreviewSheet: View {
     private func generateImage() {
         isGenerating = true
         
+        let targetQuote = editableQuote.isEmpty ? quote : editableQuote
+        
         // Render view to image
         let renderer = ImageRenderer(content: 
             QuoteCardView(
-                quote: quote,
+                quote: targetQuote,
                 author: bookAuthor,
                 title: bookTitle,
-                coverImage: coverImage
+                coverImage: coverImage,
+                theme: selectedTheme
             )
-            // Ensure exact size for renderer
             .frame(width: 375, height: 375 * (16/9))
         )
         
-        renderer.scale = UIScreen.main.scale // High resolution
+        renderer.scale = UIScreen.main.scale
         
         if let image = renderer.uiImage {
             self.generatedImage = image
