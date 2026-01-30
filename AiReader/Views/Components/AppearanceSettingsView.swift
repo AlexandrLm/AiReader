@@ -71,12 +71,14 @@ struct AppearanceSettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Готово") {
+                    Button {
                         Haptics.light()
                         dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(.secondary)
                     }
-                    .fontWeight(.bold)
-                    .foregroundStyle(.blue)
                 }
             }
         }
