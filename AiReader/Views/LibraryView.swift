@@ -58,6 +58,13 @@ enum LibrarySortOption: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+enum LibraryViewMode: String, CaseIterable, Identifiable {
+    case list = "list"
+    case grid = "grid"
+    
+    var id: String { rawValue }
+}
+
 
 // MARK: - LibraryView
 
@@ -79,6 +86,7 @@ struct LibraryView: View {
     @State private var cachedBooks: [Book] = []
     @State private var cachedRecentBook: Book?
     @State private var searchDebounceTask: Task<Void, Never>?
+    @AppStorage("libraryViewMode") private var viewMode: LibraryViewMode = .list
     
     // New Folder & Edit State
     @State private var selectedFolder: Folder?
@@ -577,23 +585,38 @@ private extension LibraryView {
     }
     
     var librarySectionHeader: some View {
-        HStack {
+        HStack(spacing: 16) {
             Text(sectionTitle)
                 .font(.title2)
                 .fontWeight(.bold)
             
             Spacer()
             
-            Menu {
-                Picker("Сортировка", selection: $sortOption) {
-                    ForEach(LibrarySortOption.allCases) { option in
-                        Text(option.rawValue).tag(option)
+            HStack(spacing: 8) {
+                // View Mode Toggle
+                Button {
+                    Haptics.selection()
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                        viewMode = viewMode == .list ? .grid : .list
                     }
+                } label: {
+                    Image(systemName: viewMode == .list ? "square.grid.2x2" : "list.bullet")
+                        .font(.title3)
+                        .foregroundColor(.blue)
                 }
-            } label: {
-                Image(systemName: "arrow.up.arrow.down.circle")
-                    .font(.title2)
-                    .foregroundColor(.blue)
+                .buttonStyle(.plain)
+                
+                Menu {
+                    Picker("Сортировка", selection: $sortOption) {
+                        ForEach(LibrarySortOption.allCases) { option in
+                            Text(option.rawValue).tag(option)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down.circle")
+                        .font(.title2)
+                        .foregroundColor(.blue)
+                }
             }
         }
         .padding(.horizontal)
@@ -603,49 +626,84 @@ private extension LibraryView {
     var booksContent: some View {
         let books = filteredAndSortedBooks
         
-        LazyVStack(spacing: 12) {
-            ForEach(books) { book in
-                let isRecent = book.id == recentlyReadBook?.id
-                NavigationLink(destination: ReaderView(book: book)) {
-                    BookListItem(book: book, showContinueBadge: isRecent)
-                }
-                .buttonStyle(ScaleButtonStyle())
-                .contextMenu {
-                    Button {
-                        Haptics.light()
-                        toggleFinished(book)
-                    } label: {
-                        Label(
-                            book.isFinished ? "Отметить непрочитанной" : "Отметить прочитанной",
-                            systemImage: book.isFinished ? "book.closed" : "checkmark.circle"
-                        )
-                    }
-                    
-                    Button {
-                        bookToMove = book
-                        showMoveToFolder = true
-                    } label: {
-                        Label("В папку...", systemImage: "folder.badge.plus")
-                    }
-                    
-                    Button {
-                        bookToEdit = book
-                    } label: {
-                        Label("Редактировать", systemImage: "pencil")
-                    }
-                    
-                    Button(role: .destructive) {
-                        Haptics.medium()
-                        bookToDelete = book
-                        showDeleteConfirmation = true
-                    } label: {
-                        Label("Удалить", systemImage: "trash")
-                    }
+        if viewMode == .list {
+            LazyVStack(spacing: 12) {
+                ForEach(books) { book in
+                    bookItem(book)
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 100)
+        } else {
+            LazyVGrid(columns: [
+                GridItem(.flexible(), spacing: 16),
+                GridItem(.flexible(), spacing: 16)
+            ], spacing: 20) {
+                ForEach(books) { book in
+                    bookGridItem(book)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 100)
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 100)
+    }
+    
+    @ViewBuilder
+    func bookItem(_ book: Book) -> some View {
+        let isRecent = book.id == recentlyReadBook?.id
+        NavigationLink(destination: ReaderView(book: book)) {
+            BookListItem(book: book, showContinueBadge: isRecent)
+        }
+        .buttonStyle(ScaleButtonStyle())
+        .contextMenu {
+            bookContextMenu(book)
+        }
+    }
+    
+    @ViewBuilder
+    func bookGridItem(_ book: Book) -> some View {
+        let isRecent = book.id == recentlyReadBook?.id
+        NavigationLink(destination: ReaderView(book: book)) {
+            BookGridItem(book: book, showContinueBadge: isRecent)
+        }
+        .buttonStyle(ScaleButtonStyle())
+        .contextMenu {
+            bookContextMenu(book)
+        }
+    }
+    
+    @ViewBuilder
+    func bookContextMenu(_ book: Book) -> some View {
+        Button {
+            Haptics.light()
+            toggleFinished(book)
+        } label: {
+            Label(
+                book.isFinished ? "Отметить непрочитанной" : "Отметить прочитанной",
+                systemImage: book.isFinished ? "book.closed" : "checkmark.circle"
+            )
+        }
+        
+        Button {
+            bookToMove = book
+            showMoveToFolder = true
+        } label: {
+            Label("В папку...", systemImage: "folder.badge.plus")
+        }
+        
+        Button {
+            bookToEdit = book
+        } label: {
+            Label("Редактировать", systemImage: "pencil")
+        }
+        
+        Button(role: .destructive) {
+            Haptics.medium()
+            bookToDelete = book
+            showDeleteConfirmation = true
+        } label: {
+            Label("Удалить", systemImage: "trash")
+        }
     }
     
 
@@ -898,6 +956,71 @@ struct BookListItem: View {
     
     var body: some View {
         BookCard(book: book, showContinueBadge: showContinueBadge)
+    }
+}
+
+struct BookGridItem: View {
+    let book: Book
+    var showContinueBadge: Bool = false
+    
+    var body: some View {
+        BookGridCard(book: book, showContinueBadge: showContinueBadge)
+    }
+}
+
+struct BookGridCard: View {
+    let book: Book
+    var showContinueBadge: Bool = false
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            BookCoverView(book: book, size: CGSize(width: (UIScreen.main.bounds.width - 48) / 2, height: ((UIScreen.main.bounds.width - 48) / 2) * 1.5))
+                .shadow(color: .black.opacity(0.1), radius: 8, x: 0, y: 4)
+            
+            VStack(alignment: .leading, spacing: 2) {
+                Text(book.title)
+                    .font(.system(.subheadline, design: .rounded))
+                    .fontWeight(.bold)
+                    .foregroundColor(.primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                
+                Text(book.author)
+                    .font(.system(.caption, design: .rounded))
+                    .fontWeight(.medium)
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 4)
+            
+            if book.progress > 0 || showContinueBadge {
+                gridProgressSection
+                    .padding(.horizontal, 4)
+            }
+        }
+        .padding(.bottom, 8)
+    }
+    
+    private var gridProgressSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.primary.opacity(0.1))
+                    
+                    Capsule()
+                        .fill(Color.primary)
+                        .frame(width: geo.size.width * book.progress)
+                }
+            }
+            .frame(height: 2)
+            
+            if showContinueBadge {
+                Text("\(Int(book.progress * 100))%")
+                    .font(.system(size: 8, weight: .bold, design: .rounded))
+                    .foregroundColor(.secondary)
+            }
+        }
     }
 }
 
