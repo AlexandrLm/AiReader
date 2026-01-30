@@ -8,6 +8,8 @@ struct PageViewController: UIViewControllerRepresentable {
     let theme: ReaderTheme
     var onTap: ((Int, UUID?) -> Void)?
     var onAddToGlossary: ((String) -> Void)?
+    var onHoldParagraph: ((UUID) -> Void)?
+    var onReleaseParagraph: (() -> Void)?
     
     func makeUIViewController(context: Context) -> UIPageViewController {
         let pageViewController = UIPageViewController(
@@ -131,6 +133,8 @@ struct PageViewController: UIViewControllerRepresentable {
             vc.theme = parent.theme
             vc.onTap = parent.onTap
             vc.onAddToGlossary = parent.onAddToGlossary
+            vc.onHoldParagraph = parent.onHoldParagraph
+            vc.onReleaseParagraph = parent.onReleaseParagraph
             vcCache[index] = vc
             preloadAdjacentPages(around: index)
             pruneCache(around: index)
@@ -155,6 +159,8 @@ struct PageViewController: UIViewControllerRepresentable {
                     vc.theme = parent.theme
                     vc.onTap = parent.onTap
                     vc.onAddToGlossary = parent.onAddToGlossary
+                    vc.onHoldParagraph = parent.onHoldParagraph
+                    vc.onReleaseParagraph = parent.onReleaseParagraph
                     vcCache[adjacentIndex] = vc
                 }
             }
@@ -251,6 +257,8 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
     var theme: ReaderTheme?
     var onTap: ((Int, UUID?) -> Void)?
     var onAddToGlossary: ((String) -> Void)?
+    var onHoldParagraph: ((UUID) -> Void)?
+    var onReleaseParagraph: (() -> Void)?
     
     private var textView: ReaderUITextView?
     
@@ -285,7 +293,10 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
         tap.cancelsTouchesInView = false
         tv.addGestureRecognizer(tap)
         
-        tv.addGestureRecognizer(tap)
+        let longPress = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
+        longPress.delegate = self
+        longPress.minimumPressDuration = 0.35
+        tv.addGestureRecognizer(longPress)
         
         tv.onAddToGlossary = onAddToGlossary
         
@@ -371,6 +382,33 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
             }
         } else {
             onTap(-1, nil)
+        }
+    }
+    
+    @objc func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
+        guard let textView = gesture.view as? ReaderUITextView else { return }
+        
+        let point = gesture.location(in: textView)
+        
+        if gesture.state == .began {
+            if let tapPosition = textView.closestPosition(to: point) {
+                let location = textView.offset(from: textView.beginningOfDocument, to: tapPosition)
+                
+                if let page = page {
+                    let globalIndex = page.range.location + location
+                    if let storage = sharedTextStorage, globalIndex < storage.length {
+                        if let paragraphId = storage.attribute(
+                            .paragraphId,
+                            at: globalIndex,
+                            effectiveRange: nil
+                        ) as? UUID {
+                            onHoldParagraph?(paragraphId)
+                        }
+                    }
+                }
+            }
+        } else if gesture.state == .ended || gesture.state == .cancelled || gesture.state == .failed {
+            onReleaseParagraph?()
         }
     }
     

@@ -29,6 +29,7 @@ class ReaderViewModel: ObservableObject {
     @Published var currentPageIndex: Int = 0
     @Published var scrollTarget: Int?
     @Published var searchQuery: String?
+    @Published var heldParagraphId: UUID? = nil
     
     // MARK: - Reader Settings (Reactive)
     @Published var fontSize: Double = AppConfiguration.ReaderDefaults.fontSize
@@ -379,8 +380,67 @@ class ReaderViewModel: ObservableObject {
         self.appliedGlossary = glossary
         
         if isPagedMode {
-            // Trigger SwiftUI update for paged mode
             self.pages = Array(self.pages)
+        }
+    }
+    
+    /// Temporarily reveals original text for a paragraph.
+    func setHeldParagraph(_ id: UUID?, theme: ReaderTheme, displayMode: TranslationDisplayMode, glossary: [String: String], currentTranslations: [UUID: String]) async {
+        guard heldParagraphId != id else { return }
+        
+        let oldHeldId = heldParagraphId
+        self.heldParagraphId = id
+        
+        guard let content = bookContent else { return }
+        let storage = isPagedMode ? pagedTextStorage : unifiedTextStorage
+        guard let textStorage = storage, !paragraphRanges.isEmpty else { return }
+        
+        var updates: [(Int, Paragraph, ParagraphUpdateAction)] = []
+        
+        // 1. Restore previous held paragraph to its translated state
+        if let oid = oldHeldId, let index = paragraphIndexMap[oid], index < content.paragraphs.count {
+            let para = content.paragraphs[index]
+            if let translation = currentTranslations[oid] {
+                updates.append((index, para, .translate(translation)))
+            } else {
+                updates.append((index, para, .revert))
+            }
+        }
+        
+        // 2. Reveal current held paragraph to original
+        if let nid = id, let index = paragraphIndexMap[nid], index < content.paragraphs.count {
+            let para = content.paragraphs[index]
+            updates.append((index, para, .revert))
+        }
+        
+        guard !updates.isEmpty else { return }
+        
+        let newRanges = textLayoutEngine.updateParagraphs(
+            in: textStorage,
+            updates: updates,
+            currentRanges: paragraphRanges,
+            fontSize: fontSize,
+            fontDesign: fontDesign,
+            lineSpacing: lineSpacing,
+            paragraphSpacing: paragraphSpacing,
+            theme: theme,
+            displayMode: displayMode,
+            glossary: glossary,
+            binaries: content.binaries,
+            searchQuery: searchQuery
+        )
+        
+        self.paragraphRanges = newRanges
+        
+        if isPagedMode {
+            let newPages = await textLayoutEngine.recalculatePages(
+                attributedString: textStorage,
+                paragraphRanges: newRanges,
+                paragraphIndexMap: paragraphIndexMap,
+                pageSize: lastPageSize,
+                safeAreaInsets: lastSafeArea
+            )
+            self.pages = newPages
         }
     }
     

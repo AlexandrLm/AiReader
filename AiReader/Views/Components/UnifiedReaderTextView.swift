@@ -20,6 +20,8 @@ struct UnifiedReaderTextView: UIViewRepresentable {
     var onAddToGlossary: ((String) -> Void)?
     var onTranslateSelection: ((String) -> Void)?
     var onShareQuote: ((String) -> Void)?
+    var onHoldParagraph: ((UUID) -> Void)?
+    var onReleaseParagraph: (() -> Void)?
     
     func makeUIView(context: Context) -> ReaderUITextView {
         let textView = ReaderUITextView(usingTextLayoutManager: true)
@@ -58,6 +60,10 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         let tapGesture = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
         tapGesture.delegate = context.coordinator
         textView.addGestureRecognizer(tapGesture)
+        
+        let longPress = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleLongPress(_:)))
+        longPress.minimumPressDuration = 0.35 // Slightly longer than tap but responsive
+        textView.addGestureRecognizer(longPress)
         
         return textView
     }
@@ -191,6 +197,30 @@ struct UnifiedReaderTextView: UIViewRepresentable {
                 }
             } else {
                 parent.onTap?(-1, nil)
+            }
+        }
+        
+        @objc func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
+            guard let textView = gesture.view as? ReaderUITextView else { return }
+            
+            let point = gesture.location(in: textView)
+            
+            if gesture.state == .began {
+                if let tapPosition = textView.closestPosition(to: point) {
+                    let location = textView.offset(from: textView.beginningOfDocument, to: tapPosition)
+                    
+                    if location < textView.attributedText.length {
+                        if let paragraphId = textView.attributedText.attribute(
+                            .paragraphId,
+                            at: location,
+                            effectiveRange: nil
+                        ) as? UUID {
+                            parent.onHoldParagraph?(paragraphId)
+                        }
+                    }
+                }
+            } else if gesture.state == .ended || gesture.state == .cancelled || gesture.state == .failed {
+                parent.onReleaseParagraph?()
             }
         }
         

@@ -517,7 +517,9 @@ extension ReaderView {
             currentPageIndex: $viewModel.currentPageIndex,
             theme: theme,
             onTap: { _, paragraphId in handleTap(paragraphId: paragraphId) },
-            onAddToGlossary: handleAddToGlossary
+            onAddToGlossary: handleAddToGlossary,
+            onHoldParagraph: handleHoldParagraph,
+            onReleaseParagraph: handleReleaseParagraph
         )
         .onChange(of: viewModel.currentPageIndex) { _, newIndex in
             viewModel.onPageChanged(newIndex: newIndex)
@@ -538,7 +540,9 @@ extension ReaderView {
             onTapFootnote: handleFootnoteTap,
             onAddToGlossary: handleAddToGlossary,
             onTranslateSelection: handleTranslateSelection,
-            onShareQuote: handleShareQuote
+            onShareQuote: handleShareQuote,
+            onHoldParagraph: handleHoldParagraph,
+            onReleaseParagraph: handleReleaseParagraph
         )
         .transition(.opacity.animation(.easeInOut(duration: 0.2)))
     }
@@ -653,6 +657,37 @@ extension ReaderView {
         viewModel.currentVisibleIndex = pIndex
         if translationManager.displayMode != .off {
             translationManager.ensureTranslation(for: pIndex)
+        }
+    }
+    
+    private func handleHoldParagraph(paragraphId: UUID) {
+        // Only trigger if in replacement mode and paragraph is translated
+        guard translationManager.displayMode == .replace,
+              translationManager.translations[paragraphId] != nil else { return }
+        
+        Task {
+            await viewModel.setHeldParagraph(
+                paragraphId,
+                theme: theme,
+                displayMode: translationManager.displayMode,
+                glossary: translationManager.bookGlossary,
+                currentTranslations: translationManager.translations
+            )
+            Haptics.medium()
+        }
+    }
+    
+    private func handleReleaseParagraph() {
+        guard viewModel.heldParagraphId != nil else { return }
+        
+        Task {
+            await viewModel.setHeldParagraph(
+                nil,
+                theme: theme,
+                displayMode: translationManager.displayMode,
+                glossary: translationManager.bookGlossary,
+                currentTranslations: translationManager.translations
+            )
         }
     }
     
