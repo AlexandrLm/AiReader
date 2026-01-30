@@ -9,6 +9,7 @@ struct QuotePreviewSheet: View {
     
     @State private var generatedImage: UIImage?
     @State private var isGenerating = false
+    @State private var showShareSheet = false
     
     var body: some View {
         NavigationStack {
@@ -36,8 +37,10 @@ struct QuotePreviewSheet: View {
                 // Actions
                 HStack(spacing: 16) {
                     if let image = generatedImage {
-                        ShareLink(item: Image(uiImage: image), preview: SharePreview("Цитата из книги", image: Image(uiImage: image))) {
-                            Label("Поделиться", systemImage: "square.and.arrow.up")
+                        Button {
+                            showShareSheet = true
+                        } label: {
+                            Label("Поделиться изображением", systemImage: "square.and.arrow.up")
                                 .font(.headline)
                                 .foregroundColor(.white)
                                 .frame(maxWidth: .infinity)
@@ -71,6 +74,14 @@ struct QuotePreviewSheet: View {
                 .padding(.bottom)
             }
             .background(Color(UIColor.systemGroupedBackground))
+            .navigationTitle("Создание цитаты")
+            .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $showShareSheet) {
+                if let image = generatedImage {
+                    ActivityViewController(activityItems: [image])
+                        .presentationDetents([.medium, .large])
+                }
+            }
             .navigationTitle("Создание цитаты")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

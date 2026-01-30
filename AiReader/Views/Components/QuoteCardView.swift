@@ -14,99 +14,112 @@ struct QuoteCardView: View {
         ZStack {
             // Background Layer
             if let cover = coverImage {
-                Image(uiImage: cover)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .blur(radius: 40)
-                    .overlay(Color.black.opacity(0.4)) // Darken for readability
-                    .clipped()
+                GeometryReader { geo in
+                    Image(uiImage: cover)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .blur(radius: 45) // Smoother blur
+                        .overlay(Color.black.opacity(0.6)) // Darker for better text pop
+                        .clipped()
+                }
             } else {
                 LinearGradient(
-                    colors: [Color(hex: "232526"), Color(hex: "414345")],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
+                    colors: [Color(hex: "0F2027"), Color(hex: "203A43"), Color(hex: "2C5364")],
+                    startPoint: .top,
+                    endPoint: .bottom
                 )
             }
             
+            // Texture / Noise (Simulated with high contrast overlay)
+            Rectangle()
+                .fill(.white.opacity(0.02))
+                .blendMode(.overlay)
+            
             // Content Layer
             VStack(spacing: 0) {
-                Spacer()
                 
-                // Quote Icon
-                Image(systemName: "quote.opening")
-                    .font(.system(size: 44))
-                    .foregroundColor(.white.opacity(0.8))
-                    .padding(.bottom, 24)
+                // Header
+                HStack {
+                    Image(systemName: "quote.opening")
+                        .font(.system(size: 24, weight: .bold))
+                        .foregroundColor(.white.opacity(0.6))
+                    Spacer()
+                    RuneLogoView(size: 28)
+                        .opacity(0.8)
+                }
+                .padding(.horizontal, 32)
+                .padding(.top, 48)
+                
+                Spacer()
                 
                 // Quote Text
                 Text(quote)
-                    .font(.custom("New York", size: 28)) // Fallback to system serif if not available
-                    .italic()
-                    .fontWeight(.medium)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(8)
+                    .font(.custom("Didot", size: 42)) // Premium Serif
+                    .fontWeight(.bold) // Didot Bold is very stylish
+                    .multilineTextAlignment(.leading)
+                    .lineSpacing(6)
                     .foregroundColor(.white)
                     .padding(.horizontal, 32)
-                    .shadow(color: .black.opacity(0.3), radius: 2, x: 0, y: 1)
-                    .minimumScaleFactor(0.5) // Auto-scale down if text is long
+                    .shadow(color: .black.opacity(0.6), radius: 6, x: 0, y: 3)
+                    .minimumScaleFactor(0.6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 
+                // Decorative Line
+                Rectangle()
+                    .fill(Color.white.opacity(0.4))
+                    .frame(height: 2)
+                    .frame(width: 60)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 32)
+                    .padding(.bottom, 24)
+                    .padding(.horizontal, 32)
+                
+                // Author
+                Text(author.uppercased())
+                    .font(.custom("AvenirNext-Bold", size: 14)) // Geometric contrast
+                    .tracking(2)
+                    .foregroundColor(.white.opacity(0.9))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 32)
+                    
                 Spacer()
                 
-                // Book Info Footer
+                // Book Info Footer (Minimal)
                 HStack(spacing: 16) {
-                    // Small Cover
                     if let cover = coverImage {
                         Image(uiImage: cover)
                             .resizable()
                             .aspectRatio(contentMode: .fill)
-                            .frame(width: 48, height: 72) // 2:3 ratio
-                            .cornerRadius(6)
-                            .shadow(radius: 4)
-                    } else {
-                        // Fallback cover placeholder
-                        Rectangle()
-                            .fill(Color.gray.opacity(0.3))
-                            .frame(width: 48, height: 72)
-                            .cornerRadius(6)
-                            .overlay {
-                                Image(systemName: "book.closed")
-                                    .foregroundColor(.white)
-                            }
+                            .frame(width: 40, height: 60)
+                            .cornerRadius(4)
+                            .shadow(radius: 5)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 4)
+                                    .stroke(.white.opacity(0.2), lineWidth: 1)
+                            )
                     }
                     
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(title)
-                            .font(.system(size: 16, weight: .semibold, design: .serif))
-                            .foregroundColor(.white)
-                            .lineLimit(2)
-                        
-                        Text(author)
-                            .font(.system(size: 14, weight: .regular, design: .default))
-                            .foregroundColor(.white.opacity(0.8))
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(.white.opacity(0.7))
                             .lineLimit(1)
+                            
+                        Text("Rune Reader")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(.white.opacity(0.4))
+                            .textCase(.uppercase)
                     }
-                    
-                    Spacer()
-                    
-                    // Rune Logo
-                    RuneLogoView(size: 32)
-                        .opacity(0.9)
                 }
-                .padding(20)
-                .background(.ultraThinMaterial) // Glassmorphism
-                .cornerRadius(16)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16)
-                        .stroke(Color.white.opacity(0.2), lineWidth: 0.5)
-                )
-                .padding(.horizontal, 24)
-                .padding(.bottom, 48)
+                .padding(.horizontal, 32)
+                .padding(.bottom, 40)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .frame(width: 375, height: 375 * (16/9)) // Standard width x aspect ratio
-        .background(Color.black) // Fallback background
-        .drawingGroup() // Helps with rendering complex view hierarchies
+        .background(Color.black)
+        .drawingGroup()
     }
 }
 
