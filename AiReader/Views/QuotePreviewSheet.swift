@@ -146,9 +146,13 @@ struct QuotePreviewSheet: View {
                 .presentationDetents([.medium])
             }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Zakryt") {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
                         onDismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 18, weight: .bold)) // Standard close size
+                            .foregroundColor(.primary)
                     }
                 }
             }
