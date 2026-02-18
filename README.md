@@ -60,6 +60,3 @@ Built on **CoreText** and **TextKit 2** instead of standard WebViews for maximum
 Rune uses a custom **Key-based Authentication** system stored securely in keychain and synced via iCloud.
 -   **Free Mode:** Full reader functionality.
 -   **Pro Mode (Activated):** Unlock AI translation features.
-
----
-*Created with ❤️ for language learners.*
