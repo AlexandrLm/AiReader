@@ -141,48 +141,35 @@ class BookManager: ObservableObject {
              self.saveCover(data: coverData, fileName: fileName)
         }
         
-        // Capture service locally to avoid capturing self in detached task for this property
-        let dbService = self.databaseService
-        
         do {
-            // 4. Create DB Entry
-            let bookId = try await dbService.createBookEntry(bookToSave)
+            // 4. Stream Content — collect paragraphs for JSON cache
+            var allParagraphs: [Paragraph] = []
+            var chapters: [Chapter] = []
             
-            
-            // 5. Stream Content
-            // Create parser on MainActor, then use it in detached task
-            // FB2Parser is @unchecked Sendable, so this is safe
-            
-            try await Task.detached(priority: .userInitiated) { 
+            try await Task.detached(priority: .userInitiated) {
                 nonisolated(unsafe) let streamParser = FB2Parser()
-                var savedCount = 0
                 
-                // Parse and save in batches
                 let result = streamParser.parseFileAndSave(at: url) { batch in
-                    // This block is called synchronously by XMLParser.
-                    // We must wait for the async DB save to complete to ensure order and avoid memory buildup.
-                    
-                    let semaphore = DispatchSemaphore(value: 0)
-                    
-                    Task {
-                        try? await dbService.saveParagraphBatch(bookId: bookId, paragraphs: batch, startIndex: savedCount)
-                        semaphore.signal()
-                    }
-                    
-                    semaphore.wait()
-                    savedCount += batch.count
+                    allParagraphs.append(contentsOf: batch)
                 }
                 
-                guard let (_, chapters) = result else {
+                guard let (_, parsedChapters) = result else {
                      throw BookManagerError.parseFailed
                 }
-                
-                // 6. Finalize
-                try await dbService.finalizeBookImport(bookId: bookId, totalParagraphs: savedCount, chapters: chapters)
-                
+                chapters = parsedChapters
             }.value
             
-            // 7. Refresh list
+            // 5. Build BookContent and save
+            bookToSave.totalParagraphs = allParagraphs.count
+            let content = BookContent(paragraphs: allParagraphs, chapters: chapters)
+            
+            // Save JSON cache (fast content loading)
+            try saveToCache(content: content, for: bookToSave)
+            
+            // Save metadata to SwiftData
+            try await databaseService.saveBook(bookToSave, content: content)
+            
+            // 6. Refresh list
             await loadBooks()
             return true
             

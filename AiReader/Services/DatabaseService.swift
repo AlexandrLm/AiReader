@@ -147,23 +147,7 @@ class DatabaseService {
             
             context.insert(sdBook)
             
-            for (index, para) in content.paragraphs.enumerated() {
-                let typeStr: String
-                switch para.type {
-                case .text: typeStr = "text"
-                case .header: typeStr = "header"
-                case .subtitle: typeStr = "subtitle"
-                }
-                
-                let sdPara = SDParagraph(index: index, type: typeStr, content: para.content, id: para.id)
-                sdPara.book = sdBook
-                context.insert(sdPara)
-                
-                // Save periodically to avoid memory spikes
-                if index % 2000 == 0 {
-                    try context.save()
-                }
-            }
+            // Paragraphs are stored in JSON cache only (no SDParagraph)
             
             for chapter in content.chapters {
                 let sdChapter = SDChapter(title: chapter.title, startIndex: chapter.startIndex)
@@ -184,73 +168,4 @@ class DatabaseService {
         }
     }
     
-    // MARK: - Streaming Import Support
-    
-    func createBookEntry(_ book: Book) async throws -> UUID {
-        let container = self.modelContainer
-        
-        return try await Task.detached(priority: .userInitiated) {
-            let context = ModelContext(container)
-            // Check if book already exists to avoid duplicates (though logic in Manager should handle this too)
-             // Ideally handled by caller, but we create a fresh entry here.
-            
-            let sdBook = SDBook(title: book.title, author: book.author, fileName: book.fileName)
-            sdBook.isImported = true
-            sdBook.lastReadDate = Date()
-            
-            context.insert(sdBook)
-            try context.save()
-            return sdBook.id
-        }.value
-    }
-    
-    func saveParagraphBatch(bookId: UUID, paragraphs: [Paragraph], startIndex: Int) async throws {
-        let container = self.modelContainer
-        
-        try await Task.detached(priority: .userInitiated) {
-            let context = ModelContext(container)
-            context.autosaveEnabled = false
-            
-            let descriptor = FetchDescriptor<SDBook>(predicate: #Predicate { $0.id == bookId })
-            guard let book = try context.fetch(descriptor).first else { return }
-            
-            for (offset, para) in paragraphs.enumerated() {
-                let actualIndex = startIndex + offset
-                
-                let typeStr: String
-                switch para.type {
-                case .text: typeStr = "text"
-                case .header: typeStr = "header"
-                case .subtitle: typeStr = "subtitle"
-                }
-                
-                let sdPara = SDParagraph(index: actualIndex, type: typeStr, content: para.content, id: para.id)
-                sdPara.book = book
-                context.insert(sdPara)
-            }
-            
-            try context.save()
-        }.value
-    }
-    
-    func finalizeBookImport(bookId: UUID, totalParagraphs: Int, chapters: [Chapter]) async throws {
-        let container = self.modelContainer
-        
-        try await Task.detached(priority: .userInitiated) {
-            let context = ModelContext(container)
-            let descriptor = FetchDescriptor<SDBook>(predicate: #Predicate { $0.id == bookId })
-            guard let book = try context.fetch(descriptor).first else { return }
-            
-            book.totalParagraphs = totalParagraphs
-            
-            for chapter in chapters {
-                let sdChapter = SDChapter(title: chapter.title, startIndex: chapter.startIndex)
-                sdChapter.book = book
-                context.insert(sdChapter)
-            }
-            
-            try context.save()
-        }.value
-    }
-
 }

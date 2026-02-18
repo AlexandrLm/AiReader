@@ -10,7 +10,6 @@ struct AiReaderApp: App {
             Translation.self,
             SDBook.self,
             SDChapter.self,
-            SDParagraph.self,
             GlossaryItem.self,
             SDSavedQuote.self,
             SDReadingEvent.self

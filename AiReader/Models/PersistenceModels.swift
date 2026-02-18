@@ -15,7 +15,6 @@ final class SDBook {
     var isImported: Bool
     
     @Relationship(deleteRule: .cascade) var chapters: [SDChapter] = []
-    @Relationship(deleteRule: .cascade) var paragraphs: [SDParagraph] = []
     
     @Relationship(inverse: \SDFolder.books) var folder: SDFolder?
     
@@ -59,26 +58,6 @@ final class SDChapter {
     init(title: String, startIndex: Int) {
         self.title = title
         self.startIndex = startIndex
-    }
-}
-
-// SwiftData Models cannot use enums directly unless Codable. 
-// String is used for readability.
-@Model
-final class SDParagraph {
-    @Attribute(.unique) var id: UUID
-    var index: Int
-    var typeRaw: String // "text", "header", "subtitle"
-    var content: String
-    
-    @Relationship(inverse: \SDBook.paragraphs) var book: SDBook?
-    @Relationship(deleteRule: .cascade) var translation: Translation?
-    
-    init(index: Int, type: String, content: String, id: UUID = UUID()) {
-        self.index = index
-        self.typeRaw = type
-        self.content = content
-        self.id = id
     }
 }
 

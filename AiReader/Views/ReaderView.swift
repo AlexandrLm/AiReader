@@ -175,82 +175,26 @@ struct ReaderView: View {
                 progressIndicator
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .showRewardedAd)) { _ in
-            showRewardedAd()
-        }
-
-        .sheet(isPresented: $showSearch) {
-            SearchView(
-                viewModel: viewModel,
-                theme: theme,
-                onDismiss: { showSearch = false }
-            )
-        }
-        .sheet(isPresented: $showTranslationResult) {
-            TranslationResultView(
-                originalText: selectedTextOriginal,
-                translation: selectedTextTranslation,
-                onClose: { showTranslationResult = false }
-            )
-        }
-        .sheet(isPresented: $showFootnotePopup) {
-            FootnotePopupView(
-                text: selectedFootnoteText,
-                onClose: { showFootnotePopup = false }
-            )
-            .presentationDetents([.medium, .fraction(0.3)])
-            .presentationDragIndicator(.visible)
-        }
-        .alert("Добавить в глоссарий", isPresented: $showGlossaryAddAlert) {
-            TextField("Перевод", text: $glossaryTranslationInput)
-            Button("Отмена", role: .cancel) { }
-            Button("Сохранить") {
-                if !glossaryTermToAdd.isEmpty && !glossaryTranslationInput.isEmpty {
-                    translationManager.addGlossaryTerm(term: glossaryTermToAdd, translation: glossaryTranslationInput)
-                    Haptics.success()
-                }
-            }
-        } message: {
-            Text("Введите правильный перевод для «\(glossaryTermToAdd)»")
-        }
-        .overlay {
-            if isTranslatingSelection {
-                ZStack {
-                    Color.black.opacity(0.3).ignoresSafeArea()
-                    VStack(spacing: 16) {
-                        ProgressView()
-                            .scaleEffect(1.5)
-                            .tint(.white)
-                        Text("Переводим...")
-                            .font(.headline)
-                            .foregroundColor(.white)
-                    }
-                    .padding(30)
-                    .background(Color.black.opacity(0.7))
-                    .cornerRadius(20)
-                }
-                .transition(.opacity)
-            }
-            
-            if showOutOfEnergyOverlay {
-                RewardedAdOverlay(
-                    isPresented: $showOutOfEnergyOverlay,
-                    onWatchAd: showRewardedAd
-                )
-                .transition(.opacity)
-            }
-        }
-        .sheet(isPresented: $showQuotePreview) {
-            if !selectedQuoteText.isEmpty {
-                QuotePreviewSheet(
-                    quote: selectedQuoteText,
-                    bookTitle: book.title,
-                    bookAuthor: book.author,
-                    coverImage: UIImage(contentsOfFile: book.coverUrl.path),
-                    onDismiss: { showQuotePreview = false }
-                )
-            }
-        }
+        .modifier(ReaderOverlayModifiers(
+            viewModel: viewModel,
+            translationManager: translationManager,
+            book: book,
+            showSearch: $showSearch,
+            selectedTextOriginal: $selectedTextOriginal,
+            selectedTextTranslation: $selectedTextTranslation,
+            showTranslationResult: $showTranslationResult,
+            isTranslatingSelection: $isTranslatingSelection,
+            showOutOfEnergyOverlay: $showOutOfEnergyOverlay,
+            showFootnotePopup: $showFootnotePopup,
+            selectedFootnoteText: $selectedFootnoteText,
+            showGlossaryAddAlert: $showGlossaryAddAlert,
+            glossaryTermToAdd: $glossaryTermToAdd,
+            glossaryTranslationInput: $glossaryTranslationInput,
+            showQuotePreview: $showQuotePreview,
+            selectedQuoteText: $selectedQuoteText,
+            theme: theme,
+            showRewardedAd: showRewardedAd
+        ))
     }
     
     private func performInitialLoad() async {
@@ -773,35 +717,5 @@ extension ReaderView {
         )
         modelContext.insert(event)
         Haptics.success()
-    }
-}
-
-
-struct FootnotePopupView: View {
-    let text: String
-    let onClose: () -> Void
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("Примечание")
-                    .font(.headline)
-                Spacer()
-                Button(action: onClose) {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.gray.opacity(0.5))
-                        .font(.title2)
-                }
-            }
-            .padding(.bottom, 8)
-            
-            ScrollView {
-                Text(text)
-                    .font(.body)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .padding(24)
-        .background(Color(uiColor: .systemBackground))
     }
 }
