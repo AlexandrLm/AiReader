@@ -59,6 +59,14 @@ struct ReaderView: View {
     @State private var showFootnotePopup = false
     @State private var selectedFootnoteText: String = ""
     
+    // MARK: - Annotation State
+    @State private var showAnnotationNoteEditor = false
+    @State private var annotationSelectedText: String = ""
+    @State private var annotationParagraphId: UUID?
+    @State private var annotationRangeLocation: Int = 0
+    @State private var annotationRangeLength: Int = 0
+    @State private var annotationSelectedColor: AnnotationColor = .yellow
+    
     // MARK: - Debounce Tasks
     
     @State private var translationUpdateTask: Task<Void, Never>?
@@ -195,11 +203,43 @@ struct ReaderView: View {
             theme: theme,
             showRewardedAd: showRewardedAd
         ))
+        .sheet(isPresented: $showAnnotationNoteEditor) {
+            if let pId = annotationParagraphId {
+                AnnotationNoteEditor(
+                    selectedText: annotationSelectedText,
+                    bookId: book.id,
+                    paragraphId: pId,
+                    rangeLocation: annotationRangeLocation,
+                    rangeLength: annotationRangeLength,
+                    onSaved: {
+                        viewModel.loadAnnotations()
+                        triggerRecalculate(forceRebuild: true)
+                    }
+                )
+            }
+        }
+        .sheet(isPresented: $viewModel.showAnnotationsList) {
+            AnnotationsListView(
+                bookId: book.id,
+                bookTitle: book.title,
+                bookAuthor: book.author,
+                chapters: viewModel.bookContent?.chapters ?? [],
+                theme: theme,
+                onNavigateToParagraph: { idx in
+                    if idx >= 0 {
+                        viewModel.navigateToParagraph(idx, isPagedMode: isPagedMode)
+                    }
+                },
+                onDismiss: { viewModel.showAnnotationsList = false }
+            )
+        }
     }
     
     private func performInitialLoad() async {
         viewModel.setup(bookManager: bookManager)
+        viewModel.setupAnnotationService(modelContainer: modelContext.container)
         await viewModel.loadBook()
+        viewModel.loadAnnotations()
         
         if let content = viewModel.bookContent {
             translationManager.configure(book: book, content: content, modelContext: modelContext)
@@ -522,6 +562,8 @@ extension ReaderView {
             onAddToGlossary: handleAddToGlossary,
             onTranslateSelection: handleTranslateSelection,
             onShareQuote: handleShareQuote,
+            onHighlightSelection: handleHighlightSelection,
+            onAddNote: handleAddNote,
             onHoldParagraph: handleHoldParagraph,
             onReleaseParagraph: handleReleaseParagraph
         )
@@ -609,6 +651,39 @@ extension ReaderView {
         guard !text.isEmpty else { return }
         selectedQuoteText = text
         showQuotePreview = true
+        Haptics.medium()
+    }
+    
+    // MARK: - Annotation Handlers
+    
+    private func handleHighlightSelection(_ text: String, _ color: AnnotationColor, _ paragraphId: UUID, _ rangeLocation: Int, _ rangeLength: Int) {
+        guard !text.isEmpty else { return }
+        let service = AnnotationService(modelContainer: modelContext.container)
+        
+        do {
+            try service.addHighlight(
+                bookId: book.id,
+                paragraphId: paragraphId,
+                text: text,
+                color: color,
+                rangeLocation: rangeLocation,
+                rangeLength: rangeLength
+            )
+            viewModel.loadAnnotations()
+            triggerRecalculate(forceRebuild: true)
+            Haptics.success()
+        } catch {
+            // Silently fail
+        }
+    }
+    
+    private func handleAddNote(_ text: String, _ paragraphId: UUID, _ rangeLocation: Int, _ rangeLength: Int) {
+        guard !text.isEmpty else { return }
+        annotationSelectedText = text
+        annotationParagraphId = paragraphId
+        annotationRangeLocation = rangeLocation
+        annotationRangeLength = rangeLength
+        showAnnotationNoteEditor = true
         Haptics.medium()
     }
     

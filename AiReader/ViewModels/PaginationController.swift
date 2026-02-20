@@ -21,6 +21,9 @@ class PaginationController: ObservableObject {
     private var lastPageSize: CGSize = .zero
     private var lastSafeArea: UIEdgeInsets = .zero
     
+    // Annotation highlight data for rendering
+    private(set) var annotations: [UUID: [AnnotationHighlight]] = [:]
+    
     // Smart Chapter Navigation Index
     private(set) var chapterToPageIndex: [Int: Int] = [:]
     
@@ -39,20 +42,22 @@ class PaginationController: ObservableObject {
         searchQuery: String?,
         forceRebuild: Bool = false,
         glossary: [String: String] = [:],
+        annotations: [UUID: [AnnotationHighlight]] = [:],
         onRestorePageIndex: () -> Void,
         onScrollTarget: (Int) -> Void
     ) async {
+        self.annotations = annotations
         self.lastPageSize = size
         self.lastSafeArea = safeArea
         
         if isPagedMode {
             if forceRebuild || pages.isEmpty || pagedTextStorage == nil {
-                await calculatePages(size: size, safeArea: safeArea, theme: theme, translations: translations, displayMode: displayMode, fontSize: fontSize, fontDesign: fontDesign, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing, searchQuery: searchQuery, glossary: glossary, currentVisibleIndex: currentVisibleIndex)
+                await calculatePages(size: size, safeArea: safeArea, theme: theme, translations: translations, displayMode: displayMode, fontSize: fontSize, fontDesign: fontDesign, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing, searchQuery: searchQuery, glossary: glossary, annotations: annotations, currentVisibleIndex: currentVisibleIndex)
             }
             onRestorePageIndex()
         } else {
             if forceRebuild || unifiedTextStorage == nil {
-                await prepareUnifiedContent(theme: theme, translations: translations, displayMode: displayMode, fontSize: fontSize, fontDesign: fontDesign, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing, searchQuery: searchQuery, glossary: glossary)
+                await prepareUnifiedContent(theme: theme, translations: translations, displayMode: displayMode, fontSize: fontSize, fontDesign: fontDesign, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing, searchQuery: searchQuery, glossary: glossary, annotations: annotations)
             }
             onScrollTarget(currentVisibleIndex)
         }
@@ -70,6 +75,7 @@ class PaginationController: ObservableObject {
         paragraphSpacing: Double,
         searchQuery: String?,
         glossary: [String: String] = [:],
+        annotations: [UUID: [AnnotationHighlight]] = [:],
         currentVisibleIndex: Int
     ) async {
         guard let content = bookContent else { return }
@@ -90,7 +96,8 @@ class PaginationController: ObservableObject {
             translations: translations,
             displayMode: displayMode,
             glossary: glossary,
-            searchQuery: searchQuery
+            searchQuery: searchQuery,
+            annotations: annotations
         )
         
         self.pagedTextStorage = NSTextStorage(attributedString: result.attributedString)
@@ -115,7 +122,8 @@ class PaginationController: ObservableObject {
         paragraphSpacing: Double,
         searchQuery: String?,
         showLoading: Bool = true,
-        glossary: [String: String] = [:]
+        glossary: [String: String] = [:],
+        annotations: [UUID: [AnnotationHighlight]] = [:]
     ) async {
         guard let content = bookContent else { return }
         
@@ -134,7 +142,8 @@ class PaginationController: ObservableObject {
             translations: translations,
             displayMode: displayMode,
             glossary: glossary,
-            searchQuery: searchQuery
+            searchQuery: searchQuery,
+            annotations: annotations
         )
         
         self.unifiedTextStorage = NSTextStorage(attributedString: result.attributedString)

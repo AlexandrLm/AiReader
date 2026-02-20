@@ -132,7 +132,8 @@ actor TextLayoutEngine {
         translations: [UUID: String],
         displayMode: TranslationDisplayMode,
         glossary: [String: String] = [:],
-        searchQuery: String? = nil
+        searchQuery: String? = nil,
+        annotations: [UUID: [AnnotationHighlight]] = [:]
     ) async -> LayoutResult {
         
         let cacheKey = LayoutCacheKey(
@@ -177,7 +178,8 @@ actor TextLayoutEngine {
             lemmaMap: lemmaMap,
             binaries: content.binaries,
             contentWidth: max(pageSize.width - safeAreaInsets.left - safeAreaInsets.right - 40, 100),
-            searchQuery: searchQuery
+            searchQuery: searchQuery,
+            annotations: annotations
         )
         
         // Use local storage for calculation
@@ -407,7 +409,8 @@ actor TextLayoutEngine {
         translations: [UUID: String] = [:],
         displayMode: TranslationDisplayMode = .replace,
         glossary: [String: String] = [:],
-        searchQuery: String? = nil
+        searchQuery: String? = nil,
+        annotations: [UUID: [AnnotationHighlight]] = [:]
     ) async -> LayoutResultV2 {
         let lemmaMap = prepareGlossaryLemmas(from: glossary)
         let result = NSMutableAttributedString()
@@ -436,7 +439,8 @@ actor TextLayoutEngine {
                 lemmaMap: lemmaMap,
                 binaries: content.binaries,
                 contentWidth: contentWidth,
-                searchQuery: searchQuery
+                searchQuery: searchQuery,
+                annotations: annotations[paragraph.id] ?? []
             )
             
             result.append(paraString)
@@ -470,7 +474,8 @@ actor TextLayoutEngine {
         displayMode: TranslationDisplayMode = .replace,
         glossary: [String: String] = [:],
         binaries: [String: Data] = [:],
-        searchQuery: String? = nil
+        searchQuery: String? = nil,
+        annotations: [UUID: [AnnotationHighlight]] = [:]
     ) -> [NSRange] {
         let lemmaMap = prepareGlossaryLemmas(from: glossary)
         var mutableRanges = currentRanges
@@ -512,7 +517,8 @@ actor TextLayoutEngine {
                 lemmaMap: lemmaMap,
                 binaries: binaries,
                 contentWidth: contentWidth,
-                searchQuery: searchQuery
+                searchQuery: searchQuery,
+                annotations: annotations[update.paragraph.id] ?? []
             )
             
             let originalLength = currentRange.length

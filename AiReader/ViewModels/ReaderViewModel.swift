@@ -1,10 +1,12 @@
 import SwiftUI
 import Combine
+import SwiftData
 
 @MainActor
 class ReaderViewModel: ObservableObject {
     let book: Book
     private var bookManager: BookManager?
+    private var annotationService: AnnotationService?
     
     // Dependencies
     private let paginationController = PaginationController()
@@ -26,6 +28,10 @@ class ReaderViewModel: ObservableObject {
     @Published var showTOC = false
     @Published var showGlossary = false
     @Published var showTranslationMode = false
+    @Published var showAnnotationsList = false
+    
+    // MARK: - Annotations State
+    @Published var annotationHighlights: [UUID: [AnnotationHighlight]] = [:]
     
     private var cancellables = Set<AnyCancellable>()
     
@@ -72,6 +78,19 @@ class ReaderViewModel: ObservableObject {
     
     func setup(bookManager: BookManager) {
         self.bookManager = bookManager
+    }
+    
+    func setupAnnotationService(modelContainer: ModelContainer) {
+        self.annotationService = AnnotationService(modelContainer: modelContainer)
+    }
+    
+    func loadAnnotations() {
+        guard let service = annotationService else { return }
+        do {
+            annotationHighlights = try service.buildHighlightMap(for: book.id)
+        } catch {
+            annotationHighlights = [:]
+        }
     }
     
     func loadBook() async {
@@ -141,6 +160,7 @@ class ReaderViewModel: ObservableObject {
             searchQuery: self.searchQuery,
             forceRebuild: forceRebuild,
             glossary: glossary,
+            annotations: self.annotationHighlights,
             onRestorePageIndex: { [weak self] in
                 self?.restorePageIndex()
             },

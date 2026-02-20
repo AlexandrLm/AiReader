@@ -18,7 +18,8 @@ extension TextLayoutEngine {
         lemmaMap: [String: String],
         binaries: [String: Data] = [:],
         contentWidth: CGFloat = 300,
-        searchQuery: String? = nil
+        searchQuery: String? = nil,
+        annotations: [UUID: [AnnotationHighlight]] = [:]
     ) -> (NSAttributedString, [UUID: Int], [NSRange]) {
         let result = NSMutableAttributedString()
         var indexMap: [UUID: Int] = [:]
@@ -42,7 +43,8 @@ extension TextLayoutEngine {
                 lemmaMap: lemmaMap,
                 binaries: binaries,
                 contentWidth: contentWidth,
-                searchQuery: searchQuery
+                searchQuery: searchQuery,
+                annotations: annotations[paragraph.id] ?? []
             )
             
             result.append(paraString)
@@ -68,7 +70,8 @@ extension TextLayoutEngine {
         lemmaMap: [String: String] = [:],
         binaries: [String: Data] = [:],
         contentWidth: CGFloat = 300,
-        searchQuery: String? = nil
+        searchQuery: String? = nil,
+        annotations: [AnnotationHighlight] = []
     ) -> NSMutableAttributedString {
         let hasTranslation = translation != nil
         
@@ -129,6 +132,11 @@ extension TextLayoutEngine {
         // Apply Search Highlighting
         if let query = searchQuery, !query.isEmpty {
             applySearchHighlighting(to: resultString, query: query, theme: theme)
+        }
+        
+        // Apply Annotation Highlighting
+        if !annotations.isEmpty {
+            applyAnnotationHighlighting(to: resultString, annotations: annotations, theme: theme)
         }
         
         return resultString
@@ -323,6 +331,38 @@ extension TextLayoutEngine {
         
         attributedString.addAttribute(.underlineStyle, value: NSUnderlineStyle.thick.rawValue, range: range)
         attributedString.addAttribute(.underlineColor, value: theme.uiTintColor.withAlphaComponent(0.6), range: range)
+    }
+    
+    // MARK: - Annotation Highlighting
+    
+    nonisolated func applyAnnotationHighlighting(
+        to attributedString: NSMutableAttributedString,
+        annotations: [AnnotationHighlight],
+        theme: ReaderTheme
+    ) {
+        let text = attributedString.string
+        let textLength = (text as NSString).length
+        
+        let isDarkTheme: Bool = {
+            switch theme {
+            case .solarized, .nord, .dark, .black: return true
+            default: return false
+            }
+        }()
+        
+        for annotation in annotations {
+            let location = annotation.rangeLocation
+            let length = annotation.rangeLength
+            
+            // Validate range is within text bounds
+            guard location >= 0, length > 0, location + length <= textLength else { continue }
+            
+            let range = NSRange(location: location, length: length)
+            
+            let bgColor = isDarkTheme ? annotation.color.uiColorDark : annotation.color.uiColor
+            attributedString.addAttribute(.backgroundColor, value: bgColor, range: range)
+            attributedString.addAttribute(.annotationId, value: annotation.annotationId, range: range)
+        }
     }
     
     // MARK: - Paragraph Builders

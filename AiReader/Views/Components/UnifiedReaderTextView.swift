@@ -20,6 +20,8 @@ struct UnifiedReaderTextView: UIViewRepresentable {
     var onAddToGlossary: ((String) -> Void)?
     var onTranslateSelection: ((String) -> Void)?
     var onShareQuote: ((String) -> Void)?
+    var onHighlightSelection: ((String, AnnotationColor, UUID, Int, Int) -> Void)?
+    var onAddNote: ((String, UUID, Int, Int) -> Void)?
     var onHoldParagraph: ((UUID) -> Void)?
     var onReleaseParagraph: (() -> Void)?
     
@@ -55,6 +57,14 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         
         textView.onShareQuote = { text in
             context.coordinator.parent.onShareQuote?(text)
+        }
+        
+        textView.onHighlightSelection = { text, color, paraId, loc, len in
+            context.coordinator.parent.onHighlightSelection?(text, color, paraId, loc, len)
+        }
+        
+        textView.onAddNote = { text, paraId, loc, len in
+            context.coordinator.parent.onAddNote?(text, paraId, loc, len)
         }
         
         let tapGesture = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
@@ -325,6 +335,8 @@ class ReaderUITextView: UITextView {
     var onCustomTranslate: ((String) -> Void)?
     var onAddToGlossary: ((String) -> Void)?
     var onShareQuote: ((String) -> Void)?
+    var onHighlightSelection: ((String, AnnotationColor, UUID, Int, Int) -> Void)?
+    var onAddNote: ((String, UUID, Int, Int) -> Void)?
     
     override func buildMenu(with builder: UIMenuBuilder) {
         // Remove standard "Translate" action to block Apple's translation
@@ -370,7 +382,55 @@ class ReaderUITextView: UITextView {
         }
         
         let menu = UIMenu(options: .displayInline, children: [translateAction, glossaryAction, quoteAction])
-        builder.insertChild(menu, atStartOfMenu: .root) 
+        builder.insertChild(menu, atStartOfMenu: .root)
+        
+        // Add Annotation Actions
+        let highlightColors: [(AnnotationColor, String)] = [
+            (.yellow, "Жёлтый"),
+            (.green, "Зелёный"),
+            (.blue, "Синий"),
+            (.pink, "Розовый"),
+            (.purple, "Фиолетовый")
+        ]
+        
+        let colorActions = highlightColors.map { color, name in
+            UIAction(
+                title: name,
+                image: UIImage(systemName: "circle.fill")?.withTintColor(UIColor(color.color), renderingMode: .alwaysOriginal)
+            ) { [weak self] _ in
+                guard let self = self,
+                      let range = self.selectedTextRange,
+                      let text = self.text(in: range),
+                      !text.isEmpty else { return }
+                
+                let info = self.extractParagraphInfo()
+                guard let paraId = info.paragraphId else { return }
+                self.onHighlightSelection?(text, color, paraId, info.offsetInParagraph, info.length)
+            }
+        }
+        
+        let highlightMenu = UIMenu(
+            title: "Выделить",
+            image: UIImage(systemName: "highlighter"),
+            children: colorActions
+        )
+        
+        let noteAction = UIAction(
+            title: "Заметка",
+            image: UIImage(systemName: "note.text")
+        ) { [weak self] _ in
+            guard let self = self,
+                  let range = self.selectedTextRange,
+                  let text = self.text(in: range),
+                  !text.isEmpty else { return }
+            
+            let info = self.extractParagraphInfo()
+            guard let paraId = info.paragraphId else { return }
+            self.onAddNote?(text, paraId, info.offsetInParagraph, info.length)
+        }
+        
+        let annotationMenu = UIMenu(options: .displayInline, children: [highlightMenu, noteAction])
+        builder.insertChild(annotationMenu, atStartOfMenu: .root)
         
         super.buildMenu(with: builder)
     }
@@ -383,5 +443,49 @@ class ReaderUITextView: UITextView {
             return false
         }
         return super.canPerformAction(action, withSender: sender)
+    }
+    // MARK: - Annotation Helpers
+    
+    /// Extract paragraph ID and offset within that paragraph from the current selection.
+    private func extractParagraphInfo() -> (paragraphId: UUID?, offsetInParagraph: Int, length: Int) {
+        let nsRange = self.selectedRange
+        guard nsRange.length > 0,
+              let attrText = self.textStorage as? NSTextStorage ?? (self.attributedText as? NSTextStorage) else {
+            // Fallback: try to get from attributedText directly
+            return extractFromAttributedText(nsRange: nsRange)
+        }
+        return extractFromStorage(attrText, nsRange: nsRange)
+    }
+    
+    private func extractFromAttributedText(nsRange: NSRange) -> (paragraphId: UUID?, offsetInParagraph: Int, length: Int) {
+        let attrText = self.attributedText ?? NSAttributedString()
+        let fullLength = attrText.length
+        guard nsRange.location < fullLength else {
+            return (nil, 0, nsRange.length)
+        }
+        
+        // Find paragraphId at selection start
+        var effectiveRange = NSRange()
+        guard let paragraphId = attrText.attribute(.paragraphId, at: nsRange.location, longestEffectiveRange: &effectiveRange, in: NSRange(location: 0, length: fullLength)) as? UUID else {
+            return (nil, 0, nsRange.length)
+        }
+        
+        let offsetInParagraph = nsRange.location - effectiveRange.location
+        return (paragraphId, offsetInParagraph, nsRange.length)
+    }
+    
+    private func extractFromStorage(_ storage: NSTextStorage, nsRange: NSRange) -> (paragraphId: UUID?, offsetInParagraph: Int, length: Int) {
+        let fullLength = storage.length
+        guard nsRange.location < fullLength else {
+            return (nil, 0, nsRange.length)
+        }
+        
+        var effectiveRange = NSRange()
+        guard let paragraphId = storage.attribute(.paragraphId, at: nsRange.location, longestEffectiveRange: &effectiveRange, in: NSRange(location: 0, length: fullLength)) as? UUID else {
+            return (nil, 0, nsRange.length)
+        }
+        
+        let offsetInParagraph = nsRange.location - effectiveRange.location
+        return (paragraphId, offsetInParagraph, nsRange.length)
     }
 }
