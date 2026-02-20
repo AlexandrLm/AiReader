@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 
 class TXTParser {
     func parseFile(at url: URL) -> (Book, BookContent)? {

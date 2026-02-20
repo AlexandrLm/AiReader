@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 
 /// Режим отображения перевода в ридере
 enum TranslationDisplayMode: String, CaseIterable, Codable {

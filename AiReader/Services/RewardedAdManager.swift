@@ -43,12 +43,14 @@ final class RewardedAdManager: NSObject, ObservableObject {
     private var retryCount = 0
     private var onRewardCallback: ((Bool) -> Void)?
     private var didEarnReward = false
+    private let energyManager: any TranslationEnergyManaging
     
     // MARK: - Singleton
     
     static let shared = RewardedAdManager()
     
     private override init() {
+        self.energyManager = TranslationEnergyManager.shared
         super.init()
     }
     
@@ -174,7 +176,7 @@ final class RewardedAdManager: NSObject, ObservableObject {
         
         if didEarnReward {
             // Grant energy reward (now returns tuple with main, bank, and bonus)
-            let reward = TranslationEnergyManager.shared.rewardForAd()
+            let reward = energyManager.rewardForAd()
             
             #if DEBUG
             Log.info("[Ads] User earned reward: +\(reward.toMain) to main, +\(reward.toBank) to bank (bonus: +\(reward.bonus))")

@@ -3,7 +3,7 @@ import SwiftUI
 /// Beautiful modal overlay for claiming daily bonus
 /// Shows animated energy icon, streak counter, and confetti
 struct DailyBonusView: View {
-    @StateObject private var energyManager = TranslationEnergyManager.shared
+    @EnvironmentObject var energyManager: TranslationEnergyManager
     @Binding var isPresented: Bool
     
     @State private var showingContent = false

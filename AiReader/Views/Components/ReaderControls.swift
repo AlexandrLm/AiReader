@@ -9,6 +9,8 @@ struct ReaderControls: View {
     var onDismiss: () -> Void
     var onShowSearch: () -> Void // New callback
     
+    @EnvironmentObject var energyManager: TranslationEnergyManager
+    
     @State private var showProgressSlider = false
     @State private var sliderProgress: Double = 0.0
     @State private var isDraggingSlider = false
@@ -48,7 +50,7 @@ struct ReaderControls: View {
         VStack(spacing: 8) {
             // Energy Bar (only for free users)
             if !RevenueCatSubscriptionManager.shared.isPro {
-                if TranslationEnergyManager.shared.shouldShowEnergyBar {
+                if energyManager.shouldShowEnergyBar {
                     EnergyBarView(onWatchAd: {
                         // Handle ad presentation logic here or via callback
                         // Since ReaderControls doesn't have direct access to showRewardedAd, 

@@ -35,17 +35,7 @@ final class RevenueCatSubscriptionManager: NSObject, ObservableObject {
     
     /// Entitlement identifier for premium features
     nonisolated static let proEntitlementID = "Rune Pro"
-    
 
-    
-    /// Cache keys
-    private enum CacheKeys {
-        static let isProUser = "RevenueCat_IsProUser"
-        static let expirationDate = "RevenueCat_ExpirationDate"
-        static let willRenew = "RevenueCat_WillRenew"
-        static let productID = "RevenueCat_ProductID"
-        static let lastSync = "RevenueCat_LastSync"
-    }
     
     // MARK: - Singleton
     
@@ -315,11 +305,11 @@ final class RevenueCatSubscriptionManager: NSObject, ObservableObject {
     
     /// A unique device identifier for analytics and proxy requests
     var deviceId: String {
-        if let stored = UserDefaults.standard.string(forKey: "AiReaderDeviceId") {
+        if let stored = UserSettingsService.shared.deviceId {
             return stored
         }
         let newId = UUID().uuidString
-        UserDefaults.standard.set(newId, forKey: "AiReaderDeviceId")
+        UserSettingsService.shared.deviceId = newId
         return newId
     }
     
@@ -327,34 +317,27 @@ final class RevenueCatSubscriptionManager: NSObject, ObservableObject {
     
     /// Load cached subscription status for offline access
     private func loadCachedStatus() {
-        let defaults = UserDefaults.standard
-        
-        // Load cached Pro status
-        if defaults.object(forKey: CacheKeys.isProUser) != nil {
-            self.isProUser = defaults.bool(forKey: CacheKeys.isProUser)
-        }
+        self.isProUser = UserSettingsService.shared.isProUser
     }
     
     /// Cache subscription status to UserDefaults
     private func cacheSubscriptionStatus(_ info: CustomerInfo) {
-        let defaults = UserDefaults.standard
         let entitlement = info.entitlements[Self.proEntitlementID]
         
-        defaults.set(entitlement?.isActive == true, forKey: CacheKeys.isProUser)
-        defaults.set(entitlement?.expirationDate?.timeIntervalSince1970, forKey: CacheKeys.expirationDate)
-        defaults.set(entitlement?.willRenew == true, forKey: CacheKeys.willRenew)
-        defaults.set(entitlement?.productIdentifier, forKey: CacheKeys.productID)
-        defaults.set(Date().timeIntervalSince1970, forKey: CacheKeys.lastSync)
+        UserSettingsService.shared.isProUser = entitlement?.isActive == true
+        UserSettingsService.shared.subscriptionExpirationDate = entitlement?.expirationDate?.timeIntervalSince1970
+        UserSettingsService.shared.subscriptionWillRenew = entitlement?.willRenew == true
+        UserSettingsService.shared.subscriptionProductID = entitlement?.productIdentifier
+        UserSettingsService.shared.subscriptionLastSync = Date().timeIntervalSince1970
     }
     
     /// Clear cached subscription data
     private func clearCache() {
-        let defaults = UserDefaults.standard
-        defaults.removeObject(forKey: CacheKeys.isProUser)
-        defaults.removeObject(forKey: CacheKeys.expirationDate)
-        defaults.removeObject(forKey: CacheKeys.willRenew)
-        defaults.removeObject(forKey: CacheKeys.productID)
-        defaults.removeObject(forKey: CacheKeys.lastSync)
+        UserSettingsService.shared.isProUser = false
+        UserSettingsService.shared.subscriptionExpirationDate = nil
+        UserSettingsService.shared.subscriptionWillRenew = false
+        UserSettingsService.shared.subscriptionProductID = nil
+        UserSettingsService.shared.subscriptionLastSync = 0
     }
     
     // MARK: - Error Handling
@@ -366,18 +349,18 @@ final class RevenueCatSubscriptionManager: NSObject, ObservableObject {
             switch nsError.domain {
             case NSURLErrorDomain:
                 errorCategory = .network
-                errorMessage = "Проверьте подключение к интернету"
+                errorMessage = String(localized: "Проверьте подключение к интернету")
             case "RevenueCat.ErrorCode":
                 switch nsError.code {
                 case 1: // NetworkError
                     errorCategory = .network
-                    errorMessage = "Ошибка сети. Попробуйте позже"
+                    errorMessage = String(localized: "Ошибка сети. Попробуйте позже")
                 case 2: // InvalidCredentialsError
                     errorCategory = .configuration
-                    errorMessage = "Ошибка конфигурации"
+                    errorMessage = String(localized: "Ошибка конфигурации")
                 case 3: // UnexpectedBackendResponseError
                     errorCategory = .server
-                    errorMessage = "Ошибка сервера. Попробуйте позже"
+                    errorMessage = String(localized: "Ошибка сервера. Попробуйте позже")
                 default:
                     errorCategory = .unknown
                     errorMessage = error.localizedDescription

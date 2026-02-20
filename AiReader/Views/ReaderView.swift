@@ -17,7 +17,7 @@ struct ReaderView: View {
     
     @StateObject private var viewModel: ReaderViewModel
     @StateObject private var translationManager = TranslationManager()
-    @StateObject private var energyManager = TranslationEnergyManager.shared
+    @EnvironmentObject var energyManager: TranslationEnergyManager
     @StateObject private var adManager = RewardedAdManager.shared
     
     // MARK: - User Settings (AppStorage)
@@ -251,6 +251,7 @@ private struct ReaderEventModifiers: ViewModifier {
     @ObservedObject var viewModel: ReaderViewModel
     @ObservedObject var translationManager: TranslationManager
     @EnvironmentObject var subscriptionManager: RevenueCatSubscriptionManager
+    @EnvironmentObject var energyManager: TranslationEnergyManager
     let isPagedMode: Bool
     let fontSize: Double
     let fontDesign: ReaderFont
@@ -318,7 +319,7 @@ private struct ReaderEventModifiers: ViewModifier {
             // Pro users bypass all restrictions
             if !subscriptionManager.isPro {
                 // Free users need energy
-                if TranslationEnergyManager.shared.isOutOfEnergy {
+                if energyManager.isOutOfEnergy {
                     // Will be handled by overlay in ReaderView
                     return
                 }
@@ -357,6 +358,7 @@ private struct ReaderSheetModifiers: ViewModifier {
     @ObservedObject var viewModel: ReaderViewModel
     @ObservedObject var translationManager: TranslationManager
     @EnvironmentObject var subscriptionManager: RevenueCatSubscriptionManager
+    @EnvironmentObject var energyManager: TranslationEnergyManager
     @Binding var themeName: String
     @Binding var fontSize: Double
     @Binding var fontDesign: ReaderFont

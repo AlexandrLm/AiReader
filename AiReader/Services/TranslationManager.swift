@@ -14,7 +14,7 @@ class TranslationManager: ObservableObject {
     /// Current display mode (persisted in UserDefaults)
     @Published var displayMode: TranslationDisplayMode = .replace {
         didSet {
-            UserDefaults.standard.set(displayMode.rawValue, forKey: "translationDisplayMode")
+            UserSettingsService.shared.translationDisplayModeRaw = displayMode.rawValue
             if displayMode != .off {
                 preferredDisplayMode = displayMode
             }
@@ -23,7 +23,7 @@ class TranslationManager: ObservableObject {
     
     private var preferredDisplayMode: TranslationDisplayMode = .replace {
         didSet {
-            UserDefaults.standard.set(preferredDisplayMode.rawValue, forKey: "preferredTranslationDisplayMode")
+            UserSettingsService.shared.preferredTranslationDisplayModeRaw = preferredDisplayMode.rawValue
         }
     }
     
@@ -31,9 +31,9 @@ class TranslationManager: ObservableObject {
     @Published var chapterTranslationProgress: [Int: Double] = [:]
     
     /// Target language for translations (e.g. "ru", "en", "de")
-    @Published var targetLanguage: String = UserDefaults.standard.string(forKey: "targetTranslationLanguage") ?? AppConfiguration.API.defaultTargetLanguage {
+    @Published var targetLanguage: String = UserSettingsService.shared.targetLanguage {
         didSet {
-            UserDefaults.standard.set(targetLanguage, forKey: "targetTranslationLanguage")
+            UserSettingsService.shared.targetLanguage = targetLanguage
         }
     }
     
@@ -53,16 +53,16 @@ class TranslationManager: ObservableObject {
     private var pendingBatchStartIndex: Int? = nil
     
     private let maxBatchChars = 2500
+    private let energyManager: any TranslationEnergyManaging
 
-    init() {
+    init(energyManager: any TranslationEnergyManaging = TranslationEnergyManager.shared) {
+        self.energyManager = energyManager
         // Restore display mode from UserDefaults
-        if let savedMode = UserDefaults.standard.string(forKey: "translationDisplayMode"),
-           let mode = TranslationDisplayMode(rawValue: savedMode) {
+        if let mode = TranslationDisplayMode(rawValue: UserSettingsService.shared.translationDisplayModeRaw) {
             self.displayMode = mode
         }
         
-        if let savedPreferred = UserDefaults.standard.string(forKey: "preferredTranslationDisplayMode"),
-           let mode = TranslationDisplayMode(rawValue: savedPreferred),
+        if let mode = TranslationDisplayMode(rawValue: UserSettingsService.shared.preferredTranslationDisplayModeRaw),
            mode != .off {
             self.preferredDisplayMode = mode
         }
@@ -102,7 +102,7 @@ class TranslationManager: ObservableObject {
         
         // Access Check: Pro users or Free users with energy
         let isPro = RevenueCatSubscriptionManager.shared.isPro
-        let hasEnergy = TranslationEnergyManager.shared.canTranslate(charCount: 100) // estimate
+        let hasEnergy = energyManager.canTranslate(charCount: 100) // estimate
         
         if !isPro && !hasEnergy {
             // Free user out of energy - handled by ReaderView overlay
@@ -209,10 +209,10 @@ class TranslationManager: ObservableObject {
                     
                     // CRITICAL FIX: Consume energy after successful translation
                     if !RevenueCatSubscriptionManager.shared.isPro {
-                        _ = TranslationEnergyManager.shared.consumeEnergy(charCount: totalCharsTranslated)
+                        _ = self.energyManager.consumeEnergy(charCount: totalCharsTranslated)
                         
                         #if DEBUG
-                        Log.info("[Energy] Consumed for \(totalCharsTranslated) chars, remaining: \(TranslationEnergyManager.shared.currentEnergy)", category: Log.translation)
+                        Log.info("[Energy] Consumed for \(totalCharsTranslated) chars, remaining: \(self.energyManager.currentEnergy)", category: Log.translation)
                         #endif
                     }
                     
@@ -443,7 +443,7 @@ class TranslationManager: ObservableObject {
     func translateSelection(text: String, paragraphId: UUID? = nil) async throws -> String {
         // Access Check: Pro users or Free users with energy
         let isPro = RevenueCatSubscriptionManager.shared.isPro
-        let hasEnergy = TranslationEnergyManager.shared.canTranslate(charCount: text.count)
+        let hasEnergy = energyManager.canTranslate(charCount: text.count)
         
         if !isPro && !hasEnergy {
             // Free user out of energy

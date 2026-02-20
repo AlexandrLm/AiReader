@@ -3,7 +3,7 @@ import SwiftUI
 /// Animated energy bar component showing translation energy level
 /// Features gradient fill, pulsing animation at low levels, streak badge, and daily bonus
 struct EnergyBarView: View {
-    @StateObject private var energyManager = TranslationEnergyManager.shared
+    @EnvironmentObject var energyManager: TranslationEnergyManager
     @StateObject private var subscriptionManager = RevenueCatSubscriptionManager.shared
     
     /// Callback when user taps to watch ad

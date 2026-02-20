@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import Combine
 
 class EPUBParser: NSObject, XMLParserDelegate {
     private var currentElement: String = ""

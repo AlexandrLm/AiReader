@@ -305,8 +305,8 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
         
         // Accessibility configuration
         if let page = page {
-            view.accessibilityLabel = "Страница \(page.id + 1)"
-            view.accessibilityHint = "Проведите влево или вправо для перелистывания"
+            view.accessibilityLabel = String(localized: "Страница \(page.id + 1)")
+            view.accessibilityHint = String(localized: "Проведите влево или вправо для перелистывания")
         }
     }
     

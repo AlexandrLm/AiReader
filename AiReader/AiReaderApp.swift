@@ -25,6 +25,7 @@ struct AiReaderApp: App {
     
     @StateObject private var bookManager = BookManager(modelContainer: sharedModelContainer)
     @StateObject private var subscriptionManager = RevenueCatSubscriptionManager.shared
+    @StateObject private var energyManager = TranslationEnergyManager.shared
     
     init() {
         
@@ -42,6 +43,7 @@ struct AiReaderApp: App {
             LibraryView()
                 .environmentObject(bookManager)
                 .environmentObject(subscriptionManager)
+                .environmentObject(energyManager)
                 .modelContainer(Self.sharedModelContainer)
         }
     }

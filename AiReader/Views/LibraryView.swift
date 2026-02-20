@@ -10,34 +10,11 @@ struct LibraryView: View {
     @EnvironmentObject private var subscriptionManager: RevenueCatSubscriptionManager
     @Environment(\.modelContext) private var modelContext
     
-    @State private var showFileImporter = false
-    @State private var searchText = ""
-    @State private var selectedFilter: LibraryFilter = .reading
-    @State private var sortOption: LibrarySortOption = .recent
-    @State private var showAbout = false
-    @State private var showSubscriptionSettings = false
-    @State private var toast: ToastItem?
-    @State private var isImporting = false
-    @State private var bookToDelete: Book?
-    @State private var showDeleteConfirmation = false
-    @State private var cachedBooks: [Book] = []
-    @State private var cachedRecentBook: Book?
-    @State private var searchDebounceTask: Task<Void, Never>?
+    @StateObject private var viewModel = LibraryViewModel()
+    
     @AppStorage("libraryViewMode") private var viewMode: LibraryViewMode = .list
     
-    // Folder & Edit State
-    @State private var selectedFolder: Folder?
-    @State private var showCreateFolder = false
-    @State private var newFolderName = ""
-    @State private var bookToEdit: Book?
-    @State private var bookToMove: Book?
-    @State private var showMoveToFolder = false
-    @State private var folderToRename: Folder?
-    @State private var startRenameFolder = false
-    @State private var draggingItemId: String?
-    
     @State private var gradientColorCache: [UUID: (start: Color, end: Color)] = [:]
-    
     @Namespace private var animation
     
     private static let dateFormatter: DateFormatter = {
@@ -46,22 +23,6 @@ struct LibraryView: View {
         formatter.locale = Locale(identifier: "ru_RU")
         return formatter
     }()
-    
-    private var filteredAndSortedBooks: [Book] {
-        cachedBooks
-    }
-    
-    private var recentlyReadBook: Book? {
-        cachedRecentBook
-    }
-    
-    private var sectionTitle: String {
-        switch selectedFilter {
-        case .all: return "Моя библиотека"
-        case .reading: return "Сейчас читаю"
-        case .finished: return "Прочитанные"
-        }
-    }
     
     // MARK: - Body
     
@@ -86,57 +47,56 @@ private extension LibraryView {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 24) {
                     LibraryFilterChipsView(
-                        selectedFilter: $selectedFilter,
-                        selectedFolder: $selectedFolder,
-                        draggingItemId: $draggingItemId,
+                        selectedFilter: $viewModel.selectedFilter,
+                        selectedFolder: $viewModel.selectedFolder,
+                        draggingItemId: $viewModel.draggingItemId,
                         folders: bookManager.folders,
-                        onCreateFolder: { showCreateFolder = true },
+                        onCreateFolder: { viewModel.showCreateFolder = true },
                         onRenameFolder: { folder in
-                            newFolderName = folder.name
-                            folderToRename = folder
-                            startRenameFolder = true
+                            viewModel.newFolderName = folder.name
+                            viewModel.folderToRename = folder
+                            viewModel.startRenameFolder = true
                         },
                         onDeleteFolder: { folder in
-                            Task { await bookManager.deleteFolder(folder) }
+                            viewModel.deleteFolder(folder)
                         },
-                        onMoveFolder: bookManager.moveFolder,
+                        onMoveFolder: viewModel.moveFolder,
                         foldersBinding: $bookManager.folders
                     )
                     
                     LibraryContentView(
-                        books: filteredAndSortedBooks,
-                        recentlyReadBook: recentlyReadBook,
+                        books: viewModel.cachedBooks,
+                        recentlyReadBook: viewModel.cachedRecentBook,
                         viewMode: viewMode,
-                        sectionTitle: sectionTitle,
-                        sortOption: $sortOption,
+                        sectionTitle: viewModel.sectionTitle,
+                        sortOption: $viewModel.sortOption,
                         onToggleViewMode: {
                             withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
                                 viewMode = viewMode == .list ? .grid : .list
                             }
                         },
-                        onToggleFinished: toggleFinished,
+                        onToggleFinished: viewModel.toggleFinished,
                         onMoveToFolder: { book in
-                            bookToMove = book
-                            showMoveToFolder = true
+                            viewModel.bookToMove = book
+                            viewModel.showMoveToFolder = true
                         },
-                        onEdit: { book in bookToEdit = book },
+                        onEdit: { book in viewModel.bookToEdit = book },
                         onDelete: { book in
-                            bookToDelete = book
-                            showDeleteConfirmation = true
+                            viewModel.confirmDelete(book: book)
                         },
-                        onAddBook: { showFileImporter = true },
-                        searchText: searchText,
-                        selectedFilter: selectedFilter,
-                        selectedFolder: selectedFolder
+                        onAddBook: { viewModel.showFileImporter = true },
+                        searchText: viewModel.searchText,
+                        selectedFilter: viewModel.selectedFilter,
+                        selectedFolder: viewModel.selectedFolder
                     )
                 }
                 .padding(.top, 8)
             }
             .scrollIndicators(.hidden)
             
-            ImportLoadingOverlay(isPresented: isImporting, message: "Импорт книги...")
+            ImportLoadingOverlay(isPresented: viewModel.isImporting, message: "Импорт книги...")
         }
-        .searchable(text: $searchText, prompt: "Поиск книги или автора...")
+        .searchable(text: $viewModel.searchText, prompt: "Поиск книги или автора...")
     }
 }
 
@@ -147,45 +107,38 @@ private extension LibraryView {
     @ViewBuilder
     func modifiers<Content: View>(content: Content) -> some View {
         content
-            .sheet(item: $bookToEdit) { book in
+            .sheet(item: $viewModel.bookToEdit) { book in
                 BookEditView(book: book)
             }
-            .sheet(isPresented: $showMoveToFolder) {
-                if let book = bookToMove {
+            .sheet(isPresented: $viewModel.showMoveToFolder) {
+                if let book = viewModel.bookToMove {
                     FolderSelectionView(book: book)
                 }
             }
-            .alert("Новая папка", isPresented: $showCreateFolder) {
-                TextField("Название", text: $newFolderName)
-                Button("Отмена", role: .cancel) { newFolderName = "" }
+            .alert("Новая папка", isPresented: $viewModel.showCreateFolder) {
+                TextField("Название", text: $viewModel.newFolderName)
+                Button("Отмена", role: .cancel) { viewModel.newFolderName = "" }
                 Button("Создать") {
-                    let name = newFolderName
-                    newFolderName = ""
-                    Task { await bookManager.createFolder(name: name) }
+                    viewModel.createFolder()
                 }
-                .disabled(newFolderName.isEmpty)
+                .disabled(viewModel.newFolderName.isEmpty)
             }
-            .alert("Переименовать папку", isPresented: $startRenameFolder) {
-                TextField("Название", text: $newFolderName)
+            .alert("Переименовать папку", isPresented: $viewModel.startRenameFolder) {
+                TextField("Название", text: $viewModel.newFolderName)
                 Button("Отмена", role: .cancel) {
-                    newFolderName = ""
-                    folderToRename = nil
+                    viewModel.newFolderName = ""
+                    viewModel.folderToRename = nil
                 }
                 Button("Сохранить") {
-                    if let folder = folderToRename {
-                        let name = newFolderName
-                        Task { await bookManager.renameFolder(folder, newName: name) }
-                    }
-                    newFolderName = ""
-                    folderToRename = nil
+                    viewModel.renameFolder()
                 }
-                .disabled(newFolderName.isEmpty)
+                .disabled(viewModel.newFolderName.isEmpty)
             }
             .fileImporter(
-                isPresented: $showFileImporter,
+                isPresented: $viewModel.showFileImporter,
                 allowedContentTypes: [UTType.item],
                 allowsMultipleSelection: false,
-                onCompletion: handleFileImport
+                onCompletion: viewModel.handleFileImport
             )
             .alert("Ошибка", isPresented: .constant(bookManager.errorMessage != nil)) {
                 Button("OK") { bookManager.errorMessage = nil }
@@ -194,44 +147,29 @@ private extension LibraryView {
             }
             .confirmationDialog(
                 "Удалить книгу?",
-                isPresented: $showDeleteConfirmation,
+                isPresented: $viewModel.showDeleteConfirmation,
                 titleVisibility: .visible
             ) {
                 deleteDialogButtons
             } message: {
-                if let book = bookToDelete {
+                if let book = viewModel.bookToDelete {
                     Text("\"\(book.title)\" будет удалена из библиотеки.")
                 }
             }
-            .sheet(isPresented: $showAbout) { AboutView() }
-            .sheet(isPresented: $showSubscriptionSettings) {
+            .sheet(isPresented: $viewModel.showAbout) { AboutView() }
+            .sheet(isPresented: $viewModel.showSubscriptionSettings) {
                 subscriptionSettingsSheet
             }
-            .toast($toast)
+            .toast($viewModel.toast)
             .task {
-                updateCachedBooks()
-                await bookManager.preloadCovers(for: filteredAndSortedBooks)
+                viewModel.setup(bookManager: bookManager, modelContext: modelContext)
+                await bookManager.preloadCovers(for: viewModel.cachedBooks)
             }
             .onChange(of: bookManager.books) { _, _ in
-                updateCachedBooks()
+                viewModel.onBooksChanged()
             }
-            .onChange(of: selectedFilter) { _, _ in
-                updateCachedBooks()
-                Task { await bookManager.preloadCovers(for: filteredAndSortedBooks) }
-            }
-            .onChange(of: sortOption) { _, _ in
-                updateCachedBooks()
-            }
-            .onChange(of: searchText) { _, _ in
-                searchDebounceTask?.cancel()
-                searchDebounceTask = Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 300_000_000)
-                    guard !Task.isCancelled else { return }
-                    updateCachedBooks()
-                }
-            }
-            .onChange(of: selectedFolder) { _, _ in
-                updateCachedBooks()
+            .onChange(of: viewModel.cachedBooks) { _, newBooks in
+                Task { await bookManager.preloadCovers(for: newBooks) }
             }
     }
 }
@@ -246,7 +184,7 @@ private extension LibraryView {
             HStack(spacing: 16) {
                 Button {
                     Haptics.light()
-                    showAbout.toggle()
+                    viewModel.showAbout.toggle()
                 } label: {
                     Image(systemName: "info.circle")
                         .font(.title3)
@@ -261,12 +199,12 @@ private extension LibraryView {
         }
         
         ToolbarItemGroup(placement: .navigationBarTrailing) {
-            Button { showSubscriptionSettings.toggle() } label: {
+            Button { viewModel.showSubscriptionSettings.toggle() } label: {
                 Label("Подписка", systemImage: subscriptionManager.isPro ? "crown.fill" : "crown")
                     .foregroundStyle(subscriptionManager.isPro ? .yellow : .primary)
             }
             
-            Button { showFileImporter = true } label: {
+            Button { viewModel.showFileImporter = true } label: {
                 Label("Добавить", systemImage: "plus")
             }
         }
@@ -278,7 +216,7 @@ private extension LibraryView {
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
-                            showSubscriptionSettings = false
+                            viewModel.showSubscriptionSettings = false
                         } label: {
                             Image(systemName: "xmark")
                                 .font(.system(size: 18, weight: .bold))
@@ -292,109 +230,12 @@ private extension LibraryView {
     @ViewBuilder
     var deleteDialogButtons: some View {
         Button("Удалить", role: .destructive) {
-            guard let book = bookToDelete else { return }
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                bookManager.deleteBook(book)
-            }
-            toast = ToastItem(message: "\"\(book.title)\" удалена", type: .success)
-            bookToDelete = nil
-        }
-        Button("Отмена", role: .cancel) { bookToDelete = nil }
-    }
-}
-
-// MARK: - Actions
-
-private extension LibraryView {
-    
-    func updateCachedBooks() {
-        cachedRecentBook = bookManager.books
-            .filter { $0.lastReadDate != nil && !$0.isFinished }
-            .max { ($0.lastReadDate ?? .distantPast) < ($1.lastReadDate ?? .distantPast) }
-        
-        var books = bookManager.books
-        
-        switch selectedFilter {
-        case .all: break
-        case .reading: books = books.filter { $0.lastReadDate != nil && !$0.isFinished }
-        case .finished: books = books.filter { $0.isFinished }
-        }
-        
-        if let folder = selectedFolder {
-            books = books.filter { $0.folderId == folder.id }
-        }
-        
-        if !searchText.isEmpty {
-            let query = searchText.lowercased()
-            books = books.filter {
-                $0.title.localizedCaseInsensitiveContains(query) ||
-                $0.author.localizedCaseInsensitiveContains(query)
+                viewModel.deleteBook()
             }
         }
-        
-        switch sortOption {
-        case .recent:
-            books.sort { ($0.lastReadDate ?? .distantPast) > ($1.lastReadDate ?? .distantPast) }
-        case .title:
-            books.sort { $0.title.localizedCompare($1.title) == .orderedAscending }
-        case .author:
-            books.sort { $0.author.localizedCompare($1.author) == .orderedAscending }
-        case .dateAdded:
-            books.reverse()
-        }
-        
-        cachedBooks = books
-    }
-    
-    func toggleFinished(_ book: Book) {
-        let newPosition: Int
-        let message: String
-        
-        if book.isFinished {
-            newPosition = 0
-            message = "Отмечена как непрочитанная"
-        } else {
-            newPosition = book.totalParagraphs
-            message = "Отмечена как прочитанная"
-        }
-        
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-            bookManager.saveProgress(for: book.id, position: newPosition, total: book.totalParagraphs)
-            updateCachedBooks()
-        }
-        toast = ToastItem(message: message, type: .success)
-    }
-    
-    func handleFileImport(_ result: Result<[URL], Error>) {
-        switch result {
-        case .success(let urls):
-            guard let url = urls.first else { return }
-            Task {
-                withAnimation(.easeInOut(duration: 0.2)) { isImporting = true }
-                let importedBook = await bookManager.importBook(from: url)
-                withAnimation(.easeInOut(duration: 0.2)) { isImporting = false }
-                
-                let generator = UINotificationFeedbackGenerator()
-                if let newBook = importedBook {
-                    generator.notificationOccurred(.success)
-                    toast = ToastItem(message: "Книга успешно добавлена!", type: .success)
-                    
-                    let event = SDReadingEvent(
-                        bookId: newBook.id,
-                        bookTitle: newBook.title,
-                        author: newBook.author,
-                        type: "added"
-                    )
-                    modelContext.insert(event)
-                } else {
-                    generator.notificationOccurred(.error)
-                    toast = ToastItem(message: "Не удалось импортировать книгу", type: .error)
-                }
-            }
-        case .failure(let error):
-            toast = ToastItem(message: error.localizedDescription, type: .error)
-        }
+        Button("Отмена", role: .cancel) { viewModel.bookToDelete = nil }
     }
 }
 
@@ -403,5 +244,6 @@ private extension LibraryView {
 #Preview {
     LibraryView()
         .environmentObject(BookManager(modelContainer: AiReaderApp.sharedModelContainer))
+        .environmentObject(RevenueCatSubscriptionManager.shared)
         .modelContainer(AiReaderApp.sharedModelContainer)
 }

@@ -4,7 +4,7 @@ import Combine
 /// Manages translation energy for free users with gamification
 /// Pro users have unlimited energy
 @MainActor
-final class TranslationEnergyManager: ObservableObject {
+final class TranslationEnergyManager: TranslationEnergyManaging {
     
     // MARK: - Published Properties
     
@@ -48,15 +48,8 @@ final class TranslationEnergyManager: ObservableObject {
     
     // MARK: - Cache Keys
     
-    private enum CacheKeys {
-        static let currentEnergy = "TranslationEnergy_Current"
-        static let lastRegenTime = "TranslationEnergy_LastRegenTime"
-        static let totalAdsWatched = "TranslationEnergy_TotalAdsWatched"
-        static let lastDailyBonusDate = "TranslationEnergy_LastDailyBonusDate"
-        static let currentStreak = "TranslationEnergy_CurrentStreak"
-        static let totalCharsTranslated = "TranslationEnergy_TotalChars"
-        static let energyBank = "TranslationEnergy_Bank"
-    }
+    // Extracted to UserSettingsService
+
     
     // MARK: - Private Properties
     
@@ -156,7 +149,7 @@ final class TranslationEnergyManager: ObservableObject {
         
         #if DEBUG
         Log.info("[Energy] Rewarded: +\(String(format: "%.1f", toMain)) to main, +\(String(format: "%.1f", toBank)) to bank (bonus: \(String(format: "%.1f", bonus)))", category: Log.translation)
-        Log.info("[Energy] Bank balance: \(String(format: "%.0f", energyBank)) (\(bankLevel.rawValue))", category: Log.translation)
+        Log.info("[Energy] Bank balance: \(String(format: "%.0f", energyBank)) (\(bankLevel.localizedName))", category: Log.translation)
         #endif
         
         return (toMain, toBank, bonus)
@@ -213,7 +206,7 @@ final class TranslationEnergyManager: ObservableObject {
         if newLevel != bankLevel {
             bankLevel = newLevel
             #if DEBUG
-            Log.info("[EnergyBank] Level up: \(newLevel.rawValue)!", category: Log.translation)
+            Log.info("[EnergyBank] Level up: \(newLevel.localizedName)!", category: Log.translation)
             #endif
         }
     }
@@ -294,7 +287,7 @@ final class TranslationEnergyManager: ObservableObject {
     
     /// Total ads watched by user
     var totalAdsWatched: Int {
-        UserDefaults.standard.integer(forKey: CacheKeys.totalAdsWatched)
+        UserSettingsService.shared.totalAdsWatched
     }
     
     /// Get formatted time until next regen
@@ -319,9 +312,9 @@ final class TranslationEnergyManager: ObservableObject {
     private func applyPassiveRegeneration() {
         guard !RevenueCatSubscriptionManager.shared.isPro else { return }
         
-        let lastRegenTime = UserDefaults.standard.double(forKey: CacheKeys.lastRegenTime)
+        let lastRegenTime = UserSettingsService.shared.lastRegenTime
         guard lastRegenTime > 0 else {
-            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: CacheKeys.lastRegenTime)
+            UserSettingsService.shared.lastRegenTime = Date().timeIntervalSince1970
             return
         }
         
@@ -346,8 +339,7 @@ final class TranslationEnergyManager: ObservableObject {
                     #endif
                 }
             }
-            
-            UserDefaults.standard.set(now, forKey: CacheKeys.lastRegenTime)
+            UserSettingsService.shared.lastRegenTime = now
         }
         
         updateTimeUntilNextRegen()
@@ -364,7 +356,7 @@ final class TranslationEnergyManager: ObservableObject {
     }
     
     private func updateTimeUntilNextRegen() {
-        let lastRegenTime = UserDefaults.standard.double(forKey: CacheKeys.lastRegenTime)
+        let lastRegenTime = UserSettingsService.shared.lastRegenTime
         let nextRegenTime = lastRegenTime + 3600 // 1 hour
         let now = Date().timeIntervalSince1970
         timeUntilNextRegen = max(0, nextRegenTime - now)
@@ -402,16 +394,16 @@ final class TranslationEnergyManager: ObservableObject {
     }
     
     private func getLastDailyBonusDate() -> Date? {
-        let timestamp = UserDefaults.standard.double(forKey: CacheKeys.lastDailyBonusDate)
+        let timestamp = UserSettingsService.shared.lastDailyBonusDate
         return timestamp > 0 ? Date(timeIntervalSince1970: timestamp) : nil
     }
     
     private func saveDailyBonusClaimed() {
-        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: CacheKeys.lastDailyBonusDate)
+        UserSettingsService.shared.lastDailyBonusDate = Date().timeIntervalSince1970
     }
     
     private func saveStreak() {
-        UserDefaults.standard.set(currentStreak, forKey: CacheKeys.currentStreak)
+        UserSettingsService.shared.currentStreak = currentStreak
     }
     
     // MARK: - Pro Status Observation
@@ -434,24 +426,23 @@ final class TranslationEnergyManager: ObservableObject {
     
     private func trackCharsTranslated(_ count: Int) {
         totalCharsTranslated += count
-        UserDefaults.standard.set(totalCharsTranslated, forKey: CacheKeys.totalCharsTranslated)
+        UserSettingsService.shared.totalCharsTranslated = totalCharsTranslated
     }
     
     private func loadStats() {
-        totalCharsTranslated = UserDefaults.standard.integer(forKey: CacheKeys.totalCharsTranslated)
-        currentStreak = UserDefaults.standard.integer(forKey: CacheKeys.currentStreak)
+        totalCharsTranslated = UserSettingsService.shared.totalCharsTranslated
+        currentStreak = UserSettingsService.shared.currentStreak
         
         // Load bank energy
-        energyBank = UserDefaults.standard.double(forKey: CacheKeys.energyBank)
+        energyBank = UserSettingsService.shared.energyBank
         updateBankLevel()
     }
     
     // MARK: - Persistence
     
     private func loadCachedEnergy() {
-        let defaults = UserDefaults.standard
-        if defaults.object(forKey: CacheKeys.currentEnergy) != nil {
-            currentEnergy = defaults.double(forKey: CacheKeys.currentEnergy)
+        if let current = UserSettingsService.shared.currentEnergy {
+            currentEnergy = current
         } else {
             // First launch - start with full energy
             currentEnergy = AppConfiguration.Ads.maxEnergy
@@ -460,16 +451,15 @@ final class TranslationEnergyManager: ObservableObject {
     }
     
     private func saveEnergy() {
-        UserDefaults.standard.set(currentEnergy, forKey: CacheKeys.currentEnergy)
+        UserSettingsService.shared.currentEnergy = currentEnergy
     }
     
     private func incrementAdsWatched() {
-        let current = UserDefaults.standard.integer(forKey: CacheKeys.totalAdsWatched)
-        UserDefaults.standard.set(current + 1, forKey: CacheKeys.totalAdsWatched)
+        UserSettingsService.shared.totalAdsWatched += 1
     }
     
     private func saveBankEnergy() {
-        UserDefaults.standard.set(energyBank, forKey: CacheKeys.energyBank)
+        UserSettingsService.shared.energyBank = energyBank
     }
     
     // MARK: - Helpers
@@ -497,64 +487,26 @@ enum EnergyColor {
     case warning   // Yellow - 20-50%
     case good      // Green - above 50%
     case pro       // Purple/Gold - Pro user
-    
-    var primary: String {
-        switch self {
-        case .critical: return "#FF4444"
-        case .warning: return "#FFB800"
-        case .good: return "#44DD44"
-        case .pro: return "#9D4EDD"
-        }
-    }
-    
-    var secondary: String {
-        switch self {
-        case .critical: return "#CC0000"
-        case .warning: return "#CC9500"
-        case .good: return "#22AA22"
-        case .pro: return "#7B2CBF"
-        }
-    }
 }
 
 // MARK: - Bank Level
 
 /// Bank level based on accumulated energy
-enum BankLevel: String {
-    case bronze = "Бронза"
-    case silver = "Серебро"
-    case gold = "Золото"
-    case diamond = "Бриллиант"
+enum BankLevel: Equatable {
+    case bronze
+    case silver
+    case gold
+    case diamond
     
-    /// Icon for the level
-    var icon: String {
+    var localizedName: String {
         switch self {
-        case .bronze: return "🥉"
-        case .silver: return "🥈"
-        case .gold: return "🥇"
-        case .diamond: return "💎"
+        case .bronze: return String(localized: "Бронза")
+        case .silver: return String(localized: "Серебро")
+        case .gold: return String(localized: "Золото")
+        case .diamond: return String(localized: "Бриллиант")
         }
     }
-    
-    /// Primary color hex
-    var primaryColor: String {
-        switch self {
-        case .bronze: return "#CD7F32"
-        case .silver: return "#C0C0C0"
-        case .gold: return "#FFD700"
-        case .diamond: return "#B9F2FF"
-        }
-    }
-    
-    /// Secondary color hex
-    var secondaryColor: String {
-        switch self {
-        case .bronze: return "#8B4513"
-        case .silver: return "#808080"
-        case .gold: return "#DAA520"
-        case .diamond: return "#4169E1"
-        }
-    }
+
     
     /// Minimum energy required for this level
     var minEnergy: Double {
