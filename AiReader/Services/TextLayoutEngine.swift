@@ -420,6 +420,8 @@ actor TextLayoutEngine {
         // Assuming typical screen width if unknown.
         let contentWidth = 350.0 
         
+        result.beginEditing()
+        
         for (index, paragraph) in content.paragraphs.enumerated() {
             indexMap[paragraph.id] = index
             let startLocation = result.length
@@ -444,6 +446,8 @@ actor TextLayoutEngine {
             let separator = NSAttributedString(string: "\n", attributes: attributes)
             result.append(separator)
         }
+        
+        result.endEditing()
         
         return LayoutResultV2(
             attributedString: result,

@@ -28,7 +28,7 @@ struct ReaderView: View {
     @AppStorage(AppConfiguration.UserDefaultsKeys.lineSpacing) private var lineSpacing: Double = 6
     @AppStorage(AppConfiguration.UserDefaultsKeys.paragraphSpacing) private var paragraphSpacing: Double = 16
     @AppStorage(AppConfiguration.UserDefaultsKeys.parallelMode) private var parallelMode: Bool = false
-    @AppStorage(AppConfiguration.UserDefaultsKeys.isPagedMode) private var isPagedMode: Bool = true
+    @AppStorage(AppConfiguration.UserDefaultsKeys.isPagedMode) private var isPagedMode: Bool = false
 
     
     // MARK: - View State

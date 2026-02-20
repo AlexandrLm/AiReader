@@ -26,6 +26,8 @@ extension TextLayoutEngine {
         
         let styles = LayoutStyles(fontSize: fontSize, fontDesign: fontDesign, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing)
         
+        result.beginEditing()
+        
         for (index, paragraph) in content.paragraphs.enumerated() {
             indexMap[paragraph.id] = index
             let startLocation = result.length
@@ -50,6 +52,8 @@ extension TextLayoutEngine {
             let separator = NSAttributedString(string: "\n", attributes: attributes)
             result.append(separator)
         }
+        
+        result.endEditing()
         
         return (result, indexMap, paragraphRanges)
     }

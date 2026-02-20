@@ -84,7 +84,7 @@ enum AppConfiguration {
         static let lineSpacing: Double = 6
         static let paragraphSpacing: Double = 16
         static let themeName = "paper"
-        static let isPagedMode = true
+        static let isPagedMode = false
     }
     
     /// Centralized keys for @AppStorage to avoid hardcoded strings
