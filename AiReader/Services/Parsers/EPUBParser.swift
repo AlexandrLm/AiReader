@@ -74,6 +74,7 @@ class EPUBParser: NSObject, XMLParserDelegate {
         )
         var bookWithCount = book
         bookWithCount.totalParagraphs = paragraphs.count
+        bookWithCount.totalCharacters = paragraphs.reduce(0) { $0 + $1.content.count }
         
         var content = BookContent(paragraphs: paragraphs)
         content.chapters = chapters

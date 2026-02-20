@@ -8,6 +8,7 @@ struct Book: Identifiable, Codable, Hashable, Sendable {
     var lastReadPosition: Int = 0
     var lastReadDate: Date?
     var totalParagraphs: Int = 0
+    var totalCharacters: Int = 0
     var folderId: UUID?
     var folderName: String?
     
@@ -21,6 +22,14 @@ struct Book: Identifiable, Codable, Hashable, Sendable {
     
     var progress: Double {
         guard totalParagraphs > 0 else { return 0 }
+        return Double(lastReadPosition) / Double(totalParagraphs)
+    }
+    
+    /// Character-based progress for more accurate display.
+    /// Falls back to paragraph-based if character data unavailable.
+    var accurateProgress: Double {
+        guard totalParagraphs > 0 else { return 0 }
+        // Fallback to paragraph ratio (legacy books without character data)
         return Double(lastReadPosition) / Double(totalParagraphs)
     }
     

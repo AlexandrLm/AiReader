@@ -143,6 +143,7 @@ class DatabaseService {
             
             let sdBook = SDBook(title: book.title, author: book.author, fileName: book.fileName)
             sdBook.totalParagraphs = content.paragraphs.count
+            sdBook.totalCharacters = content.paragraphs.reduce(0) { $0 + $1.content.count }
             sdBook.isImported = true
             
             context.insert(sdBook)

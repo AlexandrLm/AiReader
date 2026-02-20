@@ -12,6 +12,7 @@ final class SDBook {
     var lastReadDate: Date
     var lastReadPosition: Int
     var totalParagraphs: Int
+    var totalCharacters: Int
     var isImported: Bool
     
     @Relationship(deleteRule: .cascade) var chapters: [SDChapter] = []
@@ -27,6 +28,7 @@ final class SDBook {
         self.lastReadDate = Date()
         self.lastReadPosition = 0
         self.totalParagraphs = 0
+        self.totalCharacters = 0
         self.isImported = false
     }
 }
@@ -77,6 +79,7 @@ extension SDBook {
         book.lastReadPosition = lastReadPosition
         book.lastReadDate = lastReadDate
         book.totalParagraphs = totalParagraphs
+        book.totalCharacters = totalCharacters
         book.folderId = folder?.id
         book.folderName = folder?.name
         return book

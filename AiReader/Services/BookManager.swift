@@ -4,23 +4,6 @@ import Combine
 import SwiftData
 import os
 
-enum BookManagerError: Error, LocalizedError {
-    case parseFailed
-    case copyFailed(Error)
-    case alreadyExists
-    
-    var errorDescription: String? {
-        switch self {
-        case .parseFailed:
-            return "Не удалось распарсить файл FB2"
-        case .copyFailed(let error):
-            return "Ошибка при копировании: \(error.localizedDescription)"
-        case .alreadyExists:
-            return "Книга уже существует в библиотеке"
-        }
-    }
-}
-
 @MainActor
 class BookManager: ObservableObject {
     @Published var books: [Book] = []
@@ -28,20 +11,17 @@ class BookManager: ObservableObject {
     @Published var isLoading: Bool = false
     @Published var errorMessage: String? = nil
     
-    private let databaseService: DatabaseService
-    
-    // Cover cache - nonisolated to avoid MainActor isolation issues in Swift 6
-    private nonisolated(unsafe) let coverCache: NSCache<NSString, UIImage> = {
-        let cache = NSCache<NSString, UIImage>()
-        cache.countLimit = 50 
-        return cache
-    }()
+    let databaseService: DatabaseService
+    private let importService: BookImportService
+    let coverService: BookCoverService
     
     private var saveTask: Task<Void, Never>?
     private var pendingSave: (bookId: UUID, position: Int, total: Int?)?
     
     init(modelContainer: ModelContainer) {
         self.databaseService = DatabaseService(modelContainer: modelContainer)
+        self.importService = BookImportService(databaseService: databaseService)
+        self.coverService = BookCoverService()
         StorageService.ensureDirectoriesExist()
         
         Task {
@@ -49,138 +29,50 @@ class BookManager: ObservableObject {
         }
     }
     
+    // MARK: - Import (delegates to BookImportService)
+    
     func importBook(from sourceURL: URL) async -> Bool {
-        guard sourceURL.startAccessingSecurityScopedResource() else {
-            errorMessage = "Не удалось получить доступ к файлу"
-            return false
-        }
-        defer { sourceURL.stopAccessingSecurityScopedResource() }
-        
-        guard ParserFactory.isSupported(sourceURL) else {
-            errorMessage = AppConfiguration.FileTypes.unsupportedErrorMessage
-            return false
-        }
-        
-        let fileName = sourceURL.lastPathComponent
-        if fileName.contains("..") || fileName.contains("/") || fileName.contains("\\") {
-             errorMessage = "Некорректное имя файла"
-             return false
-        }
-        
-        let destinationURL = StorageService.bookURL(for: fileName)
-        
         do {
-            if FileManager.default.fileExists(atPath: destinationURL.path) {
-                try FileManager.default.removeItem(at: destinationURL)
-            }
-            try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
+            let (newBook, content) = try await importService.importBook(
+                from: sourceURL,
+                existingBooks: books
+            )
             
-            // FB2 Optimized Streaming Import
-            if fileName.lowercased().hasSuffix("fb2") {
-                return await importFB2Streaming(at: destinationURL, fileName: fileName)
-            }
-            
-            // Standard Import for other formats
-            let result = await parseImportedBook(at: destinationURL, fileName: fileName)
-            
-            switch result {
-            case .success(let (newBook, content)):
-                 if books.contains(where: { $0.fileName == newBook.fileName }) {
-                     errorMessage = BookManagerError.alreadyExists.errorDescription
-                     return false
-                 }
-                 
-                 do {
-                     // CACHE: Save fast JSON format
-                     try saveToCache(content: content, for: newBook)
-                     
-                     try await databaseService.saveBook(newBook, content: content)
-                     await loadBooks()
-                     return true
-                 } catch {
-                     errorMessage = "Ошибка сохранения: \(error.localizedDescription)"
-                     try? FileManager.default.removeItem(at: destinationURL)
-                     return false
-                 }
-            case .failure(let error):
-                errorMessage = error.localizedDescription
-                try? FileManager.default.removeItem(at: destinationURL)
-                return false
-            }
-        } catch {
-            errorMessage = BookManagerError.copyFailed(error).errorDescription
-            return false
-        }
-    }
-    
-    // MARK: - Streaming Import
-    
-    private func importFB2Streaming(at url: URL, fileName: String) async -> Bool {
-        // Parsing heavy FB2 files in streaming mode to save RAM
-        
-        // 1. Check if book exists
-        if books.contains(where: { $0.fileName == fileName }) {
-            errorMessage = BookManagerError.alreadyExists.errorDescription
-            return false
-        }
-        
-        let parser = FB2Parser()
-        
-        // 2. Parse metadata first (fast)
-        guard let (tempBook, _) = parser.parseFile(at: url, loadImages: false, metadataOnly: true) else {
-             errorMessage = BookManagerError.parseFailed.localizedDescription
-             try? FileManager.default.removeItem(at: url)
-             return false
-        }
-        
-        var bookToSave = tempBook
-        bookToSave.fileName = fileName
-        
-        // 3. Extract Cover (fast)
-        if let coverData = parser.parseCover(at: url) {
-             self.saveCover(data: coverData, fileName: fileName)
-        }
-        
-        do {
-            // 4. Stream Content — collect paragraphs for JSON cache
-            var allParagraphs: [Paragraph] = []
-            var chapters: [Chapter] = []
-            
-            try await Task.detached(priority: .userInitiated) {
-                nonisolated(unsafe) let streamParser = FB2Parser()
-                
-                let result = streamParser.parseFileAndSave(at: url) { batch in
-                    allParagraphs.append(contentsOf: batch)
-                }
-                
-                guard let (_, parsedChapters) = result else {
-                     throw BookManagerError.parseFailed
-                }
-                chapters = parsedChapters
-            }.value
-            
-            // 5. Build BookContent and save
-            bookToSave.totalParagraphs = allParagraphs.count
-            let content = BookContent(paragraphs: allParagraphs, chapters: chapters)
-            
-            // Save JSON cache (fast content loading)
-            try saveToCache(content: content, for: bookToSave)
-            
-            // Save metadata to SwiftData
-            try await databaseService.saveBook(bookToSave, content: content)
-            
-            // 6. Refresh list
+            // Save to cache and database
+            try saveToCache(content: content, for: newBook)
+            try await databaseService.saveBook(newBook, content: content)
             await loadBooks()
             return true
-            
         } catch {
-            errorMessage = "Ошибка импорта FB2: \(error.localizedDescription)"
-            try? FileManager.default.removeItem(at: url)
+            errorMessage = (error as? AppError)?.localizedDescription ?? error.localizedDescription
             return false
         }
     }
     
-    // MARK: - Caching Logic
+    // MARK: - Content Loading & Cache
+    
+    func loadContent(for book: Book) async -> BookContent? {
+        let cacheURL = getCachedContentURL(for: book)
+        
+        // A. Try fast JSON load
+        if let data = try? Data(contentsOf: cacheURL),
+           let content = try? JSONDecoder().decode(BookContent.self, from: data) {
+            Log.general.info("Fast loaded from JSON cache")
+            return content
+        }
+        
+        // B. Fallback to parsing original
+        Log.general.warning("Cache missing, parsing original file...")
+        guard let parser = ParserFactory.parser(for: book.url),
+              let (_, content) = parser.parse(at: book.url) else {
+            return nil
+        }
+        
+        // Restore cache for next time
+        try? saveToCache(content: content, for: book)
+        
+        return content
+    }
     
     private func getCachedContentURL(for book: Book) -> URL {
         StorageService.cachedContentURL(for: book.id)
@@ -191,31 +83,27 @@ class BookManager: ObservableObject {
         let data = try JSONEncoder().encode(content)
         try data.write(to: cacheURL)
     }
-
-    private func parseImportedBook(at url: URL, fileName: String) async -> Result<(Book, BookContent), Error> {
-        return await MainActor.run {
-            guard let parser = ParserFactory.parser(for: url),
-                  let (book, content) = parser.parse(at: url) else {
-                return .failure(BookManagerError.parseFailed)
-            }
-            
-            // Extract cover if supported
-            if let coverData = parser.extractCover(at: url) {
-                self.saveCover(data: coverData, fileName: fileName)
-            }
-            
-            var newBook = book
-            newBook.fileName = fileName
-            newBook.totalParagraphs = content.paragraphs.count
-            
-            return .success((newBook, content))
+    
+    // MARK: - Cover (delegates to BookCoverService)
+    
+    func loadCover(for book: Book) -> UIImage? {
+        coverService.loadCover(for: book)
+    }
+    
+    func preloadCovers(for books: [Book], limit: Int = 20) async {
+        await coverService.preloadCovers(for: books, limit: limit)
+    }
+    
+    func updateCover(for book: Book, image: UIImage) async {
+        do {
+            try coverService.updateCover(for: book, image: image)
+            await loadBooks()
+        } catch {
+            errorMessage = AppError.coverSaveFailed(error).localizedDescription
         }
     }
-
-    private func saveCover(data: Data, fileName: String) {
-        let coverUrl = StorageService.coverURL(for: fileName)
-        try? data.write(to: coverUrl)
-    }
+    
+    // MARK: - Book CRUD
     
     func loadBooks() async {
         isLoading = true
@@ -238,7 +126,22 @@ class BookManager: ObservableObject {
         }
         isLoading = false
     }
-
+    
+    func deleteBook(_ book: Book) {
+        do {
+            try FileManager.default.removeItem(at: book.url)
+            try? FileManager.default.removeItem(at: book.coverUrl)
+            try? FileManager.default.removeItem(at: getCachedContentURL(for: book))
+            
+            coverService.clearCache(for: book)
+            
+            books.removeAll { $0.id == book.id }
+            databaseService.deleteBook(id: book.id)
+        } catch {
+            errorMessage = AppError.deleteFailed(error).localizedDescription
+        }
+    }
+    
     // MARK: - Folder Management
     
     func createFolder(name: String) async {
@@ -246,7 +149,7 @@ class BookManager: ObservableObject {
             _ = try databaseService.createFolder(name: name)
             await loadBooks()
         } catch {
-            errorMessage = "Ошибка создания папки: \(error.localizedDescription)"
+            errorMessage = AppError.folderError("создания папки", error).localizedDescription
         }
     }
     
@@ -255,7 +158,7 @@ class BookManager: ObservableObject {
             try databaseService.deleteFolder(id: folder.id)
             await loadBooks()
         } catch {
-            errorMessage = "Ошибка удаления папки: \(error.localizedDescription)"
+            errorMessage = AppError.folderError("удаления папки", error).localizedDescription
         }
     }
     
@@ -264,7 +167,7 @@ class BookManager: ObservableObject {
             try await databaseService.renameFolder(id: folder.id, newName: newName)
             await loadBooks()
         } catch {
-            errorMessage = "Ошибка переименования папки: \(error.localizedDescription)"
+            errorMessage = AppError.folderError("переименования папки", error).localizedDescription
         }
     }
     
@@ -273,7 +176,7 @@ class BookManager: ObservableObject {
             try await databaseService.moveBookToFolder(bookId: book.id, folderId: folder?.id)
             await loadBooks()
         } catch {
-            errorMessage = "Ошибка перемещения книги: \(error.localizedDescription)"
+            errorMessage = AppError.folderError("перемещения книги", error).localizedDescription
         }
     }
     
@@ -284,7 +187,6 @@ class BookManager: ObservableObject {
         // Optimistic update
         folders = updatedFolders
         
-        // Prepare persistence update
         var updates: [UUID: Int] = [:]
         for (index, folder) in updatedFolders.enumerated() {
             updates[folder.id] = index
@@ -293,59 +195,26 @@ class BookManager: ObservableObject {
         Task {
             do {
                 try await databaseService.updateFolderOrder(orders: updates)
-                await loadBooks() // Refresh to confirm
+                await loadBooks()
             } catch {
-                errorMessage = "Ошибка сортировки папок: \(error.localizedDescription)"
-                await loadBooks() // Revert on failure
+                errorMessage = AppError.folderError("сортировки папок", error).localizedDescription
+                await loadBooks()
             }
         }
     }
     
-    // MARK: - Metadata Editing
+    // MARK: - Metadata
     
     func updateMetadata(for book: Book, title: String, author: String) async {
         do {
             try await databaseService.updateBookMetadata(bookId: book.id, title: title, author: author)
             await loadBooks()
         } catch {
-            errorMessage = "Ошибка обновления метаданных: \(error.localizedDescription)"
+            errorMessage = AppError.metadataUpdateFailed(error).localizedDescription
         }
     }
     
-    func updateCover(for book: Book, image: UIImage) async {
-        guard let data = image.jpegData(compressionQuality: 0.8) else { return }
-        
-        let coverUrl = book.coverUrl
-        do {
-            try data.write(to: coverUrl)
-            
-            // Clear cache
-            coverCache.removeObject(forKey: book.fileName as NSString)
-            
-            // Trigger UI update by refreshing books (optional, but good for consistency)
-            await loadBooks()
-        } catch {
-            errorMessage = "Ошибка сохранения обложки: \(error.localizedDescription)"
-        }
-    }
-
-    
-    func deleteBook(_ book: Book) {
-        do {
-            try FileManager.default.removeItem(at: book.url)
-            try? FileManager.default.removeItem(at: book.coverUrl)
-            
-            // Remove cache
-            try? FileManager.default.removeItem(at: getCachedContentURL(for: book))
-            
-            coverCache.removeObject(forKey: book.fileName as NSString)
-            
-            books.removeAll { $0.id == book.id }
-            databaseService.deleteBook(id: book.id)
-        } catch {
-            errorMessage = "Ошибка при удалении: \(error.localizedDescription)"
-        }
-    }
+    // MARK: - Progress
     
     func saveProgress(for bookId: UUID, position: Int, total: Int? = nil) {
         if let index = books.firstIndex(where: { $0.id == bookId }) {
@@ -377,95 +246,10 @@ class BookManager: ObservableObject {
         guard let pending = pendingSave else { return }
         pendingSave = nil
         
-        // Use synchronous save for force save (e.g. on disappear) to be more robust
         databaseService.updateProgressSync(bookId: pending.bookId, position: pending.position, total: pending.total)
     }
     
     func getProgress(for bookId: UUID) -> Int {
         return books.first(where: { $0.id == bookId })?.lastReadPosition ?? 0
-    }
-    
-    func loadContent(for book: Book) async -> BookContent? {
-        let cacheURL = getCachedContentURL(for: book)
-        
-        // A. Try fast JSON load
-        if let data = try? Data(contentsOf: cacheURL),
-           let content = try? JSONDecoder().decode(BookContent.self, from: data) {
-            Log.general.info("Fast loaded from JSON cache")
-            return content
-        }
-        
-        // B. Fallback to parsing original
-        Log.general.warning("Cache missing, parsing original file...")
-        guard let parser = ParserFactory.parser(for: book.url),
-              let (_, content) = parser.parse(at: book.url) else {
-            return nil
-        }
-        
-        // Restore cache for next time
-        try? saveToCache(content: content, for: book)
-        
-        return content
-    }
-    
-    @MainActor
-    func loadCover(for book: Book) -> UIImage? {
-        let key = book.fileName as NSString
-        if let cached = coverCache.object(forKey: key) { return cached }
-        
-        let coverURL = book.coverUrl
-        // Use downsampling for memory efficiency
-        if let image = downsampledImage(at: coverURL, targetWidth: 200) {
-            coverCache.setObject(image, forKey: key)
-            return image
-        }
-        
-        return nil
-    }
-    
-    func preloadCovers(for books: [Book], limit: Int = 20) async {
-        let booksToPreload = Array(books.prefix(limit))
-        
-        for book in booksToPreload {
-            let key = book.fileName as NSString
-            let coverURL = book.coverUrl
-            
-            if coverCache.object(forKey: key) != nil {
-                continue
-            }
-            
-            if let image = downsampledImage(at: coverURL, targetWidth: 200) {
-                coverCache.setObject(image, forKey: key)
-            }
-        }
-    }
-    
-    
-    
-    /// Downsample image to target width while preserving aspect ratio.
-    /// This reduces memory footprint significantly for large cover images.
-    private func downsampledImage(at url: URL, targetWidth: CGFloat) -> UIImage? {
-        let options: [CFString: Any] = [
-            kCGImageSourceShouldCache: false
-        ]
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, options as CFDictionary) else {
-            return nil
-        }
-        
-        let downsampleOptions: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: targetWidth * 3
-        ]
-        
-        guard let downsampledImage = CGImageSourceCreateThumbnailAtIndex(source, 0, downsampleOptions as CFDictionary) else {
-            if let data = try? Data(contentsOf: url) {
-                return UIImage(data: data)
-            }
-            return nil
-        }
-        
-        return UIImage(cgImage: downsampledImage)
     }
 }

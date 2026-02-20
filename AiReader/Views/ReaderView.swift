@@ -205,7 +205,25 @@ struct ReaderView: View {
             translationManager.configure(book: book, content: content, modelContext: modelContext)
         }
         
-        await viewModel.prepareUnifiedContent(theme: theme, translations: currentTranslations, displayMode: translationManager.displayMode, glossary: translationManager.bookGlossary)
+        // Use ensureContentForMode to handle both paged and scroll modes properly.
+        // Previously called prepareUnifiedContent which only set up scroll mode,
+        // leaving paged mode with empty pages.
+        guard viewSize != .zero else {
+            // Geometry not yet available — prepareUnifiedContent as fallback,
+            // triggerRecalculate will fire once geometry updates.
+            await viewModel.prepareUnifiedContent(theme: theme, translations: currentTranslations, displayMode: translationManager.displayMode, glossary: translationManager.bookGlossary)
+            return
+        }
+        
+        await viewModel.ensureContentForMode(
+            theme: theme,
+            translations: currentTranslations,
+            displayMode: translationManager.displayMode,
+            size: viewSize,
+            safeArea: safeArea,
+            forceRebuild: true,
+            glossary: translationManager.bookGlossary
+        )
     }
     
     private func handleModeChange() {

@@ -36,6 +36,7 @@ class TXTParser {
         
         var bookWithCount = book
         bookWithCount.totalParagraphs = paragraphs.count
+        bookWithCount.totalCharacters = paragraphs.reduce(0) { $0 + $1.content.count }
         
         let content = BookContent(paragraphs: paragraphs)
         
