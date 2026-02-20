@@ -131,17 +131,28 @@ actor TranslationService {
         if !(200...299).contains(httpResponse.statusCode) {
             let errorText = String(data: data, encoding: .utf8) ?? "Unknown"
             
-            if httpResponse.statusCode == 401 {
+            // Define user-friendly error messages based on status codes
+            switch httpResponse.statusCode {
+            case 401:
                 throw TranslationError.unauthorized
-            }
-            if httpResponse.statusCode == 403 {
+            case 403:
+                // Check if it's a known API error or an HTML proxy error
+                if errorText.contains("<!DOCTYPE html>") || errorText.contains("<html") {
+                    throw TranslationError.forbidden("Доступ к сервису перевода закрыт.")
+                }
                 throw TranslationError.forbidden(errorText)
-            }
-            if httpResponse.statusCode == 429 {
+            case 404:
+                throw TranslationError.apiError("Сервис перевода временно недоступен (404).")
+            case 429:
                 throw TranslationError.rateLimited
+            case 500...599:
+                throw TranslationError.apiError("Ошибка на сервере перевода. Попробуйте позже.")
+            default:
+                if errorText.contains("<!DOCTYPE html>") || errorText.contains("<html") {
+                    throw TranslationError.apiError("Неизвестная ошибка сервера (\(httpResponse.statusCode)).")
+                }
+                throw TranslationError.apiError("Код: \(httpResponse.statusCode) | \(errorText)")
             }
-            
-            throw TranslationError.apiError("Status: \(httpResponse.statusCode) | \(errorText)")
         }
         
         let decoded = try Self.decodeResponse(data)
