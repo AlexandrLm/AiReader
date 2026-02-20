@@ -31,7 +31,7 @@ class BookManager: ObservableObject {
     
     // MARK: - Import (delegates to BookImportService)
     
-    func importBook(from sourceURL: URL) async -> Bool {
+    func importBook(from sourceURL: URL) async -> Book? {
         do {
             let (newBook, content) = try await importService.importBook(
                 from: sourceURL,
@@ -42,10 +42,10 @@ class BookManager: ObservableObject {
             try saveToCache(content: content, for: newBook)
             try await databaseService.saveBook(newBook, content: content)
             await loadBooks()
-            return true
+            return newBook
         } catch {
             errorMessage = (error as? AppError)?.localizedDescription ?? error.localizedDescription
-            return false
+            return nil
         }
     }
     

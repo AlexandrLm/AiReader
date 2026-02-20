@@ -372,23 +372,21 @@ private extension LibraryView {
             guard let url = urls.first else { return }
             Task {
                 withAnimation(.easeInOut(duration: 0.2)) { isImporting = true }
-                let success = await bookManager.importBook(from: url)
+                let importedBook = await bookManager.importBook(from: url)
                 withAnimation(.easeInOut(duration: 0.2)) { isImporting = false }
                 
                 let generator = UINotificationFeedbackGenerator()
-                if success {
+                if let newBook = importedBook {
                     generator.notificationOccurred(.success)
                     toast = ToastItem(message: "Книга успешно добавлена!", type: .success)
                     
-                    if let newBook = bookManager.books.last {
-                        let event = SDReadingEvent(
-                            bookId: newBook.id,
-                            bookTitle: newBook.title,
-                            author: newBook.author,
-                            type: "added"
-                        )
-                        modelContext.insert(event)
-                    }
+                    let event = SDReadingEvent(
+                        bookId: newBook.id,
+                        bookTitle: newBook.title,
+                        author: newBook.author,
+                        type: "added"
+                    )
+                    modelContext.insert(event)
                 } else {
                     generator.notificationOccurred(.error)
                     toast = ToastItem(message: "Не удалось импортировать книгу", type: .error)
