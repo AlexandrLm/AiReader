@@ -56,6 +56,13 @@ struct QuotesLibraryView: View {
                                 .onTapGesture {
                                     selectedQuote = quote
                                 }
+                                .contextMenu {
+                                    Button(role: .destructive) {
+                                        deleteQuote(quote)
+                                    } label: {
+                                        Label("Удалить", systemImage: "trash")
+                                    }
+                                }
                         }
                     }
                     .padding()
@@ -70,9 +77,18 @@ struct QuotesLibraryView: View {
                 quote: quote.text,
                 bookTitle: quote.bookTitle,
                 bookAuthor: quote.author,
-                coverImage: nil, // We'd need a way to get the cover path here
-                onDismiss: { selectedQuote = nil }
+                coverImage: nil,
+                onDismiss: { selectedQuote = nil },
+                existingQuote: quote // Pass the existing quote instead of treating it as new
             )
+        }
+    }
+    
+    private func deleteQuote(_ quote: SDSavedQuote) {
+        // Find existing quote inside DB and remove it
+        if let context = quote.modelContext {
+            context.delete(quote)
+            Haptics.success()
         }
     }
 }

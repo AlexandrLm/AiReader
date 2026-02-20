@@ -7,6 +7,7 @@ struct QuotePreviewSheet: View {
     let bookAuthor: String
     let coverImage: UIImage?
     let onDismiss: () -> Void
+    var existingQuote: SDSavedQuote? = nil
     
     @State private var generatedImage: UIImage?
     @State private var isGenerating = false
@@ -174,6 +175,11 @@ struct QuotePreviewSheet: View {
             }
             .onAppear {
                 if editableQuote.isEmpty { editableQuote = quote }
+                if let existing = existingQuote {
+                    if let existingTheme = QuoteCardView.QuoteCardTheme(rawValue: existing.themeRaw) {
+                        selectedTheme = existingTheme
+                    }
+                }
                 // Delay to allow layout
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                     generateImage()
@@ -215,22 +221,21 @@ struct QuotePreviewSheet: View {
     private func saveToDiary() {
         let textToSave = editableQuote.isEmpty ? quote : editableQuote
         
-        // Find existing book or just handle metadata
-        // In a real scenario we'd query SDBook by title/author if we don't have UUID
-        // But here we'll create the quote with whatever info we have.
-        
-        let newQuote = SDSavedQuote(
-            bookId: UUID(), // Fallback or search
-            bookTitle: bookTitle,
-            author: bookAuthor,
-            text: textToSave,
-            themeRaw: selectedTheme.rawValue
-        )
-        
-        modelContext.insert(newQuote)
-        
-        // Also create a reading event for "saving a quote" if we want, 
-        // but the prompt specifically asked for Chronicle events to be milestones.
+        if let existing = existingQuote {
+            existing.text = textToSave
+            existing.themeRaw = selectedTheme.rawValue
+            // Date is intentionally left to its original creation date or we could update it.
+            // Keeping original date is usually expected for diaries.
+        } else {
+            let newQuote = SDSavedQuote(
+                bookId: UUID(), // Fallback or search if needed
+                bookTitle: bookTitle,
+                author: bookAuthor,
+                text: textToSave,
+                themeRaw: selectedTheme.rawValue
+            )
+            modelContext.insert(newQuote)
+        }
         
         withAnimation {
             isSaved = true
