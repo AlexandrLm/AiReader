@@ -56,6 +56,7 @@ struct ReaderControls: View {
                             .font(.system(size: 18, weight: .bold))
                             .foregroundColor(theme.textColor)
                             .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                 }
                 .liquidGlass(cornerRadius: 22, highlightOpacity: 0.3)
@@ -72,6 +73,7 @@ struct ReaderControls: View {
                             .font(.system(size: 18, weight: .bold))
                             .foregroundColor(theme.textColor)
                             .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Глоссарий")
                     
@@ -83,6 +85,7 @@ struct ReaderControls: View {
                             .font(.system(size: 18, weight: .semibold))
                             .foregroundColor(theme.textColor)
                             .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Заметки и выделения")
                     
@@ -94,6 +97,7 @@ struct ReaderControls: View {
                             .font(.system(size: 18, weight: .bold))
                             .foregroundColor(theme.textColor)
                             .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Поиск")
                 }
@@ -121,6 +125,7 @@ struct ReaderControls: View {
                         .frame(height: 44) // Normal touch target
                         .foregroundColor(theme.textColor)
                         .padding(.horizontal, 6) // Give it a bit more breathing room since it's wider
+                        .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Содержание и прогресс")
                     
@@ -162,6 +167,7 @@ struct ReaderControls: View {
                 .font(.system(size: 22)) // Reverted to slightly larger icons
                 .frame(width: 44, height: 44) // Normal touch target
                 .foregroundColor(theme.textColor)
+                .contentShape(Rectangle())
         }
     }
     
@@ -186,6 +192,7 @@ struct ReaderControls: View {
             .background(translationManager.displayMode != .off ? modeColor.opacity(0.1) : Color.clear)
             .foregroundColor(translationManager.displayMode != .off ? modeColor : theme.textColor)
             .clipShape(Circle())
+            .contentShape(Circle())
         }
         .buttonStyle(.plain)
     }
