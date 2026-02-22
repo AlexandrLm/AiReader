@@ -31,6 +31,7 @@ struct ReaderControls: View {
             }
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: viewModel.showControls)
+        .environment(\.colorScheme, theme.colorScheme)
         .onAppear {
             sliderProgress = calculateProgress()
         }

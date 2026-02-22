@@ -109,6 +109,13 @@ enum ReaderTheme: String, CaseIterable, Identifiable, Sendable {
         }
     }
     
+    var colorScheme: ColorScheme {
+        switch self {
+        case .white, .paper, .sepia: return .light
+        case .solarized, .nord, .dark, .black: return .dark
+        }
+    }
+    
     var secondaryTextColor: Color {
         textColor.opacity(0.6)
     }
