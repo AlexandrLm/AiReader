@@ -1,5 +1,6 @@
 import UIKit
 import NaturalLanguage
+import os
 
 // MARK: - Text Construction & Styling
 
@@ -157,7 +158,8 @@ extension TextLayoutEngine {
         // 1. Process Images: {{image:ID}}
         // We iterate backwards to avoiding invalidating ranges
         let imagePattern = "\\{\\{image:([^}]+)\\}\\}"
-        if let regex = try? NSRegularExpression(pattern: imagePattern) {
+        do {
+            let regex = try NSRegularExpression(pattern: imagePattern)
             let matches = regex.matches(in: String(text), range: NSRange(location: 0, length: text.length))
             
             for match in matches.reversed() {
@@ -193,13 +195,16 @@ extension TextLayoutEngine {
                     }
                 }
             }
+        } catch {
+            Log.layout.error("Failed to create image regex: \(error.localizedDescription)")
         }
         
         // 2. Process Notes: {{note:ID|TEXT}}
         let textAfterImages = attributedString.string as NSString // Refresh string after image edits
         let notePattern = "\\{\\{note:([^|]+)\\|([^}]+)\\}\\}"
         
-        if let regex = try? NSRegularExpression(pattern: notePattern) {
+        do {
+             let regex = try NSRegularExpression(pattern: notePattern)
              let matches = regex.matches(in: String(textAfterImages), range: NSRange(location: 0, length: textAfterImages.length))
              
              for match in matches.reversed() {
@@ -232,6 +237,8 @@ extension TextLayoutEngine {
                      attributedString.replaceCharacters(in: fullRange, with: replacement)
                  }
              }
+        } catch {
+             Log.layout.error("Failed to create note regex: \(error.localizedDescription)")
         }
     }
     
@@ -298,10 +305,15 @@ extension TextLayoutEngine {
             ]
             
             for pattern in patterns {
-                guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { continue }
-                regex.enumerateMatches(in: text, options: [], range: range) { result, _, _ in
-                    guard let matchRange = result?.range else { return }
-                    applyStyle(to: attributedString, range: matchRange, term: term, theme: theme, styles: styles)
+                do {
+                    let regex = try NSRegularExpression(pattern: pattern, options: .caseInsensitive)
+                    regex.enumerateMatches(in: text, options: [], range: range) { result, _, _ in
+                        guard let matchRange = result?.range else { return }
+                        applyStyle(to: attributedString, range: matchRange, term: term, theme: theme, styles: styles)
+                    }
+                } catch {
+                    Log.layout.error("Failed to create glossary regex for term \(term): \(error.localizedDescription)")
+                    continue
                 }
             }
         }

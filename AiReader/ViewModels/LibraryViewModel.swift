@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
 import Combine
+import os
 
 @MainActor
 final class LibraryViewModel: ObservableObject {
@@ -72,7 +73,11 @@ final class LibraryViewModel: ObservableObject {
     private func scheduleSearchDebounce() {
         searchDebounceTask?.cancel()
         searchDebounceTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 300_000_000)
+            do {
+                try await Task.sleep(nanoseconds: 300_000_000)
+            } catch {
+                Log.general.debug("Search debounce sleep interrupted: \(error.localizedDescription)")
+            }
             guard !Task.isCancelled else { return }
             updateCachedBooks()
         }

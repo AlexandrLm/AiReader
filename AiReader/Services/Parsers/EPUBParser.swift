@@ -1,4 +1,5 @@
 import Foundation
+import os
 import UIKit
 import Combine
 
@@ -24,7 +25,11 @@ class EPUBParser: NSObject, XMLParserDelegate {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         
         defer {
-            try? FileManager.default.removeItem(at: tempDir)
+            do {
+                try FileManager.default.removeItem(at: tempDir)
+            } catch {
+                Log.error("Failed to remove temporary directory after EPUB parse: \(error.localizedDescription)", category: Log.parsing)
+            }
         }
         
         guard ZipUtils.unzip(sourceURL: url, destinationURL: tempDir) else {
@@ -85,7 +90,13 @@ class EPUBParser: NSObject, XMLParserDelegate {
 
     func extractCover(at url: URL) -> Data? {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
+        defer {
+            do {
+                try FileManager.default.removeItem(at: tempDir)
+            } catch {
+                Log.error("Failed to remove temporary directory after EPUB cover extraction: \(error.localizedDescription)", category: Log.parsing)
+            }
+        }
         
         guard ZipUtils.unzip(sourceURL: url, destinationURL: tempDir) else { return nil }
         
@@ -132,7 +143,12 @@ class EPUBParser: NSObject, XMLParserDelegate {
         let opfDir = opfPath.deletingLastPathComponent()
         let coverURL = opfDir.appendingPathComponent(href)
         
-        return try? Data(contentsOf: coverURL)
+        do {
+            return try Data(contentsOf: coverURL)
+        } catch {
+            Log.error("Failed to read EPUB cover data at \(coverURL.path): \(error.localizedDescription)", category: Log.parsing)
+            return nil
+        }
     }
     
     private func parseContainer(at dir: URL) -> String? {

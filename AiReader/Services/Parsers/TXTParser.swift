@@ -1,9 +1,16 @@
 import Foundation
+import os
 import Combine
 
 class TXTParser {
     func parseFile(at url: URL) -> (Book, BookContent)? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            Log.error("Failed to read TXT file data at \(url.path): \(error.localizedDescription)", category: Log.parsing)
+            return nil
+        }
         
         let string: String
         if let decoded = String(data: data, encoding: .utf8) {

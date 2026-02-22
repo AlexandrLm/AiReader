@@ -107,13 +107,17 @@ class DatabaseService {
             let context = ModelContext(container)
             let descriptor = FetchDescriptor<SDBook>(predicate: #Predicate { $0.id == bookId })
             
-            if let book = try? context.fetch(descriptor).first {
-                book.lastReadPosition = position
-                book.lastReadDate = Date()
-                if let total = total {
-                     book.totalParagraphs = total
+            do {
+                if let book = try context.fetch(descriptor).first {
+                    book.lastReadPosition = position
+                    book.lastReadDate = Date()
+                    if let total = total {
+                         book.totalParagraphs = total
+                    }
+                    try context.save()
                 }
-                try? context.save()
+            } catch {
+                Log.database.error("Failed to update progress: \(error.localizedDescription)")
             }
         }.value
     }
@@ -122,14 +126,18 @@ class DatabaseService {
     func updateProgressSync(bookId: UUID, position: Int, total: Int? = nil) {
         let descriptor = FetchDescriptor<SDBook>(predicate: #Predicate { $0.id == bookId })
         
-        if let book = try? modelContext.fetch(descriptor).first {
-            book.lastReadPosition = position
-            book.lastReadDate = Date()
-            if let total = total {
-                 book.totalParagraphs = total
+        do {
+            if let book = try modelContext.fetch(descriptor).first {
+                book.lastReadPosition = position
+                book.lastReadDate = Date()
+                if let total = total {
+                     book.totalParagraphs = total
+                }
+                try modelContext.save()
+                Log.database.info("Synchronous progress save for \(bookId)")
             }
-            try? modelContext.save()
-            Log.database.info("Synchronous progress save for \(bookId)")
+        } catch {
+            Log.database.error("Synchronous progress save failed for \(bookId): \(error.localizedDescription)")
         }
     }
     

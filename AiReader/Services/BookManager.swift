@@ -55,10 +55,13 @@ class BookManager: ObservableObject {
         let cacheURL = getCachedContentURL(for: book)
         
         // A. Try fast JSON load
-        if let data = try? Data(contentsOf: cacheURL),
-           let content = try? JSONDecoder().decode(BookContent.self, from: data) {
+        do {
+            let data = try Data(contentsOf: cacheURL)
+            let content = try JSONDecoder().decode(BookContent.self, from: data)
             Log.general.info("Fast loaded from JSON cache")
             return content
+        } catch {
+            Log.general.debug("JSON cache load failed (expected if first time): \(error.localizedDescription)")
         }
         
         // B. Fallback to parsing original
@@ -69,7 +72,11 @@ class BookManager: ObservableObject {
         }
         
         // Restore cache for next time
-        try? saveToCache(content: content, for: book)
+        do {
+            try saveToCache(content: content, for: book)
+        } catch {
+            Log.general.error("Failed to restore cache: \(error.localizedDescription)")
+        }
         
         return content
     }
@@ -130,8 +137,16 @@ class BookManager: ObservableObject {
     func deleteBook(_ book: Book) {
         do {
             try FileManager.default.removeItem(at: book.url)
-            try? FileManager.default.removeItem(at: book.coverUrl)
-            try? FileManager.default.removeItem(at: getCachedContentURL(for: book))
+            do {
+                try FileManager.default.removeItem(at: book.coverUrl)
+            } catch {
+                Log.general.error("Failed to remove cover file: \(error.localizedDescription)")
+            }
+            do {
+                try FileManager.default.removeItem(at: getCachedContentURL(for: book))
+            } catch {
+                Log.general.error("Failed to remove cached content: \(error.localizedDescription)")
+            }
             
             coverService.clearCache(for: book)
             
@@ -230,7 +245,11 @@ class BookManager: ObservableObject {
         saveTask?.cancel()
         
         saveTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 1 * 1_000_000_000)
+            do {
+                try await Task.sleep(nanoseconds: 1 * 1_000_000_000)
+            } catch {
+                Log.general.debug("Save task sleep interrupted: \(error.localizedDescription)")
+            }
             if !Task.isCancelled {
                 await self?.databaseService.updateProgress(bookId: bookId, position: position, total: total)
                 await MainActor.run {

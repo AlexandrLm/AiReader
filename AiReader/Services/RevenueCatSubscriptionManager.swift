@@ -2,6 +2,7 @@ import Foundation
 import RevenueCat
 import SwiftUI
 import Combine
+import os
 
 /// Manages all subscription-related functionality using RevenueCat SDK
 /// with caching, retry logic, and comprehensive error handling
@@ -96,7 +97,11 @@ final class RevenueCatSubscriptionManager: NSObject, ObservableObject {
                 // Exponential backoff: 0.5s, 1s, 2s
                 if attempt < retryCount - 1 {
                     let delay = UInt64(pow(2.0, Double(attempt)) * 500_000_000)
-                    try? await Task.sleep(nanoseconds: delay)
+                    do {
+                        try await Task.sleep(nanoseconds: delay)
+                    } catch {
+                        Log.network.debug("Retry sleep interrupted: \(error.localizedDescription)")
+                    }
                 }
             }
         }

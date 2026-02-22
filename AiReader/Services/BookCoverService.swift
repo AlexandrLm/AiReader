@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import ImageIO
+import os
 
 /// Handles cover image loading, caching, and saving.
 @MainActor
@@ -76,8 +77,11 @@ class BookCoverService {
         ]
         
         guard let downsampledImage = CGImageSourceCreateThumbnailAtIndex(source, 0, downsampleOptions as CFDictionary) else {
-            if let data = try? Data(contentsOf: url) {
+            do {
+                let data = try Data(contentsOf: url)
                 return UIImage(data: data)
+            } catch {
+                Log.general.debug("Fallback cover load failed: \(error.localizedDescription)")
             }
             return nil
         }

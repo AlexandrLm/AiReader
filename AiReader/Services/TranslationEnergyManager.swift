@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import os
 
 /// Manages translation energy for free users with gamification
 /// Pro users have unlimited energy

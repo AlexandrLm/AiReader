@@ -47,7 +47,11 @@ class BookImportService {
             do {
                 return try await importFB2Streaming(at: destinationURL, fileName: fileName, existingBooks: existingBooks)
             } catch {
-                try? FileManager.default.removeItem(at: destinationURL)
+                do {
+                    try FileManager.default.removeItem(at: destinationURL)
+                } catch {
+                    Log.general.error("Failed to remove temporary file after FB2 import error: \(error.localizedDescription)")
+                }
                 throw error
             }
         }
@@ -57,7 +61,11 @@ class BookImportService {
             let (newBook, content) = try await parseImportedBook(at: destinationURL, fileName: fileName, existingBooks: existingBooks)
             return (newBook, content)
         } catch {
-            try? FileManager.default.removeItem(at: destinationURL)
+            do {
+                try FileManager.default.removeItem(at: destinationURL)
+            } catch {
+                Log.general.error("Failed to remove temporary file after parse error: \(error.localizedDescription)")
+            }
             throw error
         }
     }
@@ -145,6 +153,10 @@ class BookImportService {
     
     func saveCover(data: Data, fileName: String) {
         let coverUrl = StorageService.coverURL(for: fileName)
-        try? data.write(to: coverUrl)
+        do {
+            try data.write(to: coverUrl)
+        } catch {
+            Log.general.error("Failed to save cover for \(fileName): \(error.localizedDescription)")
+        }
     }
 }

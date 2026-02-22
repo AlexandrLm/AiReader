@@ -19,7 +19,11 @@ class PaginationCacheManager {
         let urls = fileManager.urls(for: .cachesDirectory, in: .userDomainMask)
         let dir = urls[0].appendingPathComponent("PaginationCache")
         if !fileManager.fileExists(atPath: dir.path) {
-            try? fileManager.createDirectory(at: dir, withIntermediateDirectories: true, attributes: nil)
+            do {
+                try fileManager.createDirectory(at: dir, withIntermediateDirectories: true, attributes: nil)
+            } catch {
+                Log.layout.error("Failed to create pagination cache directory: \(error.localizedDescription)")
+            }
         }
         return dir
     }

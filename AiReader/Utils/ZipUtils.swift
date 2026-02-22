@@ -1,11 +1,18 @@
 import Foundation
+import os
 import zlib
 
 class ZipUtils {
     
     /// Unzips a file at sourceURL to a destination directory
     static func unzip(sourceURL: URL, destinationURL: URL) -> Bool {
-        guard let data = try? Data(contentsOf: sourceURL) else { return false }
+        let data: Data
+        do {
+            data = try Data(contentsOf: sourceURL)
+        } catch {
+            Log.error("Failed to read zip data at \(sourceURL.path): \(error.localizedDescription)", category: Log.parsing)
+            return false
+        }
         return unzipData(data, to: destinationURL)
     }
     
@@ -42,10 +49,18 @@ class ZipUtils {
             let targetURL = directory.appendingPathComponent(fileName)
             
             if fileName.hasSuffix("/") {
-                try? fileManager.createDirectory(at: targetURL, withIntermediateDirectories: true)
+                do {
+                    try fileManager.createDirectory(at: targetURL, withIntermediateDirectories: true)
+                } catch {
+                    Log.error("Failed to create zip subdirectory at \(targetURL.path): \(error.localizedDescription)", category: Log.parsing)
+                }
             } else {
                 let parentDir = targetURL.deletingLastPathComponent()
-                try? fileManager.createDirectory(at: parentDir, withIntermediateDirectories: true)
+                do {
+                    try fileManager.createDirectory(at: parentDir, withIntermediateDirectories: true)
+                } catch {
+                    Log.error("Failed to create parent directory for zip item \(targetURL.path): \(error.localizedDescription)", category: Log.parsing)
+                }
                 
                 let fileDataStart = dataOffset
                 let fileDataEnd = dataOffset + Int(compressedSize)
@@ -60,7 +75,11 @@ class ZipUtils {
                 }
                 
                 if let finalData = decompressedData {
-                    try? finalData.write(to: targetURL)
+                    do {
+                        try finalData.write(to: targetURL)
+                    } catch {
+                        Log.error("Failed to write unzipped file to \(targetURL.path): \(error.localizedDescription)", category: Log.parsing)
+                    }
                 }
             }
             

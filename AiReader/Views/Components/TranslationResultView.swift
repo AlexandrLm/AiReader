@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import os
 
 struct TranslationResultView: View {
     let originalText: String

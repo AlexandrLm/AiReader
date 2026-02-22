@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 enum StorageService {
     static var documentsDirectory: URL {
@@ -33,7 +34,11 @@ enum StorageService {
     static func ensureDirectoriesExist() {
         let dirs = [booksDirectory, coversDirectory, cacheDirectory]
         for dir in dirs {
-            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            do {
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            } catch {
+                Log.general.error("Failed to create directory at \(dir.path): \(error.localizedDescription)")
+            }
         }
     }
 }

@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import Combine
 import SwiftData
+import os
 
 @MainActor
 class TranslationManager: ObservableObject {
@@ -346,10 +347,13 @@ class TranslationManager: ObservableObject {
         )
         
         var existingMap: [UUID: Translation] = [:]
-        if let existingTranslations = try? context.fetch(descriptor) {
+        do {
+            let existingTranslations = try context.fetch(descriptor)
             for t in existingTranslations where paragraphIds.contains(t.paragraphId) {
                 existingMap[t.paragraphId] = t
             }
+        } catch {
+            Log.error("Failed to fetch existing translations for update: \(error.localizedDescription)", category: Log.database)
         }
         
         for (paragraphId, text) in translations {
@@ -545,12 +549,14 @@ class TranslationManager: ObservableObject {
             
             let pattern = "\\b\(NSRegularExpression.escapedPattern(for: term))\\w*"
             
-            if let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) {
+            do {
+                let regex = try NSRegularExpression(pattern: pattern, options: .caseInsensitive)
                 let range = NSRange(location: 0, length: text.utf16.count)
                 if regex.firstMatch(in: text, options: [], range: range) != nil {
                      relevant[term] = translation
                 }
-            } else {
+            } catch {
+                Log.error("Invalid regex pattern for term '\(term)': \(error.localizedDescription)", category: Log.translation)
                 // Fallback to simple contains if regex fails
                  if lowerText.contains(term.lowercased()) {
                     relevant[term] = translation

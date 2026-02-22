@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 final class FB2Parser: NSObject, XMLParserDelegate, @unchecked Sendable {
     private var currentElement: String = ""
@@ -46,8 +47,11 @@ final class FB2Parser: NSObject, XMLParserDelegate, @unchecked Sendable {
         self.onBatchUpdate = nil // No streaming
         
         // Use mappedIfSafe to avoid loading entire file into RAM (mmap)
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
-            Log.error("Failed to read file data", category: Log.parsing)
+        let data: Data
+        do {
+            data = try Data(contentsOf: url, options: .mappedIfSafe)
+        } catch {
+            Log.error("Failed to read file data at \(url.path): \(error.localizedDescription)", category: Log.parsing)
             return nil
         }
         
@@ -68,7 +72,13 @@ final class FB2Parser: NSObject, XMLParserDelegate, @unchecked Sendable {
         self.onBatchUpdate = onBatch
         self.paragraphs = [] // Ensure clean start
         
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
+        let data: Data
+        do {
+            data = try Data(contentsOf: url, options: .mappedIfSafe)
+        } catch {
+            Log.error("Failed to read file data for streaming at \(url.path): \(error.localizedDescription)", category: Log.parsing)
+            return nil
+        }
         
         let encodings: [String.Encoding] = [.utf8, .windowsCP1251, .isoLatin1]
         
@@ -82,7 +92,11 @@ final class FB2Parser: NSObject, XMLParserDelegate, @unchecked Sendable {
     
     func parseCover(at url: URL) -> Data? {
         self.metadataOnly = false // Ensure we don't abort early
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
+        let data: Data
+        do {
+            data = try Data(contentsOf: url, options: .mappedIfSafe)
+        } catch {
+            Log.error("Failed to read file data for cover at \(url.path): \(error.localizedDescription)", category: Log.parsing)
             return nil
         }
         

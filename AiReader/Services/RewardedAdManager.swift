@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import Combine
 import YandexMobileAds
+import os
 
 /// Manages rewarded video ads via Yandex Mobile Ads SDK
 /// Handles loading, showing, and rewarding users for watching ads
@@ -164,7 +165,11 @@ final class RewardedAdManager: NSObject, ObservableObject {
             #endif
             
             Task {
-                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                do {
+                    try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                } catch {
+                    Log.error("[Ads] Retry sleep interrupted: \(error.localizedDescription)")
+                }
                 loadAd()
             }
         }
