@@ -95,17 +95,22 @@ struct ReaderControls: View {
                     Image(systemName: "book.fill")
                         .font(.caption)
                     
-                    let progress = calculateProgress()
-                    
-                    Text("\(Int(progress * 100))%")
-                        .font(.caption.monospacedDigit())
-                        .fontWeight(.semibold)
+                    if isPagedMode && !viewModel.pages.isEmpty {
+                        Text("\(viewModel.currentPageIndex + 1) / \(viewModel.pages.count)")
+                            .font(.caption.monospacedDigit())
+                            .fontWeight(.semibold)
+                    } else {
+                        let progress = calculateProgress()
+                        Text("\(Int(progress * 100))%")
+                            .font(.caption.monospacedDigit())
+                            .fontWeight(.semibold)
+                    }
                 }
                 .foregroundColor(theme.textColor.opacity(0.8))
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
                 .liquidGlass(cornerRadius: 20, highlightOpacity: 0.1)
-                .accessibilityLabel("Прогресс чтения \(Int(calculateProgress() * 100)) процентов")
+                .accessibilityLabel(isPagedMode && !viewModel.pages.isEmpty ? "Страница \(viewModel.currentPageIndex + 1) из \(viewModel.pages.count)" : "Прогресс чтения \(Int(calculateProgress() * 100)) процентов")
             }
             .padding(.horizontal)
         }
@@ -224,7 +229,7 @@ struct ReaderControls: View {
             }
             .overlay(
                  HStack(spacing: 12) {
-                    Text("0%")
+                    Text(isPagedMode && !viewModel.pages.isEmpty ? "1" : "0%")
                         .font(.caption2)
                         .foregroundColor(theme.textColor.opacity(0.6))
                     
@@ -243,7 +248,7 @@ struct ReaderControls: View {
                     )
                     .tint(theme.tintColor)
                     
-                    Text("100%")
+                    Text(isPagedMode && !viewModel.pages.isEmpty ? "\(viewModel.pages.count)" : "100%")
                         .font(.caption2)
                         .foregroundColor(theme.textColor.opacity(0.6))
                 }

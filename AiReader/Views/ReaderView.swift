@@ -764,8 +764,13 @@ extension ReaderView {
     // MARK: - Progress Indicator
     
     private var progressIndicator: some View {
-        let total = viewModel.bookContent?.paragraphs.count ?? 1
-        let progress = total > 0 ? Double(viewModel.currentVisibleIndex) / Double(total) : 0
+        let progress: Double
+        if isPagedMode && !viewModel.pages.isEmpty {
+            progress = Double(viewModel.currentPageIndex + 1) / Double(viewModel.pages.count)
+        } else {
+            let total = viewModel.bookContent?.paragraphs.count ?? 1
+            progress = total > 0 ? Double(viewModel.currentVisibleIndex) / Double(total) : 0
+        }
         
         return VStack {
             Spacer()
