@@ -62,6 +62,11 @@ class BookCoverService {
     /// Downsample image to target width while preserving aspect ratio.
     /// This reduces memory footprint significantly for large cover images.
     private func downsampledImage(at url: URL, targetWidth: CGFloat) -> UIImage? {
+        // Check if file exists before attempting to open it to avoid ImageIO console errors
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return nil
+        }
+        
         let options: [CFString: Any] = [
             kCGImageSourceShouldCache: false
         ]
