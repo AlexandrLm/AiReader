@@ -53,14 +53,8 @@ struct AnnotationsListView: View {
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $searchText, prompt: "Поиск в заметках...")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(action: { onDismiss?() }) {
-                        Text("Закрыть")
-                            .foregroundStyle(theme.tintColor)
-                    }
-                }
-                if !annotations.isEmpty {
-                    ToolbarItem(placement: .primaryAction) {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    if !annotations.isEmpty {
                         Menu {
                             Button {
                                 exportMarkdown()
@@ -74,8 +68,17 @@ struct AnnotationsListView: View {
                             }
                         } label: {
                             Image(systemName: "square.and.arrow.up")
+                                .font(.system(size: 18, weight: .bold))
                                 .foregroundStyle(theme.tintColor)
                         }
+                    }
+                }
+                
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(action: { onDismiss?() }) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(theme.secondaryTextColor)
                     }
                 }
             }
