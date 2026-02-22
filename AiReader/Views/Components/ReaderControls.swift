@@ -114,22 +114,7 @@ struct ReaderControls: View {
     
     private var bottomBar: some View {
         VStack(spacing: 12) {
-            VStack(spacing: 12) {
-                // Progress line without text
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Rectangle()
-                            .fill(theme.textColor.opacity(0.15))
-                        
-                        Rectangle()
-                            .fill(theme.textColor.opacity(0.8))
-                            .frame(width: max(0, geo.size.width * CGFloat(calculateProgress())))
-                    }
-                }
-                .frame(height: 3) // Thicker to support visual weight
-                .cornerRadius(1.5)
-                .padding(.horizontal, 32)
-                
+            VStack(spacing: 16) { // Increased spacing between pill and line
                 HStack(spacing: 24) { // Larger spacing
                     controlButton(icon: "list.bullet", action: { viewModel.showTOC.toggle() })
                         .accessibilityLabel("Содержание")
