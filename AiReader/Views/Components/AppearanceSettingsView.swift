@@ -43,7 +43,16 @@ struct AppearanceSettingsView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                // Background is now handled by .presentationBackground
+                // Adaptive Background matching the reading theme
+                currentTheme.backgroundColor.ignoresSafeArea()
+                
+                // Subtle glass effect overlay
+                LinearGradient(
+                    colors: [currentTheme.tintColor.opacity(0.05), .clear],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .ignoresSafeArea()
                 
                 VStack(spacing: 0) {
                     // Tab selector
@@ -77,10 +86,12 @@ struct AppearanceSettingsView: View {
                     } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(currentTheme.secondaryTextColor)
                     }
                 }
             }
+            .background(Color.clear)
+            .environment(\.colorScheme, currentTheme.colorScheme)
         }
     }
     
@@ -118,7 +129,7 @@ private extension AppearanceSettingsView {
     }
     
     var themeSection: some View {
-        SettingsCard(title: "Тема", icon: "paintpalette.fill") {
+        SettingsCard(title: "Тема", icon: "paintpalette.fill", theme: currentTheme) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
                 ForEach(themes) { theme in
                     themeButton(theme)
@@ -128,7 +139,7 @@ private extension AppearanceSettingsView {
     }
     
     var modeSection: some View {
-        SettingsCard(title: "Режим чтения", icon: "book.pages") {
+        SettingsCard(title: "Режим чтения", icon: "book.pages", theme: currentTheme) {
             VStack(spacing: 12) {
                 HStack(spacing: 0) {
                     modeButton(title: "Страницы", icon: "book.pages.fill", isSelected: isPagedMode) {
@@ -146,12 +157,12 @@ private extension AppearanceSettingsView {
                     }
                 }
                 .padding(4)
-                .background(Color(uiColor: .tertiarySystemFill))
+                .background(currentTheme.textColor.opacity(0.08))
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 
                 Text(isPagedMode ? "Листайте влево и вправо" : "Прокрутка вверх и вниз")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundColor(currentTheme.secondaryTextColor)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -180,7 +191,7 @@ private extension AppearanceSettingsView {
     }
     
     var fontSection: some View {
-        SettingsCard(title: "Шрифт", icon: "textformat") {
+        SettingsCard(title: "Шрифт", icon: "textformat", theme: currentTheme) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(ReaderFont.allCases.filter { $0.isAvailable }) { font in
@@ -192,13 +203,13 @@ private extension AppearanceSettingsView {
     }
     
     var fontSizeSection: some View {
-        SettingsCard(title: "Размер шрифта", icon: "textformat.size") {
+        SettingsCard(title: "Размер шрифта", icon: "textformat.size", theme: currentTheme) {
             VStack(spacing: 14) {
                 // Stepper
                 HStack {
                     Text("\(Int(fontSize)) pt")
                         .font(.title2.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(.primary)
+                        .foregroundColor(currentTheme.textColor)
                     
                     Spacer()
                     
@@ -220,7 +231,7 @@ private extension AppearanceSettingsView {
                     let progress = (fontSize - 12) / (48 - 12)
                     ZStack(alignment: .leading) {
                         Capsule()
-                            .fill(Color(uiColor: .tertiarySystemFill))
+                            .fill(currentTheme.textColor.opacity(0.08))
                             .frame(height: 6)
                         
                         Capsule()
@@ -249,14 +260,14 @@ private extension AppearanceSettingsView {
                         .buttonStyle(.plain)
                     }
                 }
-                .background(Color(uiColor: .tertiarySystemFill))
+                .background(currentTheme.textColor.opacity(0.08))
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
         }
     }
     
     var spacingSection: some View {
-        SettingsCard(title: "Интервалы", icon: "arrow.up.and.down.text.horizontal") {
+        SettingsCard(title: "Интервалы", icon: "arrow.up.and.down.text.horizontal", theme: currentTheme) {
             VStack(spacing: 16) {
                 // Line spacing
                 VStack(spacing: 10) {
@@ -265,6 +276,7 @@ private extension AppearanceSettingsView {
                         value: $lineSpacing,
                         range: 0...20,
                         step: 1,
+                        theme: currentTheme,
                         icon: "text.alignleft"
                     )
                     
@@ -288,6 +300,7 @@ private extension AppearanceSettingsView {
                         value: $paragraphSpacing,
                         range: 0...50,
                         step: 2,
+                        theme: currentTheme,
                         icon: "paragraphsign"
                     )
                     
@@ -339,7 +352,7 @@ private extension AppearanceSettingsView {
     }
     
     var languageSection: some View {
-        SettingsCard(title: "Язык перевода", icon: "text.bubble.fill") {
+        SettingsCard(title: "Язык перевода", icon: "text.bubble.fill", theme: currentTheme) {
             Menu {
                 Picker("Выберите язык", selection: $translationManager.targetLanguage) {
                     ForEach(AppConfiguration.Language.allCases) { lang in
@@ -351,7 +364,7 @@ private extension AppearanceSettingsView {
                 HStack {
                     Text("На какой язык переводить")
                         .font(.body)
-                        .foregroundStyle(.primary)
+                        .foregroundColor(currentTheme.textColor)
                     
                     Spacer()
                     
@@ -374,7 +387,7 @@ private extension AppearanceSettingsView {
     }
 
     var translationModeSection: some View {
-        SettingsCard(title: "Режим отображения", icon: "globe") {
+        SettingsCard(title: "Режим отображения", icon: "globe", theme: currentTheme) {
             VStack(spacing: 14) {
                 // Mode selector
                 VStack(spacing: 10) {
@@ -404,11 +417,11 @@ private extension AppearanceSettingsView {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(mode.displayName)
                         .font(.body.weight(.medium))
-                        .foregroundStyle(.primary)
+                        .foregroundColor(currentTheme.textColor)
                     
                     Text(descriptionFor(mode))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundColor(currentTheme.secondaryTextColor)
                 }
                 
                 Spacer()
@@ -420,7 +433,7 @@ private extension AppearanceSettingsView {
                 }
             }
             .padding(12)
-            .background(isSelected ? Color.blue.opacity(0.08) : Color(uiColor: .tertiarySystemFill))
+            .background(isSelected ? Color.blue.opacity(0.08) : currentTheme.textColor.opacity(0.08))
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -439,14 +452,14 @@ private extension AppearanceSettingsView {
     }
     
     var cacheSection: some View {
-        SettingsCard(title: "Кэш переводов", icon: "externaldrive") {
+        SettingsCard(title: "Кэш переводов", icon: "externaldrive", theme: currentTheme) {
             VStack(spacing: 12) {
                 HStack {
                     Image(systemName: "info.circle")
-                        .foregroundStyle(.secondary)
+                        .foregroundColor(currentTheme.secondaryTextColor)
                     Text("Переводы сохраняются для быстрого доступа")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundColor(currentTheme.secondaryTextColor)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 
@@ -480,7 +493,7 @@ private extension AppearanceSettingsView {
     func sectionHeader(_ title: String, icon: String) -> some View {
         Label(title, systemImage: icon)
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.secondary)
+            .foregroundColor(currentTheme.secondaryTextColor)
             .padding(.leading, 4)
     }
     
@@ -520,7 +533,7 @@ private extension AppearanceSettingsView {
                 
                 Text(theme.rawValue.capitalized)
                     .font(.caption2.weight(isSelected ? .bold : .medium))
-                    .foregroundColor(isSelected ? .primary : .secondary)
+                    .foregroundColor(isSelected ? currentTheme.textColor : currentTheme.secondaryTextColor)
                     .lineLimit(1)
             }
         }
@@ -539,8 +552,8 @@ private extension AppearanceSettingsView {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 10)
-            .background(isSelected ? Color(uiColor: .systemBackground) : .clear)
-            .foregroundStyle(isSelected ? .primary : .secondary)
+            .background(isSelected ? currentTheme.backgroundColor : .clear)
+            .foregroundColor(isSelected ? currentTheme.textColor : currentTheme.secondaryTextColor)
             .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             .shadow(color: isSelected ? .black.opacity(0.06) : .clear, radius: 2, y: 1)
         }
@@ -565,14 +578,14 @@ private extension AppearanceSettingsView {
                 
                 Text(font.displayName)
                     .font(.subheadline.weight(isSelected ? .bold : .medium))
-                    .foregroundStyle(isSelected ? Color.primary : Color.secondary.opacity(0.85))
+                    .foregroundColor(isSelected ? currentTheme.textColor : currentTheme.secondaryTextColor.opacity(0.85))
                     .lineLimit(1)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .background {
                 Capsule()
-                    .fill(isSelected ? Color.blue.opacity(0.12) : Color.primary.opacity(0.06))
+                    .fill(isSelected ? Color.blue.opacity(0.12) : currentTheme.textColor.opacity(0.06))
                     .overlay {
                         Capsule()
                             .strokeBorder(isSelected ? Color.blue.opacity(0.4) : .clear, lineWidth: 1.5)
@@ -588,6 +601,7 @@ private extension AppearanceSettingsView {
 struct SettingsCard<Content: View>: View {
     var title: String?
     var icon: String?
+    let theme: ReaderTheme
     @ViewBuilder let content: Content
     
     var body: some View {
@@ -601,7 +615,7 @@ struct SettingsCard<Content: View>: View {
                     }
                     Text(title)
                         .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.secondary)
+                        .foregroundColor(theme.secondaryTextColor)
                         .textCase(.uppercase)
                 }
                 .padding(.leading, 4)
@@ -619,19 +633,20 @@ struct SettingsStepper: View {
     @Binding var value: Double
     var range: ClosedRange<Double>
     var step: Double
+    let theme: ReaderTheme
     var icon: String? = nil
     
     var body: some View {
         HStack {
             if let icon {
                 Image(systemName: icon)
-                    .foregroundStyle(.secondary)
+                    .foregroundColor(theme.secondaryTextColor)
                     .frame(width: 22)
             }
             
             Text(title)
                 .font(.body)
-                .foregroundStyle(.primary)
+                .foregroundColor(theme.textColor)
             
             Spacer()
             
@@ -657,7 +672,7 @@ struct SettingsStepper: View {
             Image(systemName: systemName)
                 .font(.system(size: 12, weight: .bold))
                 .frame(width: 30, height: 30)
-                .background(Color(uiColor: .tertiarySystemFill))
+                .background(theme.textColor.opacity(0.08))
                 .clipShape(Circle())
         }
         .buttonRepeatBehavior(.enabled)
