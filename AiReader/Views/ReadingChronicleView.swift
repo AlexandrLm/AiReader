@@ -173,7 +173,7 @@ struct ChronicleItem: View {
     
     private var eventIcon: String {
         switch event.typeRaw {
-        case "added": return "plus.book.fill"
+        case "added": return "book.badge.plus"
         case "progress50": return "percent"
         case "finished": return "medal.fill"
         default: return "book.fill"
