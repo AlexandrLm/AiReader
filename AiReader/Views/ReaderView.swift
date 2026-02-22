@@ -426,8 +426,9 @@ private struct ReaderSheetModifiers: ViewModifier {
                     isPagedMode: $isPagedMode,
                     translationManager: translationManager
                 )
-                .presentationDetents([.fraction(0.75), .large])
+                .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
+                .presentationBackgroundInteraction(.enabled(upThrough: .medium))
             }
             .sheet(isPresented: $viewModel.showTOC) {
                 tocSheet
