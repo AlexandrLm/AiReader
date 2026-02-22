@@ -44,6 +44,7 @@ class BookManager: ObservableObject {
             await loadBooks()
             return newBook
         } catch {
+            Log.error("Book import failed: \(error.localizedDescription)", category: Log.general)
             errorMessage = (error as? AppError)?.localizedDescription ?? error.localizedDescription
             return nil
         }
@@ -106,6 +107,7 @@ class BookManager: ObservableObject {
             try coverService.updateCover(for: book, image: image)
             await loadBooks()
         } catch {
+            Log.error("Failed to update cover: \(error.localizedDescription)", category: Log.general)
             errorMessage = AppError.coverSaveFailed(error).localizedDescription
         }
     }
@@ -153,6 +155,7 @@ class BookManager: ObservableObject {
             books.removeAll { $0.id == book.id }
             databaseService.deleteBook(id: book.id)
         } catch {
+            Log.error("Failed to delete book: \(error.localizedDescription)", category: Log.general)
             errorMessage = AppError.deleteFailed(error).localizedDescription
         }
     }
@@ -164,6 +167,7 @@ class BookManager: ObservableObject {
             _ = try databaseService.createFolder(name: name)
             await loadBooks()
         } catch {
+            Log.error("Folder creation failed: \(error.localizedDescription)", category: Log.database)
             errorMessage = AppError.folderError("создания папки", error).localizedDescription
         }
     }
@@ -173,6 +177,7 @@ class BookManager: ObservableObject {
             try databaseService.deleteFolder(id: folder.id)
             await loadBooks()
         } catch {
+            Log.error("Folder deletion failed: \(error.localizedDescription)", category: Log.database)
             errorMessage = AppError.folderError("удаления папки", error).localizedDescription
         }
     }
@@ -182,6 +187,7 @@ class BookManager: ObservableObject {
             try await databaseService.renameFolder(id: folder.id, newName: newName)
             await loadBooks()
         } catch {
+            Log.error("Folder rename failed: \(error.localizedDescription)", category: Log.database)
             errorMessage = AppError.folderError("переименования папки", error).localizedDescription
         }
     }
@@ -191,6 +197,7 @@ class BookManager: ObservableObject {
             try await databaseService.moveBookToFolder(bookId: book.id, folderId: folder?.id)
             await loadBooks()
         } catch {
+            Log.error("Moving book to folder failed: \(error.localizedDescription)", category: Log.database)
             errorMessage = AppError.folderError("перемещения книги", error).localizedDescription
         }
     }
@@ -212,6 +219,7 @@ class BookManager: ObservableObject {
                 try await databaseService.updateFolderOrder(orders: updates)
                 await loadBooks()
             } catch {
+                Log.error("Folder sort failed: \(error.localizedDescription)", category: Log.database)
                 errorMessage = AppError.folderError("сортировки папок", error).localizedDescription
                 await loadBooks()
             }
@@ -225,6 +233,7 @@ class BookManager: ObservableObject {
             try await databaseService.updateBookMetadata(bookId: book.id, title: title, author: author)
             await loadBooks()
         } catch {
+            Log.error("Metadata update failed: \(error.localizedDescription)", category: Log.database)
             errorMessage = AppError.metadataUpdateFailed(error).localizedDescription
         }
     }

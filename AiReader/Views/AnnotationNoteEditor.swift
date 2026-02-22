@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import os
 
 struct AnnotationNoteEditor: View {
     let selectedText: String
@@ -141,7 +142,7 @@ struct AnnotationNoteEditor: View {
             onSaved?()
             dismiss()
         } catch {
-            // Silently fail, dismiss anyway
+            Log.error("Failed to save annotation: \(error.localizedDescription)", category: Log.database)
             dismiss()
         }
     }
@@ -155,6 +156,7 @@ struct AnnotationNoteEditor: View {
             onDeleted?()
             dismiss()
         } catch {
+            Log.error("Failed to delete annotation: \(error.localizedDescription)", category: Log.database)
             dismiss()
         }
     }

@@ -230,6 +230,7 @@ class TranslationManager: ObservableObject {
                 }
                 
             } catch {
+                Log.error("Batch translation failed: \(error.localizedDescription)", category: Log.translation)
                 await MainActor.run { [weak self] in
                     // Note: unauthorized errors for free users are now handled by energy overlay
                     self?.errorMessage = error.localizedDescription

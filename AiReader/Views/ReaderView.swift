@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import SwiftData
+import os
 
 @MainActor
 struct ReaderView: View {
@@ -693,7 +694,7 @@ extension ReaderView {
             )
             Haptics.success()
         } catch {
-            // Silently fail
+            Log.error("Failed to add highlight: \(error.localizedDescription)", category: Log.database)
         }
     }
     

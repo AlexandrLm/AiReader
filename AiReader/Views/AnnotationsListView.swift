@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import os
 
 struct AnnotationsListView: View {
     let bookId: UUID
@@ -364,6 +365,7 @@ struct AnnotationsListView: View {
         do {
             annotations = try service.fetchAnnotations(bookId: bookId)
         } catch {
+            Log.error("Failed to fetch annotations: \(error.localizedDescription)", category: Log.database)
             annotations = []
         }
     }
@@ -374,7 +376,7 @@ struct AnnotationsListView: View {
             try service.deleteAnnotation(id: annotation.id)
             annotations.removeAll { $0.id == annotation.id }
         } catch {
-            // Silently fail
+            Log.error("Failed to delete annotation: \(error.localizedDescription)", category: Log.database)
         }
     }
     

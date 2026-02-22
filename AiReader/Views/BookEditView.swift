@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import os
 
 struct BookEditView: View {
     @Environment(\.dismiss) private var dismiss
@@ -74,9 +75,13 @@ struct BookEditView: View {
             }
             .onChange(of: selectedItem) { _, newItem in
                 Task {
-                    if let data = try? await newItem?.loadTransferable(type: Data.self),
-                       let image = UIImage(data: data) {
-                        selectedImage = image
+                    do {
+                        if let data = try await newItem?.loadTransferable(type: Data.self),
+                           let image = UIImage(data: data) {
+                            selectedImage = image
+                        }
+                    } catch {
+                        Log.error("Failed to load image from PhotosPicker: \(error.localizedDescription)")
                     }
                 }
             }

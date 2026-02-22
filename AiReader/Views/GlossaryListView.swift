@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import os
 
 struct GlossaryListView: View {
     let bookId: UUID
@@ -116,7 +117,11 @@ struct GlossaryListView: View {
     private func saveEdit() {
         guard let item = itemToEdit else { return }
         item.translation = editTranslation
-        try? modelContext.save()
+        do {
+            try modelContext.save()
+        } catch {
+            Log.error("Failed to save glossary edit: \(error.localizedDescription)", category: Log.database)
+        }
         Haptics.success()
     }
     
@@ -125,7 +130,11 @@ struct GlossaryListView: View {
             for index in offsets {
                 modelContext.delete(glossaryItems[index])
             }
-            try? modelContext.save()
+            do {
+                try modelContext.save()
+            } catch {
+                Log.error("Failed to save after deleting glossary items: \(error.localizedDescription)", category: Log.database)
+            }
         }
     }
 }

@@ -1,6 +1,7 @@
 import SwiftUI
 import Combine
 import SwiftData
+import os
 
 @MainActor
 class ReaderViewModel: ObservableObject {
@@ -90,6 +91,7 @@ class ReaderViewModel: ObservableObject {
         do {
             annotationHighlights = try service.buildHighlightMap(for: book.id)
         } catch {
+            Log.error("Failed to build highlight map: \(error.localizedDescription)", category: Log.database)
             annotationHighlights = [:]
         }
     }
