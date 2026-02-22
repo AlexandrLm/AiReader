@@ -97,6 +97,7 @@ class ReaderViewModel: ObservableObject {
     }
     
     func loadBook() async {
+        guard bookContent == nil else { return }
         guard let bookManager = bookManager else { return }
         isLoading = true
         

@@ -131,7 +131,7 @@ struct ReaderView: View {
         mainZStack(size: size)
             .navigationBarHidden(true)
             .statusBar(hidden: !viewModel.showControls)
-            .task { await performInitialLoad() }
+            .task(id: book.id) { await performInitialLoad() }
             .modifier(ReaderEventModifiers(
                 viewModel: viewModel,
                 translationManager: translationManager,
