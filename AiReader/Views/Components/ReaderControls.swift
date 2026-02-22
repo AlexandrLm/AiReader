@@ -115,7 +115,7 @@ struct ReaderControls: View {
     private var bottomBar: some View {
         VStack(spacing: 12) {
             VStack(spacing: 16) { // Increased spacing between pill and line
-                HStack(spacing: 24) { // Larger spacing
+                HStack(spacing: 16) {
                     controlButton(icon: "list.bullet", action: { viewModel.showTOC.toggle() })
                         .accessibilityLabel("Содержание")
                     
@@ -125,9 +125,9 @@ struct ReaderControls: View {
                     translationButton
                         .accessibilityLabel(viewModel.showTranslationMode ? "Выключить перевод" : "Включить перевод")
                 }
-                .padding(.horizontal, 24) // More horizontal padding
-                .padding(.vertical, 10) // Slightly thicker padding
-                .liquidGlass(cornerRadius: 30) // Larger corner radius matched with thicker padding
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .liquidGlass(cornerRadius: 26)
             }
             .padding(.bottom, 8) // Moved it lower (previously 20)
             
