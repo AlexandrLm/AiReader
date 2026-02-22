@@ -179,11 +179,8 @@ private extension AppearanceSettingsView {
                 // Font selection
                 fontSection
                 
-                // Font size
-                fontSizeSection
-                
-                // Spacing
-                spacingSection
+                // Dimensions (Font size & Spacing)
+                dimensionsSection
             }
             .padding(.horizontal)
             .padding(.vertical, 16)
@@ -202,131 +199,38 @@ private extension AppearanceSettingsView {
         }
     }
     
-    var fontSizeSection: some View {
-        SettingsCard(title: "Размер шрифта", icon: "textformat.size", theme: currentTheme) {
-            VStack(spacing: 14) {
-                // Stepper
-                HStack {
-                    Text("\(Int(fontSize)) pt")
-                        .font(.title2.weight(.semibold).monospacedDigit())
-                        .foregroundColor(currentTheme.textColor)
-                    
-                    Spacer()
-                    
-                    HStack(spacing: 12) {
-                        stepperButton(systemName: "minus", isDisabled: fontSize <= 12) {
-                            fontSize = max(12, fontSize - 1)
-                            Haptics.selection()
-                        }
-                        
-                        stepperButton(systemName: "plus", isDisabled: fontSize >= 48) {
-                            fontSize = min(48, fontSize + 1)
-                            Haptics.selection()
-                        }
-                    }
-                }
+    var dimensionsSection: some View {
+        SettingsCard(title: "Размер и Интервалы", icon: "slider.vertical.3", theme: currentTheme) {
+            HStack(spacing: 20) {
+                VerticalSlider(
+                    title: "Шрифт",
+                    value: $fontSize,
+                    range: 12...48,
+                    step: 1,
+                    theme: currentTheme,
+                    icon: "textformat.size"
+                )
                 
-                // Progress bar
-                GeometryReader { geo in
-                    let progress = (fontSize - 12) / (48 - 12)
-                    ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(currentTheme.textColor.opacity(0.08))
-                            .frame(height: 6)
-                        
-                        Capsule()
-                            .fill(LinearGradient(colors: [.blue.opacity(0.7), .blue], startPoint: .leading, endPoint: .trailing))
-                            .frame(width: geo.size.width * progress, height: 6)
-                    }
-                }
-                .frame(height: 6)
-                .animation(.spring(response: 0.3), value: fontSize)
+                VerticalSlider(
+                    title: "Строка",
+                    value: $lineSpacing,
+                    range: 0...20,
+                    step: 1,
+                    theme: currentTheme,
+                    icon: "line.3.horizontal"
+                )
                 
-                // Quick sizes
-                HStack(spacing: 0) {
-                    ForEach([14, 18, 22, 28, 36], id: \.self) { size in
-                        Button {
-                            withAnimation(.spring(response: 0.3)) {
-                                fontSize = Double(size)
-                            }
-                            Haptics.selection()
-                        } label: {
-                            Text("\(size)")
-                                .font(.caption.weight(Int(fontSize) == size ? .bold : .medium).monospacedDigit())
-                                .foregroundStyle(Int(fontSize) == size ? .blue : .secondary)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 8)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .background(currentTheme.textColor.opacity(0.08))
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VerticalSlider(
+                    title: "Абзац",
+                    value: $paragraphSpacing,
+                    range: 0...50,
+                    step: 2,
+                    theme: currentTheme,
+                    icon: "paragraphsign"
+                )
             }
+            .frame(height: 180)
         }
-    }
-    
-    var spacingSection: some View {
-        SettingsCard(title: "Интервалы", icon: "arrow.up.and.down.text.horizontal", theme: currentTheme) {
-            VStack(spacing: 16) {
-                // Line spacing
-                VStack(spacing: 10) {
-                    SettingsStepper(
-                        title: "Межстрочный",
-                        value: $lineSpacing,
-                        range: 0...20,
-                        step: 1,
-                        theme: currentTheme,
-                        icon: "text.alignleft"
-                    )
-                    
-                    // Visual indicator
-                    HStack(spacing: CGFloat(lineSpacing) * 0.4 + 2) {
-                        ForEach(0..<6, id: \.self) { _ in
-                            Capsule()
-                                .fill(Color.blue.opacity(0.4))
-                                .frame(height: 2)
-                        }
-                    }
-                    .animation(.spring(response: 0.3), value: lineSpacing)
-                }
-                
-                Divider()
-                
-                // Paragraph spacing
-                VStack(spacing: 10) {
-                    SettingsStepper(
-                        title: "Между абзацами",
-                        value: $paragraphSpacing,
-                        range: 0...50,
-                        step: 2,
-                        theme: currentTheme,
-                        icon: "paragraphsign"
-                    )
-                    
-                    // Visual indicator
-                    VStack(spacing: CGFloat(paragraphSpacing) * 0.15 + 2) {
-                        Capsule()
-                            .fill(Color.blue.opacity(0.4))
-                            .frame(height: 2)
-                        Capsule()
-                            .fill(Color.blue.opacity(0.25))
-                            .frame(height: 2)
-                    }
-                    .animation(.spring(response: 0.3), value: paragraphSpacing)
-                }
-            }
-        }
-    }
-    
-    private func stepperButton(systemName: String, isDisabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: 14, weight: .bold))
-        }
-        .buttonStyle(.bordered)
-        .buttonRepeatBehavior(.enabled)
-        .disabled(isDisabled)
     }
 }
 
@@ -628,62 +532,70 @@ struct SettingsCard<Content: View>: View {
     }
 }
 
-struct SettingsStepper: View {
+struct VerticalSlider: View {
     let title: String
     @Binding var value: Double
     var range: ClosedRange<Double>
     var step: Double
     let theme: ReaderTheme
-    var icon: String? = nil
+    var icon: String
     
     var body: some View {
-        HStack {
-            if let icon {
-                Image(systemName: icon)
-                    .foregroundColor(theme.secondaryTextColor)
-                    .frame(width: 22)
+        VStack(spacing: 12) {
+            GeometryReader { geo in
+                let progress = (value - range.lowerBound) / (range.upperBound - range.lowerBound)
+                
+                ZStack(alignment: .bottom) {
+                    // Background track
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(theme.textColor.opacity(0.06))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .strokeBorder(theme.textColor.opacity(0.05), lineWidth: 1)
+                        )
+                    
+                    // Filled track
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(theme.textColor.opacity(0.18))
+                        .frame(height: max(0, geo.size.height * progress))
+                    
+                    // Overlay text and icon
+                    VStack {
+                        Text("\(Int(value))")
+                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                            .foregroundColor(theme.textColor.opacity(0.9))
+                            .padding(.top, 16)
+                            
+                        Spacer()
+                        
+                        Image(systemName: icon)
+                            .font(.system(size: 20, weight: .medium))
+                            .foregroundColor(theme.textColor.opacity(0.7))
+                            .padding(.bottom, 16)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { gesture in
+                            let percent = 1.0 - (gesture.location.y / geo.size.height)
+                            let clampedPercent = max(0, min(1, percent))
+                            let exactValue = range.lowerBound + (range.upperBound - range.lowerBound) * clampedPercent
+                            
+                            let steppedValue = round(exactValue / step) * step
+                            
+                            if value != steppedValue {
+                                value = steppedValue
+                                Haptics.selection()
+                            }
+                        }
+                )
             }
             
             Text(title)
-                .font(.body)
-                .foregroundColor(theme.textColor)
-            
-            Spacer()
-            
-            HStack(spacing: 10) {
-                stepperButton(systemName: "minus", isDisabled: value <= range.lowerBound) {
-                    updateValue(-step)
-                }
-                
-                Text("\(Int(value))")
-                    .font(.body.monospacedDigit().weight(.semibold))
-                    .frame(width: 32)
-                    .multilineTextAlignment(.center)
-                
-                stepperButton(systemName: "plus", isDisabled: value >= range.upperBound) {
-                    updateValue(step)
-                }
-            }
+                .font(.caption2.weight(.medium))
+                .foregroundColor(theme.secondaryTextColor)
+                .lineLimit(1)
         }
-    }
-    
-    private func stepperButton(systemName: String, isDisabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: 12, weight: .bold))
-                .frame(width: 30, height: 30)
-                .background(theme.textColor.opacity(0.08))
-                .clipShape(Circle())
-        }
-        .buttonRepeatBehavior(.enabled)
-        .disabled(isDisabled)
-        .opacity(isDisabled ? 0.35 : 1)
-    }
-    
-    private func updateValue(_ delta: Double) {
-        let newValue = value + delta
-        guard range.contains(newValue) else { return }
-        value = newValue
-        Haptics.selection()
     }
 }
