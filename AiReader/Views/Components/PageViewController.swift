@@ -7,7 +7,12 @@ struct PageViewController: UIViewControllerRepresentable {
     @Binding var currentPageIndex: Int
     let theme: ReaderTheme
     var onTap: ((Int, UUID?) -> Void)?
+    var onTapFootnote: ((String) -> Void)?
     var onAddToGlossary: ((String) -> Void)?
+    var onTranslateSelection: ((String) -> Void)?
+    var onShareQuote: ((String) -> Void)?
+    var onHighlightSelection: ((String, AnnotationColor, UUID, Int, Int) -> Void)?
+    var onAddNote: ((String, UUID, Int, Int) -> Void)?
     var onHoldParagraph: ((UUID) -> Void)?
     var onReleaseParagraph: (() -> Void)?
     
@@ -132,7 +137,12 @@ struct PageViewController: UIViewControllerRepresentable {
             vc.sharedTextStorage = parent.sharedTextStorage
             vc.theme = parent.theme
             vc.onTap = parent.onTap
+            vc.onTapFootnote = parent.onTapFootnote
             vc.onAddToGlossary = parent.onAddToGlossary
+            vc.onTranslateSelection = parent.onTranslateSelection
+            vc.onShareQuote = parent.onShareQuote
+            vc.onHighlightSelection = parent.onHighlightSelection
+            vc.onAddNote = parent.onAddNote
             vc.onHoldParagraph = parent.onHoldParagraph
             vc.onReleaseParagraph = parent.onReleaseParagraph
             vcCache[index] = vc
@@ -158,7 +168,12 @@ struct PageViewController: UIViewControllerRepresentable {
                     vc.sharedTextStorage = parent.sharedTextStorage
                     vc.theme = parent.theme
                     vc.onTap = parent.onTap
+                    vc.onTapFootnote = parent.onTapFootnote
                     vc.onAddToGlossary = parent.onAddToGlossary
+                    vc.onTranslateSelection = parent.onTranslateSelection
+                    vc.onShareQuote = parent.onShareQuote
+                    vc.onHighlightSelection = parent.onHighlightSelection
+                    vc.onAddNote = parent.onAddNote
                     vc.onHoldParagraph = parent.onHoldParagraph
                     vc.onReleaseParagraph = parent.onReleaseParagraph
                     vcCache[adjacentIndex] = vc
@@ -256,7 +271,12 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
     var sharedTextStorage: NSTextStorage?
     var theme: ReaderTheme?
     var onTap: ((Int, UUID?) -> Void)?
+    var onTapFootnote: ((String) -> Void)?
     var onAddToGlossary: ((String) -> Void)?
+    var onTranslateSelection: ((String) -> Void)?
+    var onShareQuote: ((String) -> Void)?
+    var onHighlightSelection: ((String, AnnotationColor, UUID, Int, Int) -> Void)?
+    var onAddNote: ((String, UUID, Int, Int) -> Void)?
     var onHoldParagraph: ((UUID) -> Void)?
     var onReleaseParagraph: (() -> Void)?
     
@@ -299,6 +319,10 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
         tv.addGestureRecognizer(longPress)
         
         tv.onAddToGlossary = onAddToGlossary
+        tv.onCustomTranslate = onTranslateSelection
+        tv.onShareQuote = onShareQuote
+        tv.onHighlightSelection = onHighlightSelection
+        tv.onAddNote = onAddNote
         
         view.addSubview(tv)
         self.textView = tv
@@ -370,6 +394,12 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
             let globalIndex = page.range.location + location
             
             if globalIndex < storage.length {
+                // Check for footnote
+                if let footnoteId = storage.attribute(.footnoteId, at: globalIndex, effectiveRange: nil) as? String {
+                    onTapFootnote?(footnoteId)
+                    return
+                }
+                
                 let paragraphId = storage.attribute(
                     .paragraphId,
                     at: globalIndex,

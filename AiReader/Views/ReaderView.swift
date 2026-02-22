@@ -543,7 +543,12 @@ extension ReaderView {
             currentPageIndex: $viewModel.currentPageIndex,
             theme: theme,
             onTap: { _, paragraphId in handleTap(paragraphId: paragraphId) },
+            onTapFootnote: handleFootnoteTap,
             onAddToGlossary: handleAddToGlossary,
+            onTranslateSelection: handleTranslateSelection,
+            onShareQuote: handleShareQuote,
+            onHighlightSelection: handleHighlightSelection,
+            onAddNote: handleAddNote,
             onHoldParagraph: handleHoldParagraph,
             onReleaseParagraph: handleReleaseParagraph
         )
