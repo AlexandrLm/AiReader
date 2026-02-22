@@ -84,7 +84,7 @@ struct ChaptersView: View {
                                     }
                                 }
                             }
-                            .liquidGlass(cornerRadius: 24, highlightOpacity: 0.1)
+                            // Container background removed
                         }
                     }
                     .padding(.horizontal)
@@ -190,7 +190,12 @@ struct ChapterRow: View {
                             .stroke(theme.tintColor, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                             .animation(.spring(response: 0.5, dampingFraction: 0.8), value: progress)
+                    } else if progress >= 1 {
+                        // Fully read chapter gets a green background
+                        Circle()
+                            .fill(Color.green.opacity(0.15))
                     } else {
+                        // Unread and not current
                         Circle()
                             .fill(theme.textColor.opacity(0.05))
                     }
@@ -198,7 +203,7 @@ struct ChapterRow: View {
                     Text("\(chapterNumber)")
                         .font(.footnote.weight(isCurrent ? .bold : .medium))
                         .monospacedDigit()
-                        .foregroundColor(isCurrent ? theme.tintColor : theme.secondaryTextColor)
+                        .foregroundColor(isCurrent ? theme.tintColor : (progress >= 1 ? .green : theme.secondaryTextColor))
                 }
                 .frame(width: 38, height: 38)
                 
@@ -210,22 +215,8 @@ struct ChapterRow: View {
                         .lineLimit(2)
                     
                     HStack(spacing: 8) {
-                        if progress >= 1 && !isCurrent {
-                            HStack(spacing: 4) {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.caption)
-                                Text("Прочитано")
-                                    .font(.caption.bold())
-                            }
-                            .foregroundColor(.green.opacity(0.8)) // Keep green for done, but slightly muted
-                        }
-                        
-                        // Show dot separator if needed
-                        if (progress >= 1 && !isCurrent) && translationProgress > 0 {
-                            Text("•")
-                                .font(.caption2)
-                                .foregroundStyle(theme.secondaryTextColor)
-                        }
+                        // Progress line removed (handled by ring)
+                        // Read text removed (handled by green circle)
                         
                         // Translation progress indicator
                         if translationProgress > 0 {
