@@ -253,7 +253,11 @@ struct SearchView: View {
         
         searchTask = Task {
             // Небольшая задержка для debounce
-            try? await Task.sleep(nanoseconds: 150_000_000)
+            do {
+                try await Task.sleep(nanoseconds: 150_000_000)
+            } catch {
+                // Sleep cancelled, expected during search debounce
+            }
             
             guard !Task.isCancelled else { return }
             

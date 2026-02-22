@@ -280,9 +280,17 @@ struct ReaderView: View {
                 contentOpacity = 0
             }
             
-            try? await Task.sleep(nanoseconds: 150_000_000)
+            do {
+                try await Task.sleep(nanoseconds: 150_000_000)
+            } catch {
+                Log.error("Sleep interrupted: \(error.localizedDescription)")
+            }
             triggerRecalculate(forceRebuild: true)
-            try? await Task.sleep(nanoseconds: 100_000_000)
+            do {
+                try await Task.sleep(nanoseconds: 100_000_000)
+            } catch {
+                Log.error("Sleep interrupted: \(error.localizedDescription)")
+            }
             
             withAnimation(.easeIn(duration: 0.2)) {
                 contentOpacity = 1
@@ -383,7 +391,11 @@ private struct ReaderEventModifiers: ViewModifier {
         translationUpdateTask?.cancel()
         translationUpdateTask = Task { @MainActor in
             // P0 FIX: Increased debounce 100ms → 300ms to reduce layout thrashing
-            try? await Task.sleep(nanoseconds: 300_000_000)
+            do {
+                try await Task.sleep(nanoseconds: 300_000_000)
+            } catch {
+                // Expected when task is cancelled
+            }
             if !Task.isCancelled {
                 onUpdateTranslations()
             }
@@ -503,7 +515,11 @@ extension ReaderView {
     private func debouncedSettingsUpdate() {
         settingsUpdateTask?.cancel()
         settingsUpdateTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 300_000_000)
+            do {
+                try await Task.sleep(nanoseconds: 300_000_000)
+            } catch {
+                // Expected when task is cancelled
+            }
             guard !Task.isCancelled else { return }
             triggerRecalculate(forceRebuild: true)
         }
