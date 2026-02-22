@@ -561,6 +561,7 @@ extension ReaderView {
             contentInsets: ReaderTheme.defaultContentInsets,
             currentParagraphIndex: viewModel.currentVisibleIndex,
             paragraphRanges: viewModel.paragraphRanges,
+            updateVersion: viewModel.updateVersion,
             onScrollPositionChanged: handleScrollChange,
             navigationTarget: viewModel.scrollTarget,
             onTap: { _, paragraphId in handleTap(paragraphId: paragraphId) },

@@ -9,6 +9,7 @@ class PaginationController: ObservableObject {
     @Published var pages: [RenderPage] = []
     @Published var isPaginationCalculating = false
     @Published var paginationStatusMessage: String = ""
+    @Published var updateVersion: Int = 0
     
     @Published var unifiedTextStorage: NSTextStorage?
     @Published var paragraphRanges: [NSRange] = []
@@ -232,6 +233,7 @@ class PaginationController: ObservableObject {
             self.pages = newPages
             self.appliedTranslations = targetIDs
             self.appliedGlossary = glossary
+            self.updateVersion += 1
             onRestorePageIndex()
             return
         }
@@ -287,6 +289,7 @@ class PaginationController: ObservableObject {
         self.paragraphRanges = newRanges
         self.appliedTranslations = targetIDs
         self.appliedGlossary = glossary
+        self.updateVersion += 1
         
         if isPagedMode {
             self.pages = Array(self.pages)
@@ -345,6 +348,7 @@ class PaginationController: ObservableObject {
         )
         
         self.paragraphRanges = newRanges
+        self.updateVersion += 1
         
         if isPagedMode {
             let newPages = await textLayoutEngine.recalculatePages(
@@ -405,7 +409,13 @@ class PaginationController: ObservableObject {
             annotations: annotations
         )
         
+        self.annotations = annotations
         self.paragraphRanges = newRanges
+        self.updateVersion += 1
+        
+        if isPagedMode {
+            self.pages = Array(self.pages)
+        }
     }
     
     func findPageIndex(forParagraph paragraphIndex: Int) -> Int? {

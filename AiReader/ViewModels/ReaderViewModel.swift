@@ -50,6 +50,7 @@ class ReaderViewModel: ObservableObject {
     var paragraphRanges: [NSRange] { paginationController.paragraphRanges }
     var paragraphIndexMap: [UUID: Int] { paginationController.paragraphIndexMap }
     var pagedTextStorage: NSTextStorage? { paginationController.pagedTextStorage }
+    var updateVersion: Int { paginationController.updateVersion }
     
     // MARK: - Init
     

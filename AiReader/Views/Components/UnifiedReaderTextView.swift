@@ -13,6 +13,7 @@ struct UnifiedReaderTextView: UIViewRepresentable {
     let contentInsets: UIEdgeInsets
     let currentParagraphIndex: Int
     let paragraphRanges: [NSRange]
+    let updateVersion: Int
     var onScrollPositionChanged: ((Int) -> Void)?
     var navigationTarget: Int?
     var onTap: ((Int, UUID?) -> Void)?
@@ -40,6 +41,7 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         textView.attributedText = attributedText
         
         context.coordinator.lastTextLength = attributedText.length
+        context.coordinator.lastUpdateVersion = updateVersion
         
         textView.isPagingEnabled = false
         textView.alwaysBounceVertical = true
@@ -89,12 +91,15 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         }
         
         let newLength = attributedText.length
-        // Check if text object changed (new instance) or length changed
-        let textChanged = attributedText !== context.coordinator.lastAttributedText || newLength != context.coordinator.lastTextLength
+        // Check if text object changed (new instance), length changed, or update version changed
+        let textChanged = attributedText !== context.coordinator.lastAttributedText || 
+                          newLength != context.coordinator.lastTextLength ||
+                          updateVersion != context.coordinator.lastUpdateVersion
         
         if textChanged {
             context.coordinator.lastAttributedText = attributedText
             context.coordinator.lastTextLength = newLength
+            context.coordinator.lastUpdateVersion = updateVersion
             
             let textToUpdate = attributedText
             DispatchQueue.main.async {
@@ -164,6 +169,7 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         var parent: UnifiedReaderTextView
         var lastReportedIndex: Int = -1
         var lastTextLength: Int = 0
+        var lastUpdateVersion: Int = 0
         weak var lastAttributedText: NSAttributedString?
         var lastNavigationTarget: Int = -1
         
