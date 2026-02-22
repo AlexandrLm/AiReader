@@ -345,8 +345,8 @@ struct UserGuideView: View {
                         StoryHelper.FeatureCard(
                             icon: "bolt.fill",
                             color: .yellow,
-                            title: "Энергия",
-                            description: "1 единица ≈ 300 символов. Восстанавливается сама (+5 в час). Можно копить сколько угодно."
+                            title: "Энергия Ограничена?",
+                            description: "Для пользователей бесплатной версии энергия ограничена 100 единицами. Одна единица позволяет перевести примерно 300 символов текста."
                         )
                         
                         Divider()
@@ -354,10 +354,43 @@ struct UserGuideView: View {
                             .padding(.vertical, 16)
                         
                         StoryHelper.FeatureCard(
+                            icon: "arrow.clockwise",
+                            color: .green,
+                            title: "Восстановление",
+                            description: "Энергия восстанавливается сама: +5 единиц каждый час, но только до 50 единиц. Заходите чаще, чтобы использовать её!"
+                        )
+
+                        Divider()
+                            .padding(.leading, 76)
+                            .padding(.vertical, 16)
+                        
+                        StoryHelper.FeatureCard(
                             icon: "gift.fill",
                             color: .pink,
-                            title: "Бонусы",
-                            description: "Получайте +20 энергии ежедневно за вход или +50 за просмотр рекламы."
+                            title: "Ежедневный Бонус",
+                            description: "Заходите каждый день и получайте 20 единиц энергии 🎁. Заходите несколько дней подряд, и ваш бонус будет расти на +5 единиц за каждый день серии (до 5 дней) 🔥."
+                        )
+                        
+                        Divider()
+                            .padding(.leading, 76)
+                            .padding(.vertical, 16)
+                            
+                        StoryHelper.FeatureCard(
+                            icon: "play.tv.fill",
+                            color: .blue,
+                            title: "Реклама",
+                            description: "За просмотр короткого видео вы мгновенно получаете 50 единиц энергии. Это отличный способ продолжить чтение."
+                        )
+                        
+                        Divider()
+                            .padding(.leading, 76)
+                            .padding(.vertical, 16)
+                            
+                        StoryHelper.FeatureCard(
+                            icon: "building.columns.fill",
+                            color: .cyan,
+                            title: "Энергетический Банк",
+                            description: "Если у вас уже максимум энергии (100) и вы смотрите рекламу, энергия отправляется в Банк 🏦. Энергия из Банка также тратится на переводы и не έχει ограничений. Большой Банк даёт бонус +% к каждой просмотренной рекламе (вплоть до +10%)!"
                         )
                         
                         Divider()
@@ -368,7 +401,7 @@ struct UserGuideView: View {
                             icon: "crown.fill",
                             color: .purple,
                             title: "Rune Pro",
-                            description: "Никаких лимитов. Бесконечная энергия и лучшие модели искусственного интеллекта."
+                            description: "Хотите читать без остановок? В подписке Rune Pro энергия больше не нужна — переводите без ограничений и получайте доступ к лучшим AI-моделям."
                         )
                     }
                 }

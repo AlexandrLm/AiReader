@@ -43,7 +43,7 @@ struct EnergyBarView: View {
                     ZStack(alignment: .leading) {
                         // Background track
                         RoundedRectangle(cornerRadius: cornerRadius)
-                            .fill(Color.gray.opacity(0.2))
+                            .fill(Color(UIColor.tertiarySystemFill))
                         
                         // Energy fill with gradient
                         RoundedRectangle(cornerRadius: cornerRadius)
@@ -124,64 +124,37 @@ struct EnergyBarView: View {
     }
     
     private var streakBadge: some View {
-        HStack(spacing: 1) {
-            Text("🔥")
+        HStack(spacing: 2) {
+            Image(systemName: "flame.fill")
                 .font(.system(size: 8))
+                .foregroundColor(.primary)
             Text("\(energyManager.currentStreak)")
                 .font(.system(size: 8, weight: .bold, design: .rounded))
-                .foregroundColor(.white)
+                .foregroundColor(.primary)
         }
-        .padding(.horizontal, 4)
-        .padding(.vertical, 2)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
         .background(
             Capsule()
-                .fill(
-                    LinearGradient(
-                        colors: [.orange, .red],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
+                .fill(Color(UIColor.secondarySystemFill))
         )
     }
     
     /// Bank indicator showing accumulated energy in reserve
     private var bankIndicator: some View {
         HStack(spacing: 2) {
-            Text(energyManager.bankLevel.icon)
-                .font(.system(size: 10))
+            Image(systemName: "building.columns.fill")
+                .font(.system(size: 8))
+                .foregroundColor(.primary)
             Text("\(Int(energyManager.energyBank))")
                 .font(.system(size: 9, weight: .bold, design: .rounded))
-                .foregroundColor(Color(hex: energyManager.bankLevel.primaryColor))
+                .foregroundColor(.primary)
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 3)
         .background(
             Capsule()
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color(hex: energyManager.bankLevel.primaryColor).opacity(0.3),
-                            Color(hex: energyManager.bankLevel.secondaryColor).opacity(0.3)
-                        ],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
-                .overlay(
-                    Capsule()
-                        .stroke(
-                            LinearGradient(
-                                colors: [
-                                    Color(hex: energyManager.bankLevel.primaryColor),
-                                    Color(hex: energyManager.bankLevel.secondaryColor)
-                                ],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            ),
-                            lineWidth: 1
-                        )
-                )
+                .fill(Color(UIColor.secondarySystemFill))
         )
     }
     
@@ -206,15 +179,16 @@ struct EnergyBarView: View {
             claimDailyBonus()
         } label: {
             HStack(spacing: 4) {
-                Text("🎁")
+                Image(systemName: "gift.fill")
+                    .font(.caption2)
                 Text("Бонус")
                     .fontWeight(.bold)
             }
             .font(.caption2)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(Color.orange.gradient)
-            .foregroundColor(.white)
+            .background(Color.primary)
+            .foregroundColor(Color(UIColor.systemBackground))
             .clipShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -235,8 +209,8 @@ struct EnergyBarView: View {
             .font(.caption2.bold())
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(energyManager.currentEnergy >= AppConfiguration.Ads.maxEnergy - 10 ? Color.blue.gradient : Color.green.gradient)
-            .foregroundColor(.white)
+            .background(Color(UIColor.secondarySystemFill))
+            .foregroundColor(.primary)
             .clipShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -249,11 +223,11 @@ struct EnergyBarView: View {
             
             if energyManager.energyBank > 0 {
                 HStack(spacing: 4) {
-                    Text(energyManager.bankLevel.icon)
+                    Image(systemName: "building.columns.fill")
                         .font(.caption2)
                     Text("Банк: \(Int(energyManager.energyBank))")
                         .font(.caption2)
-                        .foregroundColor(Color(hex: energyManager.bankLevel.primaryColor))
+                        .foregroundColor(.primary)
                 }
             }
             
@@ -281,9 +255,9 @@ struct EnergyBarView: View {
             .fill(
                 LinearGradient(
                     colors: [
-                        Color.white.opacity(0),
-                        Color.white.opacity(0.6),
-                        Color.white.opacity(0)
+                        Color.primary.opacity(0),
+                        Color.primary.opacity(0.4),
+                        Color.primary.opacity(0)
                     ],
                     startPoint: .leading,
                     endPoint: .trailing
@@ -298,33 +272,23 @@ struct EnergyBarView: View {
     // MARK: - Computed Properties
     
     private var energyGradient: LinearGradient {
-        let colors: [Color]
-        
-        switch energyManager.energyColor {
-        case .critical:
-            colors = [Color(hex: "#FF4444"), Color(hex: "#CC0000")]
-        case .warning:
-            colors = [Color(hex: "#FFB800"), Color(hex: "#CC9500")]
-        case .good:
-            colors = [Color(hex: "#44DD44"), Color(hex: "#22AA22")]
-        case .pro:
-            colors = [Color(hex: "#9D4EDD"), Color(hex: "#7B2CBF")]
-        }
-        
-        return LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)
+        return LinearGradient(
+            colors: [Color.primary.opacity(0.6), Color.primary],
+            startPoint: .leading,
+            endPoint: .trailing
+        )
     }
     
     private var iconGradient: LinearGradient {
-        energyGradient
+        return LinearGradient(
+            colors: [Color.primary.opacity(0.8), Color.primary],
+            startPoint: .top,
+            endPoint: .bottom
+        )
     }
     
     private var textColor: Color {
-        switch energyManager.energyColor {
-        case .critical: return Color(hex: "#FF4444")
-        case .warning: return Color(hex: "#CC9500")
-        case .good: return Color(hex: "#22AA22")
-        case .pro: return Color(hex: "#9D4EDD")
-        }
+        return .primary
     }
     
     private func fillWidth(for totalWidth: CGFloat) -> CGFloat {
