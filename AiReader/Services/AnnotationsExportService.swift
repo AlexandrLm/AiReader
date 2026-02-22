@@ -72,149 +72,200 @@ class AnnotationsExportService {
     ) -> URL? {
         let pageWidth: CGFloat = 595.0  // A4
         let pageHeight: CGFloat = 842.0
-        let margin: CGFloat = 60.0
+        let margin: CGFloat = 70.0 // More generous margins
         let contentWidth = pageWidth - margin * 2
         
         let dateFormatter = DateFormatter()
-        dateFormatter.dateStyle = .medium
+        dateFormatter.dateStyle = .long
         dateFormatter.timeStyle = .short
         dateFormatter.locale = Locale(identifier: "ru_RU")
         
-        // Grouping logic
         let grouped = groupAnnotations(annotations, chapters: chapters, paragraphIndexMap: paragraphIndexMap)
         
-        // Fonts
-        let headerFont = UIFont.systemFont(ofSize: 26, weight: .black)
-        let authorFont = UIFont.systemFont(ofSize: 14, weight: .medium)
-        let chapterFont = UIFont.systemFont(ofSize: 12, weight: .bold)
-        let noteFont = UIFont.systemFont(ofSize: 12, weight: .bold)
+        // --- PREMIUM FONTS ---
+        let titleFont = UIFont(name: "Palatino-Bold", size: 28) ?? UIFont.systemFont(ofSize: 28, weight: .bold)
+        let authorFont = UIFont(name: "Palatino-Italic", size: 16) ?? UIFont.italicSystemFont(ofSize: 16)
+        let statsFont = UIFont.systemFont(ofSize: 10, weight: .bold)
+        let chapterFont = UIFont.systemFont(ofSize: 13, weight: .black)
+        let noteFont = UIFont.systemFont(ofSize: 12, weight: .semibold)
         let quoteFont = UIFont(name: "Georgia-Italic", size: 11) ?? UIFont.italicSystemFont(ofSize: 11)
         let dateFont = UIFont.monospacedDigitSystemFont(ofSize: 8, weight: .medium)
-        let pageNumFont = UIFont.systemFont(ofSize: 9, weight: .regular)
+        let footerFont = UIFont.systemFont(ofSize: 8, weight: .semibold)
         
         let pdfRenderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: pageWidth, height: pageHeight))
         
         let data = pdfRenderer.pdfData { context in
             var pageCount = 0
             
-            func startNewPage() {
+            func startNewPage(isFirst: Bool = false) {
                 context.beginPage()
                 pageCount += 1
-                drawPageNumber(pageCount)
+                drawFooter(pageCount)
+                if !isFirst {
+                    drawTopHeader(bookTitle)
+                }
             }
             
-            func drawPageNumber(_ num: Int) {
-                let pageStr = "Страница \(num)"
-                let attrs: [NSAttributedString.Key: Any] = [.font: pageNumFont, .foregroundColor: UIColor.lightGray]
-                let size = (pageStr as NSString).size(withAttributes: attrs)
-                pageStr.draw(at: CGPoint(x: (pageWidth - size.width) / 2, y: pageHeight - 40), withAttributes: attrs)
+            func drawFooter(_ num: Int) {
+                // Page number
+                let pageStr = "\(num)"
+                let pAttrs: [NSAttributedString.Key: Any] = [.font: statsFont, .foregroundColor: UIColor.systemGray3]
+                let pSize = (pageStr as NSString).size(withAttributes: pAttrs)
+                pageStr.draw(at: CGPoint(x: (pageWidth - pSize.width) / 2, y: pageHeight - 45), withAttributes: pAttrs)
+                
+                // AiReader Branding
+                let brandStr = "AiReader • Ваш читательский дневник"
+                let bAttrs: [NSAttributedString.Key: Any] = [
+                    .font: footerFont,
+                    .foregroundColor: UIColor.systemGray4,
+                    .kern: 1.0
+                ]
+                let bSize = (brandStr as NSString).size(withAttributes: bAttrs)
+                brandStr.draw(at: CGPoint(x: margin, y: pageHeight - 45), withAttributes: bAttrs)
             }
             
-            startNewPage()
-            var yOffset: CGFloat = margin + 20
+            func drawTopHeader(_ title: String) {
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: UIFont.systemFont(ofSize: 8, weight: .bold),
+                    .foregroundColor: UIColor.systemGray5,
+                    .kern: 0.5
+                ]
+                let truncatedTitle = title.count > 40 ? String(title.prefix(40)) + "..." : title
+                truncatedTitle.uppercased().draw(at: CGPoint(x: margin, y: margin - 35), withAttributes: attrs)
+                
+                let line = UIBezierPath()
+                line.move(to: CGPoint(x: margin, y: margin - 22))
+                line.addLine(to: CGPoint(x: pageWidth - margin, y: margin - 22))
+                UIColor.systemGray6.setStroke()
+                line.lineWidth = 0.5
+                line.stroke()
+            }
             
-            // --- HEADER ---
-            let titleAttrs: [NSAttributedString.Key: Any] = [.font: headerFont, .foregroundColor: UIColor.black]
+            startNewPage(isFirst: true)
+            var yOffset: CGFloat = margin + 40
+            
+            // --- LUXURY COVER SECTION ---
+            let titleAttrs: [NSAttributedString.Key: Any] = [
+                .font: titleFont,
+                .foregroundColor: UIColor.black,
+                .paragraphStyle: {
+                    let s = NSMutableParagraphStyle()
+                    s.alignment = .center
+                    return s
+                }()
+            ]
             let titleRect = (bookTitle as NSString).boundingRect(with: CGSize(width: contentWidth, height: 200), options: .usesLineFragmentOrigin, attributes: titleAttrs, context: nil)
             bookTitle.draw(in: CGRect(x: margin, y: yOffset, width: contentWidth, height: titleRect.height), withAttributes: titleAttrs)
-            yOffset += titleRect.height + 6
+            yOffset += titleRect.height + 12
             
-            let authorAttrs: [NSAttributedString.Key: Any] = [.font: authorFont, .foregroundColor: UIColor.systemGray]
-            bookAuthor.draw(at: CGPoint(x: margin, y: yOffset), withAttributes: authorAttrs)
+            let authorAttrs: [NSAttributedString.Key: Any] = [
+                .font: authorFont,
+                .foregroundColor: UIColor.systemGray,
+                .paragraphStyle: {
+                    let s = NSMutableParagraphStyle()
+                    s.alignment = .center
+                    return s
+                }()
+            ]
+            bookAuthor.draw(in: CGRect(x: margin, y: yOffset, width: contentWidth, height: 25), withAttributes: authorAttrs)
+            yOffset += 45
             
-            yOffset += 30
-            let linePath = UIBezierPath()
-            linePath.move(to: CGPoint(x: margin, y: yOffset))
-            linePath.addLine(to: CGPoint(x: pageWidth - margin, y: yOffset))
-            UIColor.systemGray6.setStroke()
-            linePath.lineWidth = 1
-            linePath.stroke()
+            // Stats summary chip
+            let notesCount = annotations.filter { $0.type == .note }.count
+            let highlightsCount = annotations.filter { $0.type == .highlight }.count
+            let statsStr = "\(notesCount) ЗАМЕТОК • \(highlightsCount) ВЫДЕЛЕНИЙ".uppercased()
+            let sAttrs: [NSAttributedString.Key: Any] = [
+                .font: statsFont,
+                .foregroundColor: UIColor.white,
+                .kern: 1.5
+            ]
+            let sSize = (statsStr as NSString).size(withAttributes: sAttrs)
+            let chipRect = CGRect(x: (pageWidth - sSize.width - 30) / 2, y: yOffset, width: sSize.width + 30, height: 24)
+            UIColor.black.setFill()
+            UIBezierPath(roundedRect: chipRect, cornerRadius: 12).fill()
+            statsStr.draw(at: CGPoint(x: chipRect.midX - sSize.width / 2, y: chipRect.midY - sSize.height / 2), withAttributes: sAttrs)
+            yOffset += 60
             
-            yOffset += 40
-            
-            // --- CONTENT ---
+            // --- MAIN CONTENT ---
             for group in grouped {
-                // Chapter Separator
-                if yOffset > pageHeight - 120 {
+                // Ensure room for Chapter Header + at least one card
+                if yOffset > pageHeight - 150 {
                     startNewPage()
-                    yOffset = margin
+                    yOffset = margin + 20
                 }
                 
-                // Chapter Label
+                // Chapter Section
                 let chapStr = group.chapterTitle.uppercased()
                 let chapAttrs: [NSAttributedString.Key: Any] = [
                     .font: chapterFont,
-                    .foregroundColor: UIColor.systemGray,
-                    .kern: 1.2
+                    .foregroundColor: UIColor.black,
+                    .kern: 2.0
                 ]
                 chapStr.draw(at: CGPoint(x: margin, y: yOffset), withAttributes: chapAttrs)
                 
-                let underline = UIBezierPath()
-                underline.move(to: CGPoint(x: margin, y: yOffset + 18))
-                underline.addLine(to: CGPoint(x: margin + 30, y: yOffset + 18))
-                UIColor.systemGray4.setStroke()
-                underline.lineWidth = 2
-                underline.stroke()
+                let separator = UIBezierPath()
+                separator.move(to: CGPoint(x: margin, y: yOffset + 20))
+                separator.addLine(to: CGPoint(x: margin + 40, y: yOffset + 20))
+                UIColor.black.setStroke()
+                separator.lineWidth = 3
+                separator.stroke()
                 
-                yOffset += 45
+                yOffset += 50
                 
                 for ann in group.annotations {
                     let annColor = UIColor(ann.color.color)
-                    
-                    // Calculate heights
                     let noteText = ann.note ?? ""
                     let hasNote = !noteText.isEmpty
                     let quoteText = hasNote ? "«\(ann.text)»" : ann.text
                     
-                    let noteAttrs: [NSAttributedString.Key: Any] = [.font: noteFont, .foregroundColor: UIColor.black]
-                    let quoteAttrs: [NSAttributedString.Key: Any] = [.font: quoteFont, .foregroundColor: UIColor.darkGray]
+                    let nAttrs: [NSAttributedString.Key: Any] = [.font: noteFont, .foregroundColor: UIColor.black]
+                    let qAttrs: [NSAttributedString.Key: Any] = [.font: quoteFont, .foregroundColor: UIColor.darkGray]
                     
-                    let noteRect = (noteText as NSString).boundingRect(with: CGSize(width: contentWidth - 24, height: 1000), options: .usesLineFragmentOrigin, attributes: noteAttrs, context: nil)
-                    let quoteRect = (quoteText as NSString).boundingRect(with: CGSize(width: contentWidth - 24, height: 1000), options: .usesLineFragmentOrigin, attributes: quoteAttrs, context: nil)
+                    let nRect = (noteText as NSString).boundingRect(with: CGSize(width: contentWidth - 30, height: 1000), options: .usesLineFragmentOrigin, attributes: nAttrs, context: nil)
+                    let qRect = (quoteText as NSString).boundingRect(with: CGSize(width: contentWidth - 30, height: 1000), options: .usesLineFragmentOrigin, attributes: qAttrs, context: nil)
                     
-                    let itemHeight = (hasNote ? noteRect.height + 8 : 0) + quoteRect.height + 40 // + padding
+                    let itemHeight = (hasNote ? nRect.height + 10 : 0) + qRect.height + 45
                     
                     if yOffset + itemHeight > pageHeight - 80 {
                         startNewPage()
-                        yOffset = margin
+                        yOffset = margin + 20
                     }
                     
-                    let startY = yOffset
+                    let cardStartY = yOffset
                     
-                    // Background & Border
-                    let bgRect = CGRect(x: margin, y: yOffset, width: contentWidth, height: itemHeight - 15)
-                    let path = UIBezierPath(roundedRect: bgRect, cornerRadius: 8)
-                    annColor.withAlphaComponent(0.04).setFill()
-                    path.fill()
-                    
-                    // Side bar
-                    let barRect = CGRect(x: margin, y: yOffset + 8, width: 4, height: bgRect.height - 16)
-                    UIBezierPath(roundedRect: barRect, cornerRadius: 2).fill(with: .normal, alpha: 1.0)
+                    // Side accent bar
+                    let barRect = CGRect(x: margin, y: yOffset, width: 3, height: itemHeight - 20)
                     annColor.setFill()
-                    UIBezierPath(roundedRect: barRect, cornerRadius: 2).fill()
+                    UIBezierPath(rect: barRect).fill()
                     
-                    yOffset += 12
+                    yOffset += 5
                     
                     if hasNote {
-                        (noteText as NSString).draw(in: CGRect(x: margin + 14, y: yOffset, width: contentWidth - 24, height: noteRect.height), withAttributes: noteAttrs)
-                        yOffset += noteRect.height + 8
+                        (noteText as NSString).draw(in: CGRect(x: margin + 18, y: yOffset, width: contentWidth - 30, height: nRect.height), withAttributes: nAttrs)
+                        yOffset += nRect.height + 10
                     }
                     
-                    (quoteText as NSString).draw(in: CGRect(x: margin + 14, y: yOffset, width: contentWidth - 24, height: quoteRect.height), withAttributes: quoteAttrs)
-                    yOffset += quoteRect.height + 10
+                    (quoteText as NSString).draw(in: CGRect(x: margin + 18, y: yOffset, width: contentWidth - 30, height: qRect.height), withAttributes: qAttrs)
+                    yOffset += qRect.height + 12
                     
-                    // Date
-                    let dateStr = dateFormatter.string(from: ann.createdAt).uppercased()
-                    let dAttrs: [NSAttributedString.Key: Any] = [.font: dateFont, .foregroundColor: UIColor.systemGray2]
-                    dateStr.draw(at: CGPoint(x: margin + 14, y: yOffset), withAttributes: dAttrs)
+                    // Date & Type Info
+                    let typeStr = ann.type == .note ? "ЗАМЕТКА" : "ВЫДЕЛЕНИЕ"
+                    let dateStr = "\(typeStr) • \(dateFormatter.string(from: ann.createdAt).uppercased())"
+                    let dAttrs: [NSAttributedString.Key: Any] = [
+                        .font: dateFont,
+                        .foregroundColor: UIColor.systemGray2,
+                        .kern: 0.5
+                    ]
+                    dateStr.draw(at: CGPoint(x: margin + 18, y: yOffset), withAttributes: dAttrs)
                     
-                    yOffset = startY + itemHeight
+                    yOffset = cardStartY + itemHeight
                 }
-                yOffset += 10
+                yOffset += 20
             }
         }
         
-        let fileName = "Заметки — \(bookTitle).pdf"
+        let safeTitle = bookTitle.components(separatedBy: CharacterSet.alphanumerics.inverted).joined(separator: " ")
+        let fileName = "AiReader — \(safeTitle).pdf"
         let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
         
         do {
