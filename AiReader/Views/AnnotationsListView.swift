@@ -119,21 +119,12 @@ struct AnnotationsListView: View {
     
     private var annotationsList: some View {
         ScrollView {
-            LazyVStack(spacing: 20, pinnedViews: [.sectionHeaders]) {
+            LazyVStack(spacing: 12, pinnedViews: [.sectionHeaders]) {
                 ForEach(groupedAnnotations, id: \.chapter.id) { group in
                     Section {
-                        VStack(spacing: 0) {
-                            ForEach(group.annotations, id: \.id) { annotation in
-                                annotationRow(annotation)
-                                
-                                if annotation.id != group.annotations.last?.id {
-                                    Divider()
-                                        .padding(.leading, 16)
-                                        .opacity(0.1)
-                                }
-                            }
+                        ForEach(group.annotations, id: \.id) { annotation in
+                            annotationRow(annotation)
                         }
-                        .liquidGlass(cornerRadius: 24, highlightOpacity: 0.1)
                     } header: {
                         chapterHeader(group.chapter.title)
                     }
@@ -162,7 +153,7 @@ struct AnnotationsListView: View {
             Spacer()
         }
         .padding(.vertical, 8)
-        .background(theme.backgroundColor.opacity(0.8))
+        .background(theme.backgroundColor)
     }
     
     private var colorFilterBar: some View {
