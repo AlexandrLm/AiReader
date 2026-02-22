@@ -6,12 +6,15 @@ struct AnnotationsListView: View {
     let bookTitle: String
     let bookAuthor: String
     let chapters: [Chapter]
+    let paragraphIndexMap: [UUID: Int]
     let theme: ReaderTheme
     var onNavigateToParagraph: ((UUID) -> Void)?
     var onDismiss: (() -> Void)?
     
     @Environment(\.modelContext) private var modelContext
     @State private var annotations: [SDAnnotation] = []
+    @State private var searchText = ""
+    @State private var selectedColor: AnnotationColor? = nil
     @State private var exportedFileURL: URL?
     @State private var showShareSheet = false
     
@@ -29,16 +32,26 @@ struct AnnotationsListView: View {
                 )
                 .ignoresSafeArea()
                 
-                Group {
-                    if annotations.isEmpty {
-                        emptyState
-                    } else {
-                        annotationsList
+                VStack(spacing: 0) {
+                    if !annotations.isEmpty {
+                        colorFilterBar
+                            .padding(.vertical, 8)
+                    }
+                    
+                    Group {
+                        if annotations.isEmpty {
+                            emptyState
+                        } else if filteredAnnotations.isEmpty {
+                            noResultsState
+                        } else {
+                            annotationsList
+                        }
                     }
                 }
             }
             .navigationTitle("Заметки")
             .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $searchText, prompt: "Поиск в заметках...")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(action: { onDismiss?() }) {
@@ -106,15 +119,156 @@ struct AnnotationsListView: View {
     
     private var annotationsList: some View {
         ScrollView {
-            LazyVStack(spacing: 12) {
-                ForEach(annotations, id: \.id) { annotation in
-                    annotationRow(annotation)
+            LazyVStack(spacing: 20, pinnedViews: [.sectionHeaders]) {
+                ForEach(groupedAnnotations, id: \.chapter.id) { group in
+                    Section {
+                        VStack(spacing: 0) {
+                            ForEach(group.annotations, id: \.id) { annotation in
+                                annotationRow(annotation)
+                                
+                                if annotation.id != group.annotations.last?.id {
+                                    Divider()
+                                        .padding(.leading, 16)
+                                        .opacity(0.1)
+                                }
+                            }
+                        }
+                        .liquidGlass(cornerRadius: 24, highlightOpacity: 0.1)
+                    } header: {
+                        chapterHeader(group.chapter.title)
+                    }
                 }
             }
             .padding(.horizontal)
-            .padding(.vertical, 8)
+            .padding(.bottom, 24)
         }
         .scrollContentBackground(.hidden)
+    }
+    
+    private func chapterHeader(_ title: String) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(.caption, design: .rounded))
+                .fontWeight(.bold)
+                .textCase(.uppercase)
+                .foregroundStyle(theme.secondaryTextColor)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background {
+                    Capsule()
+                        .fill(theme.backgroundColor)
+                        .shadow(color: .black.opacity(0.05), radius: 5, y: 2)
+                }
+            Spacer()
+        }
+        .padding(.vertical, 8)
+        .background(theme.backgroundColor.opacity(0.8))
+    }
+    
+    private var colorFilterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                // "All" button
+                Button {
+                    withAnimation { selectedColor = nil }
+                } label: {
+                    Text("Все")
+                        .font(.system(.caption, design: .rounded))
+                        .fontWeight(.bold)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(
+                            Capsule()
+                                .fill(selectedColor == nil ? theme.tintColor.opacity(0.15) : theme.textColor.opacity(0.05))
+                        )
+                        .foregroundStyle(selectedColor == nil ? theme.tintColor : theme.secondaryTextColor)
+                }
+                .buttonStyle(.plain)
+                
+                ForEach(AnnotationColor.allCases, id: \.self) { color in
+                    Button {
+                        withAnimation {
+                            if selectedColor == color {
+                                selectedColor = nil
+                            } else {
+                                selectedColor = color
+                            }
+                        }
+                    } label: {
+                        Circle()
+                            .fill(color.color)
+                            .frame(width: 24, height: 24)
+                            .overlay {
+                                if selectedColor == color {
+                                    Circle()
+                                        .stroke(theme.textColor, lineWidth: 2)
+                                        .frame(width: 30, height: 30)
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .frame(width: 32, height: 32)
+                }
+            }
+            .padding(.horizontal)
+        }
+    }
+    
+    private var noResultsState: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 40))
+                .foregroundStyle(theme.secondaryTextColor.opacity(0.5))
+            Text("Ничего не найдено")
+                .font(.headline)
+                .foregroundColor(theme.secondaryTextColor)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 60)
+    }
+    
+    // MARK: - Filter & Group Logic
+    
+    private var filteredAnnotations: [SDAnnotation] {
+        annotations.filter { annotation in
+            let matchesSearch = searchText.isEmpty || 
+                annotation.text.localizedCaseInsensitiveContains(searchText) ||
+                (annotation.note?.localizedCaseInsensitiveContains(searchText) ?? false)
+            
+            let matchesColor = selectedColor == nil || annotation.color == selectedColor
+            
+            return matchesSearch && matchesColor
+        }
+    }
+    
+    private struct AnnotationGroup {
+        let chapter: Chapter
+        var annotations: [SDAnnotation]
+    }
+    
+    private var groupedAnnotations: [AnnotationGroup] {
+        let filtered = filteredAnnotations
+        guard !filtered.isEmpty else { return [] }
+        
+        var groups: [AnnotationGroup] = []
+        
+        // Find chapter for each annotation
+        for annotation in filtered {
+            guard let index = paragraphIndexMap[annotation.paragraphId] else { continue }
+            
+            // Find the best matching chapter
+            let bestChapter = chapters.last { $0.startIndex <= index } ?? 
+                chapters.first ?? Chapter(title: "Начало", startIndex: 0)
+            
+            if let groupIndex = groups.firstIndex(where: { $0.chapter.id == bestChapter.id }) {
+                groups[groupIndex].annotations.append(annotation)
+            } else {
+                groups.append(AnnotationGroup(chapter: bestChapter, annotations: [annotation]))
+            }
+        }
+        
+        // Sort groups by chapter startIndex
+        return groups.sorted { $0.chapter.startIndex < $1.chapter.startIndex }
     }
     
     private func annotationRow(_ annotation: SDAnnotation) -> some View {
@@ -127,47 +281,56 @@ struct AnnotationsListView: View {
             }
         } label: {
             HStack(alignment: .top, spacing: 16) {
-                // Color bar
+                // Color indicator
                 RoundedRectangle(cornerRadius: 2)
                     .fill(annotation.color.color)
                     .frame(width: 4)
                     .padding(.vertical, 4)
                 
-                VStack(alignment: .leading, spacing: 8) {
-                    // Highlighted text
-                    Text(annotation.text)
-                        .font(.system(.subheadline, design: .serif))
-                        .foregroundStyle(theme.textColor)
-                        .lineLimit(4)
-                        .multilineTextAlignment(.leading)
-                    
-                    // Note text
+                VStack(alignment: .leading, spacing: 10) {
                     if let note = annotation.note, !note.isEmpty {
-                        HStack(alignment: .top, spacing: 6) {
-                            Image(systemName: "note.text")
-                                .font(.caption2)
-                                .foregroundStyle(theme.secondaryTextColor)
-                            Text(note)
-                                .font(.caption)
-                                .foregroundStyle(theme.secondaryTextColor)
-                                .lineLimit(3)
-                        }
-                        .padding(.top, 2)
+                        // User's note (Primary)
+                        Text(note)
+                            .font(.body)
+                            .fontWeight(.medium)
+                            .foregroundStyle(theme.textColor)
+                            .lineLimit(5)
+                            .multilineTextAlignment(.leading)
+                        
+                        // Quoted book text (Secondary)
+                        Text("\"\(annotation.text)\"")
+                            .font(.system(.subheadline, design: .serif))
+                            .italic()
+                            .foregroundStyle(theme.secondaryTextColor)
+                            .lineLimit(3)
+                            .padding(.leading, 12)
+                            .overlay(alignment: .leading) {
+                                Rectangle()
+                                    .fill(theme.secondaryTextColor.opacity(0.2))
+                                    .frame(width: 2)
+                                    .padding(.vertical, 2)
+                            }
+                    } else {
+                        // Highlight only
+                        Text(annotation.text)
+                            .font(.system(.subheadline, design: .serif))
+                            .foregroundStyle(theme.textColor)
+                            .lineLimit(8)
+                            .multilineTextAlignment(.leading)
                     }
                     
-                    // Date
-                    Text(annotation.createdAt, format: .dateTime.day().month().year())
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .foregroundStyle(theme.secondaryTextColor.opacity(0.6))
-                        .padding(.top, 4)
+                    HStack {
+                        Text(annotation.createdAt, format: .dateTime.day().month().year().hour().minute())
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .foregroundStyle(theme.secondaryTextColor.opacity(0.6))
+                        
+                        Spacer()
+                        
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(theme.secondaryTextColor.opacity(0.4))
+                    }
                 }
-                
-                Spacer()
-                
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(theme.secondaryTextColor.opacity(0.4))
-                    .padding(.top, 4)
             }
             .padding(16)
             .background {

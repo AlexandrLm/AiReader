@@ -230,6 +230,7 @@ struct ReaderView: View {
                 bookTitle: book.title,
                 bookAuthor: book.author,
                 chapters: viewModel.bookContent?.chapters ?? [],
+                paragraphIndexMap: viewModel.paragraphIndexMap,
                 theme: theme,
                 onNavigateToParagraph: { paragraphId in
                     if let idx = viewModel.paragraphIndexMap[paragraphId] {
