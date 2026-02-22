@@ -90,27 +90,6 @@ struct ReaderControls: View {
                         .frame(width: 44, height: 44)
                 }
                 .liquidGlass(cornerRadius: 22, highlightOpacity: 0.3)
-                
-                HStack(spacing: 8) {
-                    Image(systemName: "book.fill")
-                        .font(.caption)
-                    
-                    if isPagedMode && !viewModel.pages.isEmpty {
-                        Text("\(viewModel.currentPageIndex + 1) / \(viewModel.pages.count)")
-                            .font(.caption.monospacedDigit())
-                            .fontWeight(.semibold)
-                    } else {
-                        let progress = calculateProgress()
-                        Text("\(Int(progress * 100))%")
-                            .font(.caption.monospacedDigit())
-                            .fontWeight(.semibold)
-                    }
-                }
-                .foregroundColor(theme.textColor.opacity(0.8))
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .liquidGlass(cornerRadius: 20, highlightOpacity: 0.1)
-                .accessibilityLabel(isPagedMode && !viewModel.pages.isEmpty ? "Страница \(viewModel.currentPageIndex + 1) из \(viewModel.pages.count)" : "Прогресс чтения \(Int(calculateProgress() * 100)) процентов")
             }
             .padding(.horizontal)
         }
@@ -124,33 +103,61 @@ struct ReaderControls: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.95)))
             }
             
-            HStack(spacing: 12) {
-                controlButton(icon: "list.bullet", action: { viewModel.showTOC.toggle() })
-                    .accessibilityLabel("Содержание")
+            VStack(spacing: 12) {
+                // Thin progress line above the capsule
+                GeometryReader { geo in
+                    Rectangle()
+                        .fill(theme.textColor.opacity(0.15))
+                        .overlay(
+                            Rectangle()
+                                .fill(theme.textColor.opacity(0.8))
+                                .frame(width: max(0, geo.size.width * CGFloat(calculateProgress()))),
+                            alignment: .leading
+                        )
+                }
+                .frame(height: 2)
+                .cornerRadius(1)
+                .padding(.horizontal, 32)
                 
-                Divider().frame(height: 24)
-                
-                controlButton(icon: "textformat.size", action: { viewModel.showSettings.toggle() })
-                    .accessibilityLabel("Настройки текста")
-                
-                Divider().frame(height: 24)
-                
-                controlButton(icon: "book.closed", action: { viewModel.showGlossary.toggle() })
-                    .accessibilityLabel("Глоссарий")
-                
-                Divider().frame(height: 24)
-                
-                controlButton(icon: "highlighter", action: { viewModel.showAnnotationsList.toggle() })
-                    .accessibilityLabel("Заметки и выделения")
-                
-                Divider().frame(height: 24)
-                
-                translationButton
-                    .accessibilityLabel(viewModel.showTranslationMode ? "Выключить перевод" : "Включить перевод")
+                HStack(spacing: 16) {
+                    controlButton(icon: "list.bullet", action: { viewModel.showTOC.toggle() })
+                        .accessibilityLabel("Содержание")
+                    
+                    controlButton(icon: "textformat.size", action: { viewModel.showSettings.toggle() })
+                        .accessibilityLabel("Настройки текста")
+                    
+                    controlButton(icon: "book.closed", action: { viewModel.showGlossary.toggle() })
+                        .accessibilityLabel("Глоссарий")
+                    
+                    controlButton(icon: "highlighter", action: { viewModel.showAnnotationsList.toggle() })
+                        .accessibilityLabel("Заметки и выделения")
+                    
+                    translationButton
+                        .accessibilityLabel(viewModel.showTranslationMode ? "Выключить перевод" : "Включить перевод")
+                    
+                    // Progress embedded in the pill
+                    Button {
+                        Haptics.light()
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                            showProgressSlider.toggle()
+                        }
+                    } label: {
+                        Text(isPagedMode && !viewModel.pages.isEmpty ? "\(viewModel.currentPageIndex + 1)/\(viewModel.pages.count)" : "\(Int(calculateProgress() * 100))%")
+                            .font(.caption.monospacedDigit())
+                            .fontWeight(.bold)
+                            .foregroundColor(theme.textColor)
+                            .frame(minWidth: 32)
+                            .frame(height: 38)
+                            .background(showProgressSlider ? theme.textColor.opacity(0.1) : Color.clear)
+                            .cornerRadius(8)
+                    }
+                    .accessibilityLabel("Показать прогресс чтения")
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8) // Thinner padding
+                .liquidGlass(cornerRadius: 26) // Slightly smaller radius to match
             }
-            .padding(8)
-            .liquidGlass(cornerRadius: 32)
-            .padding(.bottom, 20)
+            .padding(.bottom, 8) // Moved it lower (previously 20)
             
             if let error = translationManager.errorMessage {
                 Text(error)
@@ -278,7 +285,7 @@ struct ReaderControls: View {
         } label: {
             Image(systemName: icon)
                 .font(.system(size: 20))
-                .frame(width: 44, height: 44)
+                .frame(width: 38, height: 38)
                 .foregroundColor(theme.textColor)
         }
     }
@@ -300,7 +307,7 @@ struct ReaderControls: View {
                         .symbolVariant(translationManager.displayMode != .off ? .fill : .none)
                 }
             }
-            .frame(width: 44, height: 44)
+            .frame(width: 38, height: 38)
             .background(translationManager.displayMode != .off ? modeColor.opacity(0.1) : Color.clear)
             .foregroundColor(translationManager.displayMode != .off ? modeColor : theme.textColor)
             .clipShape(Circle())
