@@ -57,13 +57,6 @@ struct ReaderControls: View {
                             .foregroundColor(theme.textColor)
                             .frame(width: 44, height: 44)
                     }
-                    
-                    // Simple progress display
-                    Text(isPagedMode && !viewModel.pages.isEmpty ? "\(viewModel.currentPageIndex + 1)/\(viewModel.pages.count)" : "\(Int(calculateProgress() * 100))%")
-                        .font(.subheadline.monospacedDigit())
-                        .fontWeight(.semibold)
-                        .foregroundColor(theme.textColor.opacity(0.8))
-                        .padding(.trailing, 12)
                 }
                 .liquidGlass(cornerRadius: 22, highlightOpacity: 0.3)
                 
@@ -116,8 +109,20 @@ struct ReaderControls: View {
         VStack(spacing: 12) {
             VStack(spacing: 16) { // Increased spacing between pill and line
                 HStack(spacing: 16) {
-                    controlButton(icon: "list.bullet", action: { viewModel.showTOC.toggle() })
-                        .accessibilityLabel("Содержание")
+                    Button {
+                        Haptics.light()
+                        viewModel.showTOC.toggle()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(isPagedMode && !viewModel.pages.isEmpty ? "\(viewModel.currentPageIndex + 1)/\(viewModel.pages.count)" : "\(Int(calculateProgress() * 100))%")
+                                .font(.subheadline.monospacedDigit())
+                                .fontWeight(.semibold)
+                        }
+                        .frame(height: 44) // Normal touch target
+                        .foregroundColor(theme.textColor)
+                        .padding(.horizontal, 6) // Give it a bit more breathing room since it's wider
+                    }
+                    .accessibilityLabel("Содержание и прогресс")
                     
                     controlButton(icon: "textformat.size", action: { viewModel.showSettings.toggle() })
                         .accessibilityLabel("Настройки текста")
