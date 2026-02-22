@@ -72,7 +72,7 @@ class AnnotationsExportService {
     ) -> URL? {
         let pageWidth: CGFloat = 595.0  // A4
         let pageHeight: CGFloat = 842.0
-        let margin: CGFloat = 50.0
+        let margin: CGFloat = 60.0
         let contentWidth = pageWidth - margin * 2
         
         let dateFormatter = DateFormatter()
@@ -80,91 +80,135 @@ class AnnotationsExportService {
         dateFormatter.timeStyle = .short
         dateFormatter.locale = Locale(identifier: "ru_RU")
         
-        let pdfRenderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: pageWidth, height: pageHeight))
-        
-        // Group by chapter
+        // Grouping logic
         let grouped = groupAnnotations(annotations, chapters: chapters, paragraphIndexMap: paragraphIndexMap)
         
+        // Fonts
+        let headerFont = UIFont.systemFont(ofSize: 26, weight: .black)
+        let authorFont = UIFont.systemFont(ofSize: 14, weight: .medium)
+        let chapterFont = UIFont.systemFont(ofSize: 12, weight: .bold)
+        let noteFont = UIFont.systemFont(ofSize: 12, weight: .bold)
+        let quoteFont = UIFont(name: "Georgia-Italic", size: 11) ?? UIFont.italicSystemFont(ofSize: 11)
+        let dateFont = UIFont.monospacedDigitSystemFont(ofSize: 8, weight: .medium)
+        let pageNumFont = UIFont.systemFont(ofSize: 9, weight: .regular)
+        
+        let pdfRenderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: pageWidth, height: pageHeight))
+        
         let data = pdfRenderer.pdfData { context in
-            context.beginPage()
-            var yOffset: CGFloat = margin
+            var pageCount = 0
             
-            // Title
-            let titleFont = UIFont.systemFont(ofSize: 22, weight: .bold)
-            let titleAttrs: [NSAttributedString.Key: Any] = [.font: titleFont]
-            let titleStr = "Заметки: «\(bookTitle)»"
-            let titleBounding = (titleStr as NSString).boundingRect(with: CGSize(width: contentWidth, height: 100), options: .usesLineFragmentOrigin, attributes: titleAttrs, context: nil)
-            titleStr.draw(in: CGRect(x: margin, y: yOffset, width: contentWidth, height: titleBounding.height), withAttributes: titleAttrs)
-            yOffset += titleBounding.height + 10
+            func startNewPage() {
+                context.beginPage()
+                pageCount += 1
+                drawPageNumber(pageCount)
+            }
             
-            // Author
-            let authorFont = UIFont.italicSystemFont(ofSize: 14)
-            let authorAttrs: [NSAttributedString.Key: Any] = [.font: authorFont, .foregroundColor: UIColor.darkGray]
+            func drawPageNumber(_ num: Int) {
+                let pageStr = "Страница \(num)"
+                let attrs: [NSAttributedString.Key: Any] = [.font: pageNumFont, .foregroundColor: UIColor.lightGray]
+                let size = (pageStr as NSString).size(withAttributes: attrs)
+                pageStr.draw(at: CGPoint(x: (pageWidth - size.width) / 2, y: pageHeight - 40), withAttributes: attrs)
+            }
+            
+            startNewPage()
+            var yOffset: CGFloat = margin + 20
+            
+            // --- HEADER ---
+            let titleAttrs: [NSAttributedString.Key: Any] = [.font: headerFont, .foregroundColor: UIColor.black]
+            let titleRect = (bookTitle as NSString).boundingRect(with: CGSize(width: contentWidth, height: 200), options: .usesLineFragmentOrigin, attributes: titleAttrs, context: nil)
+            bookTitle.draw(in: CGRect(x: margin, y: yOffset, width: contentWidth, height: titleRect.height), withAttributes: titleAttrs)
+            yOffset += titleRect.height + 6
+            
+            let authorAttrs: [NSAttributedString.Key: Any] = [.font: authorFont, .foregroundColor: UIColor.systemGray]
             bookAuthor.draw(at: CGPoint(x: margin, y: yOffset), withAttributes: authorAttrs)
+            
+            yOffset += 30
+            let linePath = UIBezierPath()
+            linePath.move(to: CGPoint(x: margin, y: yOffset))
+            linePath.addLine(to: CGPoint(x: pageWidth - margin, y: yOffset))
+            UIColor.systemGray6.setStroke()
+            linePath.lineWidth = 1
+            linePath.stroke()
+            
             yOffset += 40
             
-            let chapterFont = UIFont.systemFont(ofSize: 16, weight: .bold)
-            let quoteFont = UIFont(name: "Georgia", size: 12) ?? UIFont.systemFont(ofSize: 12)
-            let noteFont = UIFont.systemFont(ofSize: 12, weight: .medium)
-            let dateFont = UIFont.monospacedDigitSystemFont(ofSize: 9, weight: .regular)
-            
+            // --- CONTENT ---
             for group in grouped {
-                // Chapter Header
-                if yOffset > pageHeight - margin - 60 {
-                    context.beginPage()
+                // Chapter Separator
+                if yOffset > pageHeight - 120 {
+                    startNewPage()
                     yOffset = margin
                 }
                 
-                let chapterAttrs: [NSAttributedString.Key: Any] = [.font: chapterFont, .foregroundColor: UIColor.gray]
-                group.chapterTitle.uppercased().draw(at: CGPoint(x: margin, y: yOffset), withAttributes: chapterAttrs)
-                yOffset += 30
+                // Chapter Label
+                let chapStr = group.chapterTitle.uppercased()
+                let chapAttrs: [NSAttributedString.Key: Any] = [
+                    .font: chapterFont,
+                    .foregroundColor: UIColor.systemGray,
+                    .kern: 1.2
+                ]
+                chapStr.draw(at: CGPoint(x: margin, y: yOffset), withAttributes: chapAttrs)
                 
-                for annotation in group.annotations {
-                    if yOffset > pageHeight - margin - 80 {
-                        context.beginPage()
+                let underline = UIBezierPath()
+                underline.move(to: CGPoint(x: margin, y: yOffset + 18))
+                underline.addLine(to: CGPoint(x: margin + 30, y: yOffset + 18))
+                UIColor.systemGray4.setStroke()
+                underline.lineWidth = 2
+                underline.stroke()
+                
+                yOffset += 45
+                
+                for ann in group.annotations {
+                    let annColor = UIColor(ann.color.color)
+                    
+                    // Calculate heights
+                    let noteText = ann.note ?? ""
+                    let hasNote = !noteText.isEmpty
+                    let quoteText = hasNote ? "«\(ann.text)»" : ann.text
+                    
+                    let noteAttrs: [NSAttributedString.Key: Any] = [.font: noteFont, .foregroundColor: UIColor.black]
+                    let quoteAttrs: [NSAttributedString.Key: Any] = [.font: quoteFont, .foregroundColor: UIColor.darkGray]
+                    
+                    let noteRect = (noteText as NSString).boundingRect(with: CGSize(width: contentWidth - 24, height: 1000), options: .usesLineFragmentOrigin, attributes: noteAttrs, context: nil)
+                    let quoteRect = (quoteText as NSString).boundingRect(with: CGSize(width: contentWidth - 24, height: 1000), options: .usesLineFragmentOrigin, attributes: quoteAttrs, context: nil)
+                    
+                    let itemHeight = (hasNote ? noteRect.height + 8 : 0) + quoteRect.height + 40 // + padding
+                    
+                    if yOffset + itemHeight > pageHeight - 80 {
+                        startNewPage()
                         yOffset = margin
                     }
                     
                     let startY = yOffset
                     
-                    // Note/Highlight Content
-                    if let note = annotation.note, !note.isEmpty {
-                        let noteAttrs: [NSAttributedString.Key: Any] = [.font: noteFont]
-                        let noteRect = CGRect(x: margin + 12, y: yOffset, width: contentWidth - 12, height: 1000)
-                        let noteBounding = (note as NSString).boundingRect(with: noteRect.size, options: .usesLineFragmentOrigin, attributes: noteAttrs, context: nil)
-                        (note as NSString).draw(in: CGRect(x: margin + 12, y: yOffset, width: contentWidth - 12, height: noteBounding.height), withAttributes: noteAttrs)
-                        yOffset += noteBounding.height + 8
-                        
-                        let quoteAttrs: [NSAttributedString.Key: Any] = [.font: quoteFont, .foregroundColor: UIColor.darkGray]
-                        let quoteText = "\"\(annotation.text)\""
-                        let quoteRect = CGRect(x: margin + 24, y: yOffset, width: contentWidth - 24, height: 1000)
-                        let quoteBounding = (quoteText as NSString).boundingRect(with: quoteRect.size, options: .usesLineFragmentOrigin, attributes: quoteAttrs, context: nil)
-                        
-                        // Quote left border
-                        let borderPath = UIBezierPath(rect: CGRect(x: margin + 18, y: yOffset, width: 2, height: quoteBounding.height))
-                        UIColor.lightGray.withAlphaComponent(0.3).setFill()
-                        borderPath.fill()
-                        
-                        (quoteText as NSString).draw(in: CGRect(x: margin + 24, y: yOffset, width: contentWidth - 24, height: quoteBounding.height), withAttributes: quoteAttrs)
-                        yOffset += quoteBounding.height + 10
-                    } else {
-                        let quoteAttrs: [NSAttributedString.Key: Any] = [.font: quoteFont]
-                        let quoteRect = CGRect(x: margin + 12, y: yOffset, width: contentWidth - 12, height: 1000)
-                        let quoteBounding = (annotation.text as NSString).boundingRect(with: quoteRect.size, options: .usesLineFragmentOrigin, attributes: quoteAttrs, context: nil)
-                        (annotation.text as NSString).draw(in: CGRect(x: margin + 12, y: yOffset, width: contentWidth - 12, height: quoteBounding.height), withAttributes: quoteAttrs)
-                        yOffset += quoteBounding.height + 10
+                    // Background & Border
+                    let bgRect = CGRect(x: margin, y: yOffset, width: contentWidth, height: itemHeight - 15)
+                    let path = UIBezierPath(roundedRect: bgRect, cornerRadius: 8)
+                    annColor.withAlphaComponent(0.04).setFill()
+                    path.fill()
+                    
+                    // Side bar
+                    let barRect = CGRect(x: margin, y: yOffset + 8, width: 4, height: bgRect.height - 16)
+                    UIBezierPath(roundedRect: barRect, cornerRadius: 2).fill(with: .normal, alpha: 1.0)
+                    annColor.setFill()
+                    UIBezierPath(roundedRect: barRect, cornerRadius: 2).fill()
+                    
+                    yOffset += 12
+                    
+                    if hasNote {
+                        (noteText as NSString).draw(in: CGRect(x: margin + 14, y: yOffset, width: contentWidth - 24, height: noteRect.height), withAttributes: noteAttrs)
+                        yOffset += noteRect.height + 8
                     }
                     
-                    // Color bar
-                    let barColor = UIColor(annotation.color.color)
-                    barColor.setFill()
-                    UIBezierPath(roundedRect: CGRect(x: margin, y: startY, width: 4, height: yOffset - startY - 8), cornerRadius: 2).fill()
+                    (quoteText as NSString).draw(in: CGRect(x: margin + 14, y: yOffset, width: contentWidth - 24, height: quoteRect.height), withAttributes: quoteAttrs)
+                    yOffset += quoteRect.height + 10
                     
                     // Date
-                    let dateStr = dateFormatter.string(from: annotation.createdAt)
-                    let dateAttrs: [NSAttributedString.Key: Any] = [.font: dateFont, .foregroundColor: UIColor.lightGray]
-                    dateStr.draw(at: CGPoint(x: margin + 12, y: yOffset - 4), withAttributes: dateAttrs)
-                    yOffset += 20
+                    let dateStr = dateFormatter.string(from: ann.createdAt).uppercased()
+                    let dAttrs: [NSAttributedString.Key: Any] = [.font: dateFont, .foregroundColor: UIColor.systemGray2]
+                    dateStr.draw(at: CGPoint(x: margin + 14, y: yOffset), withAttributes: dAttrs)
+                    
+                    yOffset = startY + itemHeight
                 }
                 yOffset += 10
             }
