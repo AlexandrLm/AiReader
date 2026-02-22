@@ -165,6 +165,9 @@ actor TextLayoutEngine {
         
         // Yield to allow other tasks to proceed before heavy work
         await Task.yield()
+        if Task.isCancelled {
+            return LayoutResult(attributedString: NSAttributedString(), pages: [], paragraphRanges: [], paragraphIndexMap: [:])
+        }
         
         let (fullText, paragraphIndexMap, paragraphRanges) = constructAttributedText(
             from: content,
@@ -217,29 +220,19 @@ actor TextLayoutEngine {
             right: safeAreaInsets.right + horizontalPadding
         )
         
-        // 1. Measure total layout to ensure glyph generation
-        let measureContainer = NSTextContainer(size: CGSize(width: contentWidth, height: .greatestFiniteMagnitude))
-        measureContainer.lineFragmentPadding = 0
-        measureContainer.lineBreakMode = .byWordWrapping
-        layoutManager.addTextContainer(measureContainer)
-        
-        // Ensure layout
-        layoutManager.ensureLayout(for: measureContainer)
-        let totalGlyphRange = layoutManager.glyphRange(for: measureContainer)
-        
-        layoutManager.removeTextContainer(at: 0)
-        
-        // 2. Paginate using the laid out glyphs
+        // Paginate using the laid out glyphs sequentially
         var pages: [RenderPage] = []
         var pageIndex = 0
-        var currentGlyphLocation = totalGlyphRange.location
-        let endGlyphLocation = NSMaxRange(totalGlyphRange)
         
         var yieldedInitial = false
+        let storageLength = textStorage.length
         
-        // Create a dedicated text container for pagination loop
-        
-        while currentGlyphLocation < endGlyphLocation {
+        while true {
+            if Task.isCancelled {
+                Log.layout.debug("Pagination cancelled at page \(pageIndex)")
+                break
+            }
+            
             let textContainer = NSTextContainer(size: contentSize)
             textContainer.lineFragmentPadding = 0
             textContainer.maximumNumberOfLines = 0
@@ -280,7 +273,6 @@ actor TextLayoutEngine {
                 endParagraphIndex: endIdx
             ))
             
-            currentGlyphLocation = NSMaxRange(pageGlyphRange)
             pageIndex += 1
             
             if !yieldedInitial && pages.count >= 10 {
@@ -296,7 +288,15 @@ actor TextLayoutEngine {
                         onReady(partialResult)
                     }
                 }
+                // Yield to allow UI updates and cancellation checks
                 await Task.yield()
+            } else if pages.count % 50 == 0 {
+                // Periodically yield for massive books to avoid thread starvation
+                await Task.yield()
+            }
+            
+            if charRange.upperBound >= storageLength {
+                break
             }
         }
         

@@ -11,6 +11,8 @@ class PaginationController: ObservableObject {
     @Published var paginationStatusMessage: String = ""
     @Published var updateVersion: Int = 0
     
+    private var calculationTask: Task<Void, Never>?
+    
     @Published var unifiedTextStorage: NSTextStorage?
     @Published var paragraphRanges: [NSRange] = []
     var paragraphIndexMap: [UUID: Int] = [:]
@@ -79,53 +81,65 @@ class PaginationController: ObservableObject {
         annotations: [UUID: [AnnotationHighlight]] = [:],
         currentVisibleIndex: Int
     ) async {
-        guard let content = bookContent else { return }
+        calculationTask?.cancel()
         
-        isPaginationCalculating = true
-        paginationStatusMessage = String(localized: "Верстка \(content.paragraphs.count) параграфов...")
-        
-        let result = await textLayoutEngine.layoutBook(
-            content: content,
-            fontSize: fontSize,
-            fontDesign: fontDesign,
-            lineSpacing: lineSpacing,
-            paragraphSpacing: paragraphSpacing,
-            isPagedMode: true,
-            theme: theme,
-            pageSize: size,
-            safeAreaInsets: safeArea,
-            translations: translations,
-            displayMode: displayMode,
-            glossary: glossary,
-            searchQuery: searchQuery,
-            annotations: annotations,
-            onInitialPagesReady: { @Sendable [weak self] partialResult in
-                Task { @MainActor in
-                    guard let self = self else { return }
-                    self.pagedTextStorage = NSTextStorage(attributedString: partialResult.attributedString)
-                    self.pages = partialResult.pages
-                    self.paragraphRanges = partialResult.paragraphRanges
-                    self.paragraphIndexMap = partialResult.paragraphIndexMap
-                    self.appliedTranslations = Set(translations.keys)
-                    self.paginationStatusMessage = ""
-                    self.isPaginationCalculating = false
-                    
-                    self.buildChapterIndex()
-                    self.appliedGlossary = glossary
+        let task = Task { @MainActor [weak self] in
+            guard let self = self, let content = self.bookContent else { return }
+            
+            self.isPaginationCalculating = true
+            self.paginationStatusMessage = String(localized: "Верстка \(content.paragraphs.count) параграфов...")
+            
+            let result = await self.textLayoutEngine.layoutBook(
+                content: content,
+                fontSize: fontSize,
+                fontDesign: fontDesign,
+                lineSpacing: lineSpacing,
+                paragraphSpacing: paragraphSpacing,
+                isPagedMode: true,
+                theme: theme,
+                pageSize: size,
+                safeAreaInsets: safeArea,
+                translations: translations,
+                displayMode: displayMode,
+                glossary: glossary,
+                searchQuery: searchQuery,
+                annotations: annotations,
+                onInitialPagesReady: { @Sendable [weak self] partialResult in
+                    Task { @MainActor in
+                        guard let self = self else { return }
+                        // Don't apply initial pages if a new task started
+                        if Task.isCancelled { return }
+                        
+                        self.pagedTextStorage = NSTextStorage(attributedString: partialResult.attributedString)
+                        self.pages = partialResult.pages
+                        self.paragraphRanges = partialResult.paragraphRanges
+                        self.paragraphIndexMap = partialResult.paragraphIndexMap
+                        self.appliedTranslations = Set(translations.keys)
+                        self.paginationStatusMessage = ""
+                        self.isPaginationCalculating = false
+                        
+                        self.buildChapterIndex()
+                        self.appliedGlossary = glossary
+                    }
                 }
-            }
-        )
+            )
+            
+            if Task.isCancelled { return }
+            
+            self.pagedTextStorage = NSTextStorage(attributedString: result.attributedString)
+            self.pages = result.pages
+            self.paragraphRanges = result.paragraphRanges
+            self.paragraphIndexMap = result.paragraphIndexMap
+            self.appliedTranslations = Set(translations.keys)
+            self.paginationStatusMessage = ""
+            self.isPaginationCalculating = false
+            
+            self.buildChapterIndex()
+            self.appliedGlossary = glossary
+        }
         
-        self.pagedTextStorage = NSTextStorage(attributedString: result.attributedString)
-        self.pages = result.pages
-        self.paragraphRanges = result.paragraphRanges
-        self.paragraphIndexMap = result.paragraphIndexMap
-        self.appliedTranslations = Set(translations.keys)
-        self.paginationStatusMessage = ""
-        self.isPaginationCalculating = false
-        
-        buildChapterIndex()
-        self.appliedGlossary = glossary
+        self.calculationTask = task
+        await task.value
     }
     
     func prepareUnifiedContent(
