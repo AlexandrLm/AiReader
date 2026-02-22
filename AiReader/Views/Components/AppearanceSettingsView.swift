@@ -523,8 +523,8 @@ struct SettingsCard<Content: View>: View {
                 HStack(spacing: 8) {
                     if let icon {
                         Image(systemName: icon)
-                            .foregroundStyle(.blue.opacity(0.8))
-                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(theme.secondaryTextColor)
+                            .font(.system(size: 13, weight: .semibold))
                     }
                     Text(title)
                         .font(.system(size: 11, weight: .bold))
@@ -554,7 +554,7 @@ struct PremiumStepper: View {
             HStack(spacing: 12) {
                 Image(systemName: icon)
                     .font(.system(size: 18, weight: .medium))
-                    .foregroundColor(.blue.opacity(0.8))
+                    .foregroundColor(theme.textColor.opacity(0.8))
                     .frame(width: 24)
                 
                 Text(title)
