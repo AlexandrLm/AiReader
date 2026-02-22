@@ -46,10 +46,7 @@ struct ChaptersView: View {
                 
                 ScrollView {
                     LazyVStack(spacing: 12) {
-                        if let currentIdx = currentChapterIndex, searchText.isEmpty {
-                            currentChapterBanner(chapters[currentIdx])
-                                .padding(.top, 4)
-                        }
+                        // Removed top banner for compactness
                         
                         if filteredChapters.isEmpty {
                             if searchText.isEmpty {
@@ -118,51 +115,7 @@ struct ChaptersView: View {
     
 // MARK: - Subviews
     
-    private func currentChapterBanner(_ chapter: Chapter) -> some View {
-        Button {
-            Haptics.light()
-            if let chapterIdx = chapters.firstIndex(where: { $0.id == chapter.id }) {
-                onSelect(chapterIdx, chapter.startIndex)
-            }
-            dismiss()
-        } label: {
-            HStack(spacing: 16) {
-                // Pulsing indicator
-                ZStack {
-                    Circle()
-                        .fill(Color.blue.opacity(0.3))
-                        .frame(width: 32, height: 32)
-                        .scaleEffect(1.2)
-                        .opacity(0.5)
-                    Circle()
-                        .fill(Color.blue)
-                        .frame(width: 14, height: 14)
-                }
-                
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Текущая глава")
-                        .font(.caption.bold())
-                        .foregroundColor(theme.tintColor)
-                        .textCase(.uppercase)
-                    Text(chapter.title)
-                        .font(.headline)
-                        .foregroundColor(theme.textColor)
-                        .lineLimit(1)
-                }
-                
-                Spacer()
-                
-                Image(systemName: "arrow.right.circle.fill")
-                    .font(.title2)
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(theme.tintColor)
-            }
-            .padding(.vertical, 16)
-            .padding(.horizontal, 20)
-            .liquidGlass(cornerRadius: 24, highlightOpacity: 0.25)
-        }
-        .buttonStyle(.plain)
-    }
+    // Removed currentChapterBanner
     
     private var noResultsView: some View {
         VStack(spacing: 12) {
@@ -226,15 +179,28 @@ struct ChapterRow: View {
     var body: some View {
         Button(action: onSelect) {
             HStack(spacing: 16) {
-                // Chapter number badge
-                Text("\(chapterNumber)")
-                    .font(.footnote.bold())
-                    .foregroundColor(isCurrent ? theme.backgroundColor : theme.secondaryTextColor)
-                    .frame(width: 36, height: 36)
-                    .background(
+                // Compact Circular Progress / Chapter Number Badge
+                ZStack {
+                    if isCurrent {
                         Circle()
-                            .fill(isCurrent ? theme.tintColor : theme.textColor.opacity(0.08))
-                    )
+                            .stroke(theme.tintColor.opacity(0.2), lineWidth: 3)
+                        
+                        Circle()
+                            .trim(from: 0, to: CGFloat(progress))
+                            .stroke(theme.tintColor, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                            .animation(.spring(response: 0.5, dampingFraction: 0.8), value: progress)
+                    } else {
+                        Circle()
+                            .fill(theme.textColor.opacity(0.05))
+                    }
+                    
+                    Text("\(chapterNumber)")
+                        .font(.footnote.weight(isCurrent ? .bold : .medium))
+                        .monospacedDigit()
+                        .foregroundColor(isCurrent ? theme.tintColor : theme.secondaryTextColor)
+                }
+                .frame(width: 38, height: 38)
                 
                 VStack(alignment: .leading, spacing: 8) {
                     Text(chapter.title)
@@ -244,23 +210,7 @@ struct ChapterRow: View {
                         .lineLimit(2)
                     
                     HStack(spacing: 8) {
-                        if isCurrent && progress > 0 && progress < 1 {
-                            HStack(spacing: 8) {
-                                ZStack(alignment: .leading) {
-                                    Capsule()
-                                        .fill(theme.textColor.opacity(0.05))
-                                        .frame(width: 60, height: 4)
-                                    Capsule()
-                                        .fill(theme.tintColor.opacity(0.8))
-                                        .frame(width: 60 * progress, height: 4)
-                                }
-                                
-                                Text("\(Int(progress * 100))%")
-                                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                                    .foregroundColor(theme.tintColor.opacity(0.9))
-                                    .fixedSize()
-                            }
-                        } else if progress >= 1 {
+                        if progress >= 1 && !isCurrent {
                             HStack(spacing: 4) {
                                 Image(systemName: "checkmark.circle.fill")
                                     .font(.caption)
@@ -270,7 +220,8 @@ struct ChapterRow: View {
                             .foregroundColor(.green.opacity(0.8)) // Keep green for done, but slightly muted
                         }
                         
-                        if (isCurrent && progress > 0 && progress < 1 || progress >= 1) && translationProgress > 0 {
+                        // Show dot separator if needed
+                        if (progress >= 1 && !isCurrent) && translationProgress > 0 {
                             Text("•")
                                 .font(.caption2)
                                 .foregroundStyle(theme.secondaryTextColor)
@@ -300,13 +251,11 @@ struct ChapterRow: View {
                 }
                 
                 Spacer()
-                
-
             }
-
-            .padding(.vertical, 16)
+            .padding(.vertical, 10) // More compact vertical padding
             .padding(.horizontal, 16)
             .contentShape(Rectangle())
+            .background(isCurrent ? theme.tintColor.opacity(0.08) : Color.clear) // Subtle highlight for current chapter
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(chapter.title)")
