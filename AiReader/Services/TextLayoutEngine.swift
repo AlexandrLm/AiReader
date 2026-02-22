@@ -133,7 +133,8 @@ actor TextLayoutEngine {
         displayMode: TranslationDisplayMode,
         glossary: [String: String] = [:],
         searchQuery: String? = nil,
-        annotations: [UUID: [AnnotationHighlight]] = [:]
+        annotations: [UUID: [AnnotationHighlight]] = [:],
+        onInitialPagesReady: (@Sendable (LayoutResult) -> Void)? = nil
     ) async -> LayoutResult {
         
         let cacheKey = LayoutCacheKey(
@@ -182,6 +183,19 @@ actor TextLayoutEngine {
             annotations: annotations
         )
         
+        if let cached = PaginationCacheManager.shared.load(for: cacheKey) {
+            let result = LayoutResult(
+                attributedString: fullText,
+                pages: cached.pages,
+                paragraphRanges: paragraphRanges,
+                paragraphIndexMap: paragraphIndexMap
+            )
+            layoutCache[cacheKey] = result
+            let elapsed = CFAbsoluteTimeGetCurrent() - startTime
+            Log.layout.info("Loaded from persistent cache - \(cached.pages.count) pages in \(String(format: "%.2f", elapsed))s")
+            return result
+        }
+        
         // Use local storage for calculation
         let textStorage = NSTextStorage(attributedString: fullText)
         
@@ -220,6 +234,8 @@ actor TextLayoutEngine {
         var pageIndex = 0
         var currentGlyphLocation = totalGlyphRange.location
         let endGlyphLocation = NSMaxRange(totalGlyphRange)
+        
+        var yieldedInitial = false
         
         // Create a dedicated text container for pagination loop
         
@@ -266,6 +282,22 @@ actor TextLayoutEngine {
             
             currentGlyphLocation = NSMaxRange(pageGlyphRange)
             pageIndex += 1
+            
+            if !yieldedInitial && pages.count >= 10 {
+                yieldedInitial = true
+                let partialResult = LayoutResult(
+                    attributedString: fullText,
+                    pages: pages,
+                    paragraphRanges: paragraphRanges,
+                    paragraphIndexMap: paragraphIndexMap
+                )
+                if let onReady = onInitialPagesReady {
+                    Task {
+                        onReady(partialResult)
+                    }
+                }
+                await Task.yield()
+            }
         }
         
         // Cleanup: Remove layout manager to verify no retention cycles and clean up memory
@@ -279,6 +311,13 @@ actor TextLayoutEngine {
         )
         
         layoutCache[cacheKey] = result
+        
+        PaginationCacheManager.shared.save(
+            pages: pages,
+            paragraphRanges: paragraphRanges,
+            paragraphIndexMap: paragraphIndexMap,
+            for: cacheKey
+        )
         
         if layoutCache.count > maxCacheSize {
             layoutCache.removeValue(forKey: layoutCache.keys.first!)

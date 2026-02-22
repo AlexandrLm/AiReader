@@ -98,7 +98,22 @@ class PaginationController: ObservableObject {
             displayMode: displayMode,
             glossary: glossary,
             searchQuery: searchQuery,
-            annotations: annotations
+            annotations: annotations,
+            onInitialPagesReady: { @Sendable [weak self] partialResult in
+                Task { @MainActor in
+                    guard let self = self else { return }
+                    self.pagedTextStorage = NSTextStorage(attributedString: partialResult.attributedString)
+                    self.pages = partialResult.pages
+                    self.paragraphRanges = partialResult.paragraphRanges
+                    self.paragraphIndexMap = partialResult.paragraphIndexMap
+                    self.appliedTranslations = Set(translations.keys)
+                    self.paginationStatusMessage = ""
+                    self.isPaginationCalculating = false
+                    
+                    self.buildChapterIndex()
+                    self.appliedGlossary = glossary
+                }
+            }
         )
         
         self.pagedTextStorage = NSTextStorage(attributedString: result.attributedString)
