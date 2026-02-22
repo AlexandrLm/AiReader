@@ -99,7 +99,7 @@ struct ChaptersView: View {
             .navigationTitle("Содержание")
             .navigationBarTitleDisplayMode(.inline)
             .scrollContentBackground(.hidden)
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Поиск главы...")
+            .searchable(text: $searchText, prompt: "Поиск главы...")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
