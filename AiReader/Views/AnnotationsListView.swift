@@ -7,12 +7,11 @@ struct AnnotationsListView: View {
     let bookAuthor: String
     let chapters: [Chapter]
     let theme: ReaderTheme
-    var onNavigateToParagraph: ((Int) -> Void)?
+    var onNavigateToParagraph: ((UUID) -> Void)?
     var onDismiss: (() -> Void)?
     
     @Environment(\.modelContext) private var modelContext
     @State private var annotations: [SDAnnotation] = []
-    @State private var showExportOptions = false
     @State private var exportedFileURL: URL?
     @State private var showShareSheet = false
     
@@ -93,11 +92,10 @@ struct AnnotationsListView: View {
     
     private func annotationRow(_ annotation: SDAnnotation) -> some View {
         Button {
+            let paragraphId = annotation.paragraphId
             onDismiss?()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                // Find paragraph index via paragraphId — we pass -1 as fallback
-                // The caller will resolve paragraphId to index
-                onNavigateToParagraph?(-1) // Will be resolved by ReaderView
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                onNavigateToParagraph?(paragraphId)
             }
         } label: {
             HStack(alignment: .top, spacing: 12) {
@@ -133,6 +131,10 @@ struct AnnotationsListView: View {
                 }
                 
                 Spacer()
+                
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
             }
             .padding(.vertical, 4)
         }

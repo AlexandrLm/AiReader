@@ -358,6 +358,56 @@ class PaginationController: ObservableObject {
         }
     }
     
+    /// Refresh a single paragraph to reflect updated annotations without full rebuild.
+    func refreshParagraphAnnotations(
+        paragraphId: UUID,
+        theme: ReaderTheme,
+        displayMode: TranslationDisplayMode,
+        isPagedMode: Bool,
+        fontSize: Double,
+        fontDesign: ReaderFont,
+        lineSpacing: Double,
+        paragraphSpacing: Double,
+        searchQuery: String?,
+        glossary: [String: String],
+        currentTranslations: [UUID: String],
+        annotations: [UUID: [AnnotationHighlight]]
+    ) {
+        guard let content = bookContent else { return }
+        let storage = isPagedMode ? pagedTextStorage : unifiedTextStorage
+        guard let textStorage = storage, !paragraphRanges.isEmpty else { return }
+        
+        guard let index = paragraphIndexMap[paragraphId], index < content.paragraphs.count else { return }
+        
+        let para = content.paragraphs[index]
+        let action: ParagraphUpdateAction
+        if let translation = currentTranslations[para.id] {
+            action = .translate(translation)
+        } else {
+            action = .revert
+        }
+        
+        let updates = [(index, para, action)]
+        
+        let newRanges = textLayoutEngine.updateParagraphs(
+            in: textStorage,
+            updates: updates,
+            currentRanges: paragraphRanges,
+            fontSize: fontSize,
+            fontDesign: fontDesign,
+            lineSpacing: lineSpacing,
+            paragraphSpacing: paragraphSpacing,
+            theme: theme,
+            displayMode: displayMode,
+            glossary: glossary,
+            binaries: content.binaries,
+            searchQuery: searchQuery,
+            annotations: annotations
+        )
+        
+        self.paragraphRanges = newRanges
+    }
+    
     func findPageIndex(forParagraph paragraphIndex: Int) -> Int? {
         guard !pages.isEmpty else { return nil }
         

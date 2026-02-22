@@ -213,7 +213,13 @@ struct ReaderView: View {
                     rangeLength: annotationRangeLength,
                     onSaved: {
                         viewModel.loadAnnotations()
-                        triggerRecalculate(forceRebuild: true)
+                        viewModel.refreshAnnotationForParagraph(
+                            pId,
+                            theme: theme,
+                            displayMode: translationManager.displayMode,
+                            glossary: translationManager.bookGlossary,
+                            currentTranslations: currentTranslations
+                        )
                     }
                 )
             }
@@ -225,8 +231,8 @@ struct ReaderView: View {
                 bookAuthor: book.author,
                 chapters: viewModel.bookContent?.chapters ?? [],
                 theme: theme,
-                onNavigateToParagraph: { idx in
-                    if idx >= 0 {
+                onNavigateToParagraph: { paragraphId in
+                    if let idx = viewModel.paragraphIndexMap[paragraphId] {
                         viewModel.navigateToParagraph(idx, isPagedMode: isPagedMode)
                     }
                 },
@@ -670,7 +676,13 @@ extension ReaderView {
                 rangeLength: rangeLength
             )
             viewModel.loadAnnotations()
-            triggerRecalculate(forceRebuild: true)
+            viewModel.refreshAnnotationForParagraph(
+                paragraphId,
+                theme: theme,
+                displayMode: translationManager.displayMode,
+                glossary: translationManager.bookGlossary,
+                currentTranslations: currentTranslations
+            )
             Haptics.success()
         } catch {
             // Silently fail

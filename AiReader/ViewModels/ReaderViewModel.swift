@@ -203,6 +203,23 @@ class ReaderViewModel: ObservableObject {
         )
     }
     
+    func refreshAnnotationForParagraph(_ paragraphId: UUID, theme: ReaderTheme, displayMode: TranslationDisplayMode, glossary: [String: String], currentTranslations: [UUID: String]) {
+        paginationController.refreshParagraphAnnotations(
+            paragraphId: paragraphId,
+            theme: theme,
+            displayMode: displayMode,
+            isPagedMode: self.isPagedMode,
+            fontSize: self.fontSize,
+            fontDesign: self.fontDesign,
+            lineSpacing: self.lineSpacing,
+            paragraphSpacing: self.paragraphSpacing,
+            searchQuery: self.searchQuery,
+            glossary: glossary,
+            currentTranslations: currentTranslations,
+            annotations: self.annotationHighlights
+        )
+    }
+    
     func setHeldParagraph(_ id: UUID?, theme: ReaderTheme, displayMode: TranslationDisplayMode, glossary: [String: String], currentTranslations: [UUID: String]) async {
         guard heldParagraphId != id else { return }
         
