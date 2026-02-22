@@ -57,14 +57,24 @@ struct AnnotationsListView: View {
                     if !annotations.isEmpty {
                         Menu {
                             Button {
-                                exportMarkdown()
+                                copyToClipboard()
                             } label: {
-                                Label("Markdown", systemImage: "doc.text")
+                                Label("Скопировать текст", systemImage: "doc.on.doc")
                             }
-                            Button {
-                                exportPDF()
-                            } label: {
-                                Label("PDF", systemImage: "doc.richtext")
+                            
+                            Divider()
+                            
+                            Section("Экспорт файла") {
+                                Button {
+                                    exportMarkdown()
+                                } label: {
+                                    Label("Markdown", systemImage: "doc.text")
+                                }
+                                Button {
+                                    exportPDF()
+                                } label: {
+                                    Label("PDF", systemImage: "doc.richtext")
+                                }
                             }
                         } label: {
                             Image(systemName: "square.and.arrow.up")
@@ -370,13 +380,41 @@ struct AnnotationsListView: View {
     
     // MARK: - Export
     
+    private func copyToClipboard() {
+        let dateFormatter = DateFormatter()
+        dateFormatter.dateStyle = .medium
+        dateFormatter.timeStyle = .short
+        dateFormatter.locale = Locale(identifier: "ru_RU")
+        
+        var text = "Заметки из книги «\(bookTitle)»\n\n"
+        
+        // Use grouped logic to match UI
+        let groups = groupedAnnotations
+        for group in groups {
+            text += "--- \(group.chapter.title.uppercased()) ---\n\n"
+            for ann in group.annotations {
+                if let note = ann.note, !note.isEmpty {
+                    text += "💡 \(note)\n"
+                    text += "Цитата: «\(ann.text)»\n"
+                } else {
+                    text += "📌 \(ann.text)\n"
+                }
+                text += "(\(dateFormatter.string(from: ann.createdAt)))\n\n"
+            }
+        }
+        
+        UIPasteboard.general.string = text
+        Haptics.success()
+    }
+    
     private func exportMarkdown() {
         let service = AnnotationsExportService()
         let url = service.exportMarkdown(
             bookTitle: bookTitle,
             bookAuthor: bookAuthor,
-            annotations: annotations,
-            chapters: chapters
+            annotations: filteredAnnotations,
+            chapters: chapters,
+            paragraphIndexMap: paragraphIndexMap
         )
         if let url = url {
             exportedFileURL = url
@@ -389,8 +427,9 @@ struct AnnotationsListView: View {
         let url = service.exportPDF(
             bookTitle: bookTitle,
             bookAuthor: bookAuthor,
-            annotations: annotations,
-            chapters: chapters
+            annotations: filteredAnnotations,
+            chapters: chapters,
+            paragraphIndexMap: paragraphIndexMap
         )
         if let url = url {
             exportedFileURL = url
