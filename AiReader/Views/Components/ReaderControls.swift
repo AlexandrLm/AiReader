@@ -73,25 +73,25 @@ struct ReaderControls: View {
                 HStack(spacing: 4) {
                     Button {
                         Haptics.light()
-                        viewModel.showTOC.toggle()
+                        viewModel.showGlossary.toggle()
                     } label: {
-                        Image(systemName: "list.bullet")
+                        Image(systemName: "book.closed")
                             .font(.system(size: 18, weight: .bold))
                             .foregroundColor(theme.textColor)
                             .frame(width: 44, height: 44)
                     }
-                    .accessibilityLabel("Содержание")
+                    .accessibilityLabel("Глоссарий")
                     
                     Button {
                         Haptics.light()
-                        viewModel.showSettings.toggle()
+                        viewModel.showAnnotationsList.toggle()
                     } label: {
-                        Image(systemName: "textformat.size")
+                        Image(systemName: "highlighter")
                             .font(.system(size: 18, weight: .semibold))
                             .foregroundColor(theme.textColor)
                             .frame(width: 44, height: 44)
                     }
-                    .accessibilityLabel("Настройки текста")
+                    .accessibilityLabel("Заметки и выделения")
                     
                     Button {
                         Haptics.light()
@@ -131,11 +131,11 @@ struct ReaderControls: View {
                 .padding(.horizontal, 32)
                 
                 HStack(spacing: 24) { // Larger spacing
-                    controlButton(icon: "book.closed", action: { viewModel.showGlossary.toggle() })
-                        .accessibilityLabel("Глоссарий")
+                    controlButton(icon: "list.bullet", action: { viewModel.showTOC.toggle() })
+                        .accessibilityLabel("Содержание")
                     
-                    controlButton(icon: "highlighter", action: { viewModel.showAnnotationsList.toggle() })
-                        .accessibilityLabel("Заметки и выделения")
+                    controlButton(icon: "textformat.size", action: { viewModel.showSettings.toggle() })
+                        .accessibilityLabel("Настройки текста")
                     
                     translationButton
                         .accessibilityLabel(viewModel.showTranslationMode ? "Выключить перевод" : "Включить перевод")
