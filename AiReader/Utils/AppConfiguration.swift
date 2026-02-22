@@ -80,9 +80,9 @@ enum AppConfiguration {
     }
     
     enum ReaderDefaults {
-        static let fontSize: Double = 18
-        static let lineSpacing: Double = 6
-        static let paragraphSpacing: Double = 16
+        static let fontSize: Double = 15
+        static let lineSpacing: Double = 2
+        static let paragraphSpacing: Double = 4
         static let themeName = "paper"
         static let isPagedMode = false
     }

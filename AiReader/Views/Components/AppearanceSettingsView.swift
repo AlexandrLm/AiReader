@@ -200,10 +200,10 @@ private extension AppearanceSettingsView {
     }
     
     var dimensionsSection: some View {
-        SettingsCard(title: "Размер и Интервалы", icon: "slider.vertical.3", theme: currentTheme) {
-            HStack(spacing: 20) {
-                VerticalSlider(
-                    title: "Шрифт",
+        SettingsCard(title: "Размер и Интервалы", icon: "slider.horizontal.3", theme: currentTheme) {
+            VStack(spacing: 12) {
+                PremiumStepper(
+                    title: "Размер шрифта",
                     value: $fontSize,
                     range: 12...48,
                     step: 1,
@@ -211,8 +211,13 @@ private extension AppearanceSettingsView {
                     icon: "textformat.size"
                 )
                 
-                VerticalSlider(
-                    title: "Строка",
+                Rectangle()
+                    .fill(currentTheme.textColor.opacity(0.06))
+                    .frame(height: 1)
+                    .padding(.leading, 36)
+                
+                PremiumStepper(
+                    title: "Строки",
                     value: $lineSpacing,
                     range: 0...20,
                     step: 1,
@@ -220,8 +225,13 @@ private extension AppearanceSettingsView {
                     icon: "line.3.horizontal"
                 )
                 
-                VerticalSlider(
-                    title: "Абзац",
+                Rectangle()
+                    .fill(currentTheme.textColor.opacity(0.06))
+                    .frame(height: 1)
+                    .padding(.leading, 36)
+                
+                PremiumStepper(
+                    title: "Абзацы",
                     value: $paragraphSpacing,
                     range: 0...50,
                     step: 2,
@@ -229,7 +239,6 @@ private extension AppearanceSettingsView {
                     icon: "paragraphsign"
                 )
             }
-            .frame(height: 180)
         }
     }
 }
@@ -532,7 +541,7 @@ struct SettingsCard<Content: View>: View {
     }
 }
 
-struct VerticalSlider: View {
+struct PremiumStepper: View {
     let title: String
     @Binding var value: Double
     var range: ClosedRange<Double>
@@ -541,61 +550,73 @@ struct VerticalSlider: View {
     var icon: String
     
     var body: some View {
-        VStack(spacing: 12) {
-            GeometryReader { geo in
-                let progress = (value - range.lowerBound) / (range.upperBound - range.lowerBound)
+        HStack {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundColor(.blue.opacity(0.8))
+                    .frame(width: 24)
                 
-                ZStack(alignment: .bottom) {
-                    // Background track
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(theme.textColor.opacity(0.06))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .strokeBorder(theme.textColor.opacity(0.05), lineWidth: 1)
-                        )
-                    
-                    // Filled track
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(theme.textColor.opacity(0.18))
-                        .frame(height: max(0, geo.size.height * progress))
-                    
-                    // Overlay text and icon
-                    VStack {
-                        Text("\(Int(value))")
-                            .font(.system(size: 16, weight: .semibold, design: .rounded))
-                            .foregroundColor(theme.textColor.opacity(0.9))
-                            .padding(.top, 16)
-                            
-                        Spacer()
-                        
-                        Image(systemName: icon)
-                            .font(.system(size: 20, weight: .medium))
-                            .foregroundColor(theme.textColor.opacity(0.7))
-                            .padding(.bottom, 16)
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { gesture in
-                            let percent = 1.0 - (gesture.location.y / geo.size.height)
-                            let clampedPercent = max(0, min(1, percent))
-                            let exactValue = range.lowerBound + (range.upperBound - range.lowerBound) * clampedPercent
-                            
-                            let steppedValue = round(exactValue / step) * step
-                            
-                            if value != steppedValue {
-                                value = steppedValue
-                                Haptics.selection()
-                            }
-                        }
-                )
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundColor(theme.textColor)
             }
             
-            Text(title)
-                .font(.caption2.weight(.medium))
-                .foregroundColor(theme.secondaryTextColor)
-                .lineLimit(1)
+            Spacer(minLength: 16)
+            
+            HStack(spacing: 0) {
+                Button {
+                    let newValue = max(range.lowerBound, value - step)
+                    if newValue != value {
+                        withAnimation(.snappy) { value = newValue }
+                        Haptics.selection()
+                    }
+                } label: {
+                    Image(systemName: "minus")
+                        .font(.system(size: 14, weight: .semibold))
+                        .frame(width: 40, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .disabled(value <= range.lowerBound)
+                .opacity(value <= range.lowerBound ? 0.4 : 1)
+                
+                Rectangle()
+                    .fill(theme.textColor.opacity(0.1))
+                    .frame(width: 1, height: 16)
+                
+                Text("\(Int(value))")
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .frame(minWidth: 44)
+                    .multilineTextAlignment(.center)
+                    .contentTransition(.numericText(value: value))
+                    .id("val-\(title)")
+                
+                Rectangle()
+                    .fill(theme.textColor.opacity(0.1))
+                    .frame(width: 1, height: 16)
+                
+                Button {
+                    let newValue = min(range.upperBound, value + step)
+                    if newValue != value {
+                        withAnimation(.snappy) { value = newValue }
+                        Haptics.selection()
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 14, weight: .semibold))
+                        .frame(width: 40, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .disabled(value >= range.upperBound)
+                .opacity(value >= range.upperBound ? 0.4 : 1)
+            }
+            .foregroundStyle(theme.textColor)
+            .background(theme.textColor.opacity(0.06))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(theme.textColor.opacity(0.08), lineWidth: 1)
+            )
         }
     }
 }
