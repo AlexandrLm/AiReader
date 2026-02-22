@@ -451,6 +451,7 @@ private struct ReaderSheetModifiers: ViewModifier {
                 currentParagraphIndex: viewModel.currentVisibleIndex,
                 totalParagraphs: content.paragraphs.count,
                 translationProgress: translationManager.chapterTranslationProgress,
+                theme: ReaderTheme(rawValue: themeName) ?? .paper,
                 onSelect: { chapterIndex, paragraphIndex in
                     viewModel.showTOC = false
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {

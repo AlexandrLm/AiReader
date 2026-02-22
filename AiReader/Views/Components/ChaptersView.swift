@@ -6,6 +6,7 @@ struct ChaptersView: View {
     let totalParagraphs: Int
     /// Translation progress by chapter index (0.0 - 1.0)
     var translationProgress: [Int: Double] = [:]
+    let theme: ReaderTheme
     /// Callback with (chapterIndex, paragraphIndex) for smart navigation
     let onSelect: (Int, Int) -> Void
     
@@ -32,7 +33,16 @@ struct ChaptersView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                // Background is now handled by .presentationBackground
+                // Background matching the reading theme
+                theme.backgroundColor.ignoresSafeArea()
+                
+                // Subtle glass effect overlay similar to Glossary
+                LinearGradient(
+                    colors: [theme.tintColor.opacity(0.05), .clear],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .ignoresSafeArea()
                 
                 ScrollView {
                     LazyVStack(spacing: 12) {
@@ -62,6 +72,7 @@ struct ChaptersView: View {
                                         isCurrent: isCurrent,
                                         progress: progress,
                                         translationProgress: translationProgress[idx] ?? 0,
+                                        theme: theme,
                                         onSelect: {
                                             Haptics.light()
                                             onSelect(idx, chapter.startIndex)
@@ -96,11 +107,12 @@ struct ChaptersView: View {
                     } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(theme.secondaryTextColor)
                     }
                 }
             }
             .background(Color.clear)
+            .environment(\.colorScheme, theme.colorScheme)
         }
     }
     
@@ -130,11 +142,11 @@ struct ChaptersView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Текущая глава")
                         .font(.caption.bold())
-                        .foregroundColor(.blue)
+                        .foregroundColor(theme.tintColor)
                         .textCase(.uppercase)
                     Text(chapter.title)
                         .font(.headline)
-                        .foregroundColor(.primary)
+                        .foregroundColor(theme.textColor)
                         .lineLimit(1)
                 }
                 
@@ -143,7 +155,7 @@ struct ChaptersView: View {
                 Image(systemName: "arrow.right.circle.fill")
                     .font(.title2)
                     .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(theme.tintColor)
             }
             .padding(.vertical, 16)
             .padding(.horizontal, 20)
@@ -156,10 +168,10 @@ struct ChaptersView: View {
         VStack(spacing: 12) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 40))
-                .foregroundStyle(.secondary.opacity(0.5))
+                .foregroundStyle(theme.secondaryTextColor.opacity(0.5))
             Text("Главы не найдены")
                 .font(.headline)
-                .foregroundColor(.secondary)
+                .foregroundColor(theme.secondaryTextColor)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 60)
@@ -188,13 +200,13 @@ struct ChaptersView: View {
         VStack(spacing: 16) {
             Image(systemName: "list.bullet")
                 .font(.system(size: 50))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.secondaryTextColor)
             Text("Содержание отсутствует")
                 .font(.headline)
-                .foregroundColor(.secondary)
+                .foregroundColor(theme.secondaryTextColor)
             Text("Эта книга не содержит глав")
                 .font(.subheadline)
-                .foregroundColor(.secondary.opacity(0.7))
+                .foregroundColor(theme.secondaryTextColor.opacity(0.7))
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 60)
@@ -208,6 +220,7 @@ struct ChapterRow: View {
     let isCurrent: Bool
     let progress: Double
     let translationProgress: Double
+    let theme: ReaderTheme
     let onSelect: () -> Void
     
     var body: some View {
@@ -216,17 +229,17 @@ struct ChapterRow: View {
                 // Chapter number badge
                 Text("\(chapterNumber)")
                     .font(.footnote.bold())
-                    .foregroundColor(isCurrent ? .white : .secondary)
+                    .foregroundColor(isCurrent ? theme.backgroundColor : theme.secondaryTextColor)
                     .frame(width: 36, height: 36)
                     .background(
                         Circle()
-                            .fill(isCurrent ? Color.blue : Color.primary.opacity(0.08))
+                            .fill(isCurrent ? theme.tintColor : theme.textColor.opacity(0.08))
                     )
                 
                 VStack(alignment: .leading, spacing: 8) {
                     Text(chapter.title)
                         .font(isCurrent ? .headline : .body)
-                        .foregroundColor(.primary)
+                        .foregroundColor(theme.textColor)
                         .multilineTextAlignment(.leading)
                         .lineLimit(2)
                     
@@ -235,16 +248,16 @@ struct ChapterRow: View {
                             HStack(spacing: 8) {
                                 ZStack(alignment: .leading) {
                                     Capsule()
-                                        .fill(Color.primary.opacity(0.05))
+                                        .fill(theme.textColor.opacity(0.05))
                                         .frame(width: 60, height: 4)
                                     Capsule()
-                                        .fill(Color.blue.gradient)
+                                        .fill(theme.tintColor.opacity(0.8))
                                         .frame(width: 60 * progress, height: 4)
                                 }
                                 
                                 Text("\(Int(progress * 100))%")
                                     .font(.system(size: 10, weight: .bold, design: .rounded))
-                                    .foregroundColor(.blue.opacity(0.7))
+                                    .foregroundColor(theme.tintColor.opacity(0.9))
                                     .fixedSize()
                             }
                         } else if progress >= 1 {
@@ -254,13 +267,13 @@ struct ChapterRow: View {
                                 Text("Прочитано")
                                     .font(.caption.bold())
                             }
-                            .foregroundColor(.green)
+                            .foregroundColor(.green.opacity(0.8)) // Keep green for done, but slightly muted
                         }
                         
                         if (isCurrent && progress > 0 && progress < 1 || progress >= 1) && translationProgress > 0 {
                             Text("•")
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(theme.secondaryTextColor)
                         }
                         
                         // Translation progress indicator
@@ -312,6 +325,7 @@ struct ChapterRow: View {
         currentParagraphIndex: 75,
         totalParagraphs: 200,
         translationProgress: [0: 1.0, 1: 0.6, 2: 0.2],
+        theme: .dark,
         onSelect: { _, _ in }
     )
 }
@@ -321,6 +335,7 @@ struct ChapterRow: View {
         chapters: [],
         currentParagraphIndex: 0,
         totalParagraphs: 100,
+        theme: .paper,
         onSelect: { _, _ in }
     )
 }
