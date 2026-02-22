@@ -17,18 +17,34 @@ struct AnnotationsListView: View {
     
     var body: some View {
         NavigationStack {
-            Group {
-                if annotations.isEmpty {
-                    emptyState
-                } else {
-                    annotationsList
+            ZStack {
+                // Premium background matching reader theme
+                theme.backgroundColor.ignoresSafeArea()
+                
+                // Glass effect overlay
+                LinearGradient(
+                    colors: [theme.tintColor.opacity(0.05), .clear],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .ignoresSafeArea()
+                
+                Group {
+                    if annotations.isEmpty {
+                        emptyState
+                    } else {
+                        annotationsList
+                    }
                 }
             }
             .navigationTitle("Заметки")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Закрыть") { onDismiss?() }
+                    Button(action: { onDismiss?() }) {
+                        Text("Закрыть")
+                            .foregroundStyle(theme.tintColor)
+                    }
                 }
                 if !annotations.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
@@ -45,6 +61,7 @@ struct AnnotationsListView: View {
                             }
                         } label: {
                             Image(systemName: "square.and.arrow.up")
+                                .foregroundStyle(theme.tintColor)
                         }
                     }
                 }
@@ -55,90 +72,122 @@ struct AnnotationsListView: View {
                     ActivityViewControllerRepresentable(activityItems: [url])
                 }
             }
+            .background(Color.clear)
+            .environment(\.colorScheme, theme.colorScheme)
         }
     }
     
     private var emptyState: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "highlighter")
-                .font(.system(size: 50))
-                .foregroundColor(.secondary)
-            Text("Нет заметок")
-                .font(.title3)
-                .foregroundColor(.secondary)
-            Text("Выделите текст в книге и нажмите\n«Выделить» или «Заметка»")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
+        VStack(spacing: 24) {
+            ZStack {
+                Circle()
+                    .fill(theme.tintColor.opacity(0.1))
+                    .frame(width: 120, height: 120)
+                
+                Image(systemName: "highlighter")
+                    .font(.system(size: 50))
+                    .foregroundStyle(theme.tintColor)
+            }
+            
+            VStack(spacing: 8) {
+                Text("Нет заметок")
+                    .font(.title2)
+                    .fontWeight(.bold)
+                    .foregroundStyle(theme.textColor)
+                
+                Text("Выделите текст в книге и нажмите\n«Выделить» или «Заметка», чтобы добавить их сюда")
+                    .font(.body)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(theme.secondaryTextColor)
+                    .padding(.horizontal, 40)
+            }
         }
-        .padding()
     }
     
     private var annotationsList: some View {
-        List {
-            ForEach(annotations, id: \.id) { annotation in
-                annotationRow(annotation)
-                    .swipeActions(edge: .trailing) {
-                        Button(role: .destructive) {
-                            deleteAnnotation(annotation)
-                        } label: {
-                            Label("Удалить", systemImage: "trash")
-                        }
-                    }
+        ScrollView {
+            LazyVStack(spacing: 12) {
+                ForEach(annotations, id: \.id) { annotation in
+                    annotationRow(annotation)
+                }
             }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
         }
-        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
     }
     
     private func annotationRow(_ annotation: SDAnnotation) -> some View {
         Button {
+            Haptics.light()
             let paragraphId = annotation.paragraphId
             onDismiss?()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                 onNavigateToParagraph?(paragraphId)
             }
         } label: {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: 16) {
                 // Color bar
                 RoundedRectangle(cornerRadius: 2)
                     .fill(annotation.color.color)
                     .frame(width: 4)
+                    .padding(.vertical, 4)
                 
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     // Highlighted text
                     Text(annotation.text)
                         .font(.system(.subheadline, design: .serif))
-                        .foregroundColor(.primary)
-                        .lineLimit(3)
+                        .foregroundStyle(theme.textColor)
+                        .lineLimit(4)
+                        .multilineTextAlignment(.leading)
                     
                     // Note text
                     if let note = annotation.note, !note.isEmpty {
-                        HStack(alignment: .top, spacing: 4) {
+                        HStack(alignment: .top, spacing: 6) {
                             Image(systemName: "note.text")
                                 .font(.caption2)
-                                .foregroundColor(.secondary)
+                                .foregroundStyle(theme.secondaryTextColor)
                             Text(note)
                                 .font(.caption)
-                                .foregroundColor(.secondary)
-                                .lineLimit(2)
+                                .foregroundStyle(theme.secondaryTextColor)
+                                .lineLimit(3)
                         }
+                        .padding(.top, 2)
                     }
                     
                     // Date
                     Text(annotation.createdAt, format: .dateTime.day().month().year())
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .foregroundStyle(theme.secondaryTextColor.opacity(0.6))
+                        .padding(.top, 4)
                 }
                 
                 Spacer()
                 
                 Image(systemName: "chevron.right")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(theme.secondaryTextColor.opacity(0.4))
+                    .padding(.top, 4)
             }
-            .padding(.vertical, 4)
+            .padding(16)
+            .background {
+                RoundedRectangle(cornerRadius: 20)
+                    .fill(theme.textColor.opacity(0.04))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 20)
+                            .stroke(theme.textColor.opacity(0.06), lineWidth: 1)
+                    }
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button(role: .destructive) {
+                deleteAnnotation(annotation)
+            } label: {
+                Label("Удалить", systemImage: "trash")
+            }
+        }
     }
     
     // MARK: - Data
