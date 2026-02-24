@@ -83,11 +83,13 @@ class PaginationController: ObservableObject {
     ) async {
         calculationTask?.cancel()
         
-        let task = Task { @MainActor [weak self] in
-            guard let self = self, let content = self.bookContent else { return }
+        let task = Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self = self, let content = await self.bookContent else { return }
             
-            self.isPaginationCalculating = true
-            self.paginationStatusMessage = String(localized: "Верстка \(content.paragraphs.count) параграфов...")
+            await MainActor.run {
+                self.isPaginationCalculating = true
+                self.paginationStatusMessage = String(localized: "Верстка \(content.paragraphs.count) параграфов...")
+            }
             
             let result = await self.textLayoutEngine.layoutBook(
                 content: content,
@@ -126,16 +128,19 @@ class PaginationController: ObservableObject {
             
             if Task.isCancelled { return }
             
-            self.pagedTextStorage = NSTextStorage(attributedString: result.attributedString)
-            self.pages = result.pages
-            self.paragraphRanges = result.paragraphRanges
-            self.paragraphIndexMap = result.paragraphIndexMap
-            self.appliedTranslations = Set(translations.keys)
-            self.paginationStatusMessage = ""
-            self.isPaginationCalculating = false
-            
-            self.buildChapterIndex()
-            self.appliedGlossary = glossary
+            // Assign result back on main actor
+            await MainActor.run {
+                self.pagedTextStorage = NSTextStorage(attributedString: result.attributedString)
+                self.pages = result.pages
+                self.paragraphRanges = result.paragraphRanges
+                self.paragraphIndexMap = result.paragraphIndexMap
+                self.appliedTranslations = Set(translations.keys)
+                self.paginationStatusMessage = ""
+                self.isPaginationCalculating = false
+                
+                self.buildChapterIndex()
+                self.appliedGlossary = glossary
+            }
         }
         
         self.calculationTask = task
@@ -162,31 +167,37 @@ class PaginationController: ObservableObject {
             paginationStatusMessage = String(localized: "Подготовка текста...")
         }
         
-        let result = await textLayoutEngine.layoutBookV2(
-            content: content,
-            fontSize: fontSize,
-            fontDesign: fontDesign,
-            lineSpacing: lineSpacing,
-            paragraphSpacing: paragraphSpacing,
-            theme: theme,
-            translations: translations,
-            displayMode: displayMode,
-            glossary: glossary,
-            searchQuery: searchQuery,
-            annotations: annotations
-        )
-        
-        self.unifiedTextStorage = NSTextStorage(attributedString: result.attributedString)
-        self.paragraphRanges = result.paragraphRanges
-        self.paragraphIndexMap = result.paragraphIndexMap
-        
-        if showLoading {
-            paginationStatusMessage = ""
-            isPaginationCalculating = false
-        }
-        
-        self.appliedTranslations = Set(translations.keys)
-        self.appliedGlossary = glossary
+        // Detach layout to avoid blocking main thread
+        await Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self = self else { return }
+            let result = await self.textLayoutEngine.layoutBookV2(
+                content: content,
+                fontSize: fontSize,
+                fontDesign: fontDesign,
+                lineSpacing: lineSpacing,
+                paragraphSpacing: paragraphSpacing,
+                theme: theme,
+                translations: translations,
+                displayMode: displayMode,
+                glossary: glossary,
+                searchQuery: searchQuery,
+                annotations: annotations
+            )
+            
+            await MainActor.run {
+                self.unifiedTextStorage = NSTextStorage(attributedString: result.attributedString)
+                self.paragraphRanges = result.paragraphRanges
+                self.paragraphIndexMap = result.paragraphIndexMap
+                
+                if showLoading {
+                    self.paginationStatusMessage = ""
+                    self.isPaginationCalculating = false
+                }
+                
+                self.appliedTranslations = Set(translations.keys)
+                self.appliedGlossary = glossary
+            }
+        }.value
     }
     
     func applyTranslationUpdates(
@@ -200,7 +211,7 @@ class PaginationController: ObservableObject {
         paragraphSpacing: Double,
         searchQuery: String?,
         glossary: [String: String] = [:],
-        onRestorePageIndex: () -> Void
+        onRestorePageIndex: @escaping @MainActor () -> Void
     ) async {
         guard let content = bookContent else { return }
         
@@ -235,35 +246,41 @@ class PaginationController: ObservableObject {
             
             guard !updates.isEmpty else { return }
             
-            let newRanges = textLayoutEngine.updateParagraphs(
-                in: textStorage,
-                updates: updates,
-                currentRanges: paragraphRanges,
-                fontSize: fontSize,
-                fontDesign: fontDesign,
-                lineSpacing: lineSpacing,
-                paragraphSpacing: paragraphSpacing,
-                theme: theme,
-                displayMode: displayMode,
-                glossary: glossary,
-                binaries: content.binaries,
-                searchQuery: searchQuery
-            )
-            self.paragraphRanges = newRanges
-            
-            let newPages = await textLayoutEngine.recalculatePages(
-                attributedString: textStorage,
-                paragraphRanges: newRanges,
-                paragraphIndexMap: paragraphIndexMap,
-                pageSize: lastPageSize,
-                safeAreaInsets: lastSafeArea
-            )
-            
-            self.pages = newPages
-            self.appliedTranslations = targetIDs
-            self.appliedGlossary = glossary
-            self.updateVersion += 1
-            onRestorePageIndex()
+            await Task.detached(priority: .userInitiated) { [weak self] in
+                guard let self = self else { return }
+                
+                let newRanges = await self.textLayoutEngine.updateParagraphs(
+                    in: textStorage,
+                    updates: updates,
+                    currentRanges: self.paragraphRanges,
+                    fontSize: fontSize,
+                    fontDesign: fontDesign,
+                    lineSpacing: lineSpacing,
+                    paragraphSpacing: paragraphSpacing,
+                    theme: theme,
+                    displayMode: displayMode,
+                    glossary: glossary,
+                    binaries: content.binaries,
+                    searchQuery: searchQuery
+                )
+                
+                let newPages = await self.textLayoutEngine.recalculatePages(
+                    attributedString: textStorage,
+                    paragraphRanges: newRanges,
+                    paragraphIndexMap: self.paragraphIndexMap,
+                    pageSize: self.lastPageSize,
+                    safeAreaInsets: self.lastSafeArea
+                )
+                
+                await MainActor.run {
+                    self.paragraphRanges = newRanges
+                    self.pages = newPages
+                    self.appliedTranslations = targetIDs
+                    self.appliedGlossary = glossary
+                    self.updateVersion += 1
+                    onRestorePageIndex()
+                }
+            }.value
             return
         }
         
@@ -300,29 +317,35 @@ class PaginationController: ObservableObject {
             return 
         }
         
-        let newRanges = textLayoutEngine.updateParagraphs(
-            in: textStorage,
-            updates: updates,
-            currentRanges: paragraphRanges,
-            fontSize: fontSize,
-            fontDesign: fontDesign,
-            lineSpacing: lineSpacing,
-            paragraphSpacing: paragraphSpacing,
-            theme: theme,
-            displayMode: displayMode,
-            glossary: glossary,
-            binaries: content.binaries,
-            searchQuery: searchQuery
-        )
-        
-        self.paragraphRanges = newRanges
-        self.appliedTranslations = targetIDs
-        self.appliedGlossary = glossary
-        self.updateVersion += 1
-        
-        if isPagedMode {
-            self.pages = Array(self.pages)
-        }
+        await Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self = self else { return }
+            
+            let newRanges = await self.textLayoutEngine.updateParagraphs(
+                in: textStorage,
+                updates: updates,
+                currentRanges: self.paragraphRanges,
+                fontSize: fontSize,
+                fontDesign: fontDesign,
+                lineSpacing: lineSpacing,
+                paragraphSpacing: paragraphSpacing,
+                theme: theme,
+                displayMode: displayMode,
+                glossary: glossary,
+                binaries: content.binaries,
+                searchQuery: searchQuery
+            )
+            
+            await MainActor.run {
+                self.paragraphRanges = newRanges
+                self.appliedTranslations = targetIDs
+                self.appliedGlossary = glossary
+                self.updateVersion += 1
+                
+                if isPagedMode {
+                    self.pages = Array(self.pages)
+                }
+            }
+        }.value
     }
     
     func setHeldParagraph(
@@ -361,34 +384,45 @@ class PaginationController: ObservableObject {
         
         guard !updates.isEmpty else { return }
         
-        let newRanges = textLayoutEngine.updateParagraphs(
-            in: textStorage,
-            updates: updates,
-            currentRanges: paragraphRanges,
-            fontSize: fontSize,
-            fontDesign: fontDesign,
-            lineSpacing: lineSpacing,
-            paragraphSpacing: paragraphSpacing,
-            theme: theme,
-            displayMode: displayMode,
-            glossary: glossary,
-            binaries: content.binaries,
-            searchQuery: searchQuery
-        )
-        
-        self.paragraphRanges = newRanges
-        self.updateVersion += 1
-        
-        if isPagedMode {
-            let newPages = await textLayoutEngine.recalculatePages(
-                attributedString: textStorage,
-                paragraphRanges: newRanges,
-                paragraphIndexMap: paragraphIndexMap,
-                pageSize: lastPageSize,
-                safeAreaInsets: lastSafeArea
+        await Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self = self else { return }
+            
+            let newRanges = await self.textLayoutEngine.updateParagraphs(
+                in: textStorage,
+                updates: updates,
+                currentRanges: self.paragraphRanges,
+                fontSize: fontSize,
+                fontDesign: fontDesign,
+                lineSpacing: lineSpacing,
+                paragraphSpacing: paragraphSpacing,
+                theme: theme,
+                displayMode: displayMode,
+                glossary: glossary,
+                binaries: content.binaries,
+                searchQuery: searchQuery
             )
-            self.pages = newPages
-        }
+            
+            if isPagedMode {
+                let newPages = await self.textLayoutEngine.recalculatePages(
+                    attributedString: textStorage,
+                    paragraphRanges: newRanges,
+                    paragraphIndexMap: self.paragraphIndexMap,
+                    pageSize: self.lastPageSize,
+                    safeAreaInsets: self.lastSafeArea
+                )
+                
+                await MainActor.run {
+                    self.paragraphRanges = newRanges
+                    self.updateVersion += 1
+                    self.pages = newPages
+                }
+            } else {
+                await MainActor.run {
+                    self.paragraphRanges = newRanges
+                    self.updateVersion += 1
+                }
+            }
+        }.value
     }
     
     /// Refresh a single paragraph to reflect updated annotations without full rebuild.
@@ -422,28 +456,34 @@ class PaginationController: ObservableObject {
         
         let updates = [(index, para, action)]
         
-        let newRanges = textLayoutEngine.updateParagraphs(
-            in: textStorage,
-            updates: updates,
-            currentRanges: paragraphRanges,
-            fontSize: fontSize,
-            fontDesign: fontDesign,
-            lineSpacing: lineSpacing,
-            paragraphSpacing: paragraphSpacing,
-            theme: theme,
-            displayMode: displayMode,
-            glossary: glossary,
-            binaries: content.binaries,
-            searchQuery: searchQuery,
-            annotations: annotations
-        )
-        
-        self.annotations = annotations
-        self.paragraphRanges = newRanges
-        self.updateVersion += 1
-        
-        if isPagedMode {
-            self.pages = Array(self.pages)
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self = self else { return }
+            
+            let newRanges = await self.textLayoutEngine.updateParagraphs(
+                in: textStorage,
+                updates: updates,
+                currentRanges: self.paragraphRanges,
+                fontSize: fontSize,
+                fontDesign: fontDesign,
+                lineSpacing: lineSpacing,
+                paragraphSpacing: paragraphSpacing,
+                theme: theme,
+                displayMode: displayMode,
+                glossary: glossary,
+                binaries: content.binaries,
+                searchQuery: searchQuery,
+                annotations: annotations
+            )
+            
+            await MainActor.run {
+                self.annotations = annotations
+                self.paragraphRanges = newRanges
+                self.updateVersion += 1
+                
+                if isPagedMode {
+                    self.pages = Array(self.pages)
+                }
+            }
         }
     }
     

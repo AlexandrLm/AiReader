@@ -6,7 +6,7 @@ import os
 
 extension TextLayoutEngine {
     
-    func constructAttributedText(
+    nonisolated func constructAttributedText(
         from content: BookContent,
         fontSize: Double,
         fontDesign: ReaderFont,

@@ -119,7 +119,19 @@ actor TextLayoutEngine {
         layoutCache.removeAll()
     }
     
-    func layoutBook(
+    // MARK: - Isolated Cache Access
+    func getCachedLayout(for key: LayoutCacheKey) -> LayoutResult? {
+        return layoutCache[key]
+    }
+    
+    func setCachedLayout(_ result: LayoutResult, for key: LayoutCacheKey) {
+        layoutCache[key] = result
+        if layoutCache.count > maxCacheSize {
+            layoutCache.removeValue(forKey: layoutCache.keys.first!)
+        }
+    }
+    
+    nonisolated func layoutBook(
         content: BookContent,
         fontSize: Double,
         fontDesign: ReaderFont,
@@ -153,7 +165,7 @@ actor TextLayoutEngine {
             searchQuery: searchQuery
         )
         
-        if let cached = layoutCache[cacheKey] {
+        if let cached = await getCachedLayout(for: cacheKey) {
             Log.layout.debug("Using cached layout (\(cached.pages.count) pages)")
             return cached
         }
@@ -193,7 +205,7 @@ actor TextLayoutEngine {
                 paragraphRanges: paragraphRanges,
                 paragraphIndexMap: paragraphIndexMap
             )
-            layoutCache[cacheKey] = result
+            await setCachedLayout(result, for: cacheKey)
             let elapsed = CFAbsoluteTimeGetCurrent() - startTime
             Log.layout.info("Loaded from persistent cache - \(cached.pages.count) pages in \(String(format: "%.2f", elapsed))s")
             return result
@@ -346,7 +358,7 @@ actor TextLayoutEngine {
             paragraphIndexMap: paragraphIndexMap
         )
         
-        layoutCache[cacheKey] = result
+        await setCachedLayout(result, for: cacheKey)
         
         PaginationCacheManager.shared.save(
             pages: pages,
@@ -354,10 +366,6 @@ actor TextLayoutEngine {
             paragraphIndexMap: paragraphIndexMap,
             for: cacheKey
         )
-        
-        if layoutCache.count > maxCacheSize {
-            layoutCache.removeValue(forKey: layoutCache.keys.first!)
-        }
         
         let elapsed = CFAbsoluteTimeGetCurrent() - startTime
         Log.layout.info("Layout complete - \(pages.count) pages in \(String(format: "%.2f", elapsed))s")
@@ -367,8 +375,7 @@ actor TextLayoutEngine {
     
     /// Recalculates page boundaries from existing TextStorage without rebuilding attributed text.
     /// Much faster than full layoutBook - used for incremental translation updates.
-    func recalculatePages(
-
+    nonisolated func recalculatePages(
         attributedString: NSAttributedString,
         paragraphRanges: [NSRange],
         paragraphIndexMap: [UUID: Int],
@@ -481,7 +488,7 @@ actor TextLayoutEngine {
         return pages
     }
     
-    func layoutBookV2(
+    nonisolated func layoutBookV2(
         content: BookContent,
         fontSize: Double,
         fontDesign: ReaderFont,
