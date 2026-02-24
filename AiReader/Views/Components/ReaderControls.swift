@@ -128,10 +128,9 @@ struct ReaderControls: View {
                         .accessibilityLabel(viewModel.showTranslationMode ? "Выключить перевод" : "Включить перевод")
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+                .padding(.vertical, 4) // Reduced vertical padding
                 .liquidGlass(cornerRadius: 26)
             }
-            .padding(.bottom, 8) // Moved it lower (previously 20)
             
             if let error = translationManager.errorMessage {
                 Text(error)
