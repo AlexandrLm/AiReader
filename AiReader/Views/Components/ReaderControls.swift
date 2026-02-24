@@ -29,25 +29,7 @@ struct ReaderControls: View {
     
     private var topBar: some View {
         VStack(spacing: 8) {
-            // Energy Bar (only for free users)
-            if !RevenueCatSubscriptionManager.shared.isPro {
-                if energyManager.shouldShowEnergyBar {
-                    EnergyBarView(onWatchAd: {
-                        // Handle ad presentation logic here or via callback
-                        // Since ReaderControls doesn't have direct access to showRewardedAd, 
-                        // we might need to rely on the parent or notifications, 
-                        // but for now let's use the existing flow or a new callback if needed.
-                        // However, EnergyBarView handles the tap mostly internally or via callback.
-                        // We will need to inject the ad showing logic.
-                        // IMPORTANT: The original ReaderView had a closure for onWatchAd. 
-                        // We should probably add that to ReaderControls or use a notification.
-                        // For now, let's look at how EnergyBarView was used in ReaderView.
-                        // It used `showRewardedAd`. We need to pass that down.
-                        NotificationCenter.default.post(name: .showRewardedAd, object: nil)
-                    })
-                    .padding(.horizontal)
-                }
-            }
+
             
             HStack {
                 HStack(spacing: 12) {
@@ -62,6 +44,16 @@ struct ReaderControls: View {
                 .liquidGlass(cornerRadius: 22, highlightOpacity: 0.3)
                 
                 Spacer()
+                
+                if !RevenueCatSubscriptionManager.shared.isPro {
+                    if energyManager.shouldShowEnergyBar {
+                        EnergyRingView(theme: theme, onWatchAd: {
+                            NotificationCenter.default.post(name: .showRewardedAd, object: nil)
+                        })
+                        
+                        Spacer()
+                    }
+                }
                 
                 // Top Right Tools
                 HStack(spacing: 4) {
