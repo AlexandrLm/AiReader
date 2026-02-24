@@ -199,12 +199,13 @@ actor TextLayoutEngine {
             return result
         }
         
-        // Use local storage for calculation
+        // Use local storage for calculation (TextKit 2)
         let textStorage = NSTextStorage(attributedString: fullText)
+        let contentStorage = NSTextContentStorage()
+        contentStorage.textStorage = textStorage
         
-        let layoutManager = NSLayoutManager()
-        layoutManager.allowsNonContiguousLayout = false
-        textStorage.addLayoutManager(layoutManager)
+        let layoutManager = NSTextLayoutManager()
+        contentStorage.addTextLayoutManager(layoutManager)
         
         let horizontalPadding: CGFloat = 20
         let verticalPadding: CGFloat = 20
@@ -212,7 +213,12 @@ actor TextLayoutEngine {
         let contentWidth = max(pageSize.width - safeAreaInsets.left - safeAreaInsets.right - (horizontalPadding * 2), 100)
         let contentHeight = max(pageSize.height - safeAreaInsets.top - safeAreaInsets.bottom - (verticalPadding * 2), 100)
         
-        let contentSize = CGSize(width: contentWidth, height: contentHeight)
+        // Single infinite text container for TextKit 2 pagination
+        let textContainer = NSTextContainer(size: CGSize(width: contentWidth, height: .greatestFiniteMagnitude))
+        textContainer.lineFragmentPadding = 0
+        textContainer.lineBreakMode = .byWordWrapping
+        layoutManager.textContainer = textContainer
+        
         let contentInsets = UIEdgeInsets(
             top: safeAreaInsets.top + verticalPadding,
             left: safeAreaInsets.left + horizontalPadding,
@@ -220,88 +226,118 @@ actor TextLayoutEngine {
             right: safeAreaInsets.right + horizontalPadding
         )
         
-        // Paginate using the laid out glyphs sequentially
         var pages: [RenderPage] = []
         var pageIndex = 0
-        
+        var pageStartLocation = 0
+        var currentYOffset: CGFloat = 0
         var yieldedInitial = false
-        let storageLength = textStorage.length
         
-        while true {
-            if Task.isCancelled {
-                Log.layout.debug("Pagination cancelled at page \(pageIndex)")
-                break
+        // Capture context cleanly to avoid Sendable warnings if the closure captures anything weird
+        let addPage: (Int) -> Void = { endLoc in
+            let pageRange = NSRange(location: pageStartLocation, length: endLoc - pageStartLocation)
+            guard pageRange.length > 0 else { return }
+            
+            var startIdx = 0
+            var endIdx = 0
+            if let startId = textStorage.attribute(.paragraphId, at: pageRange.location, effectiveRange: nil) as? UUID {
+                startIdx = paragraphIndexMap[startId] ?? 0
             }
             
-            let textContainer = NSTextContainer(size: contentSize)
-            textContainer.lineFragmentPadding = 0
-            textContainer.maximumNumberOfLines = 0
-            textContainer.lineBreakMode = .byWordWrapping
-            
-            layoutManager.addTextContainer(textContainer)
-            layoutManager.ensureLayout(for: textContainer)
-            
-            let pageGlyphRange = layoutManager.glyphRange(for: textContainer)
-            
-            if pageGlyphRange.length == 0 {
-                break
+            let boundEndLoc = min(max(pageRange.location, pageRange.location + pageRange.length - 1), textStorage.length - 1)
+            if boundEndLoc >= 0, let endId = textStorage.attribute(.paragraphId, at: boundEndLoc, effectiveRange: nil) as? UUID {
+                endIdx = paragraphIndexMap[endId] ?? 0
             }
-            
-            let charRange = layoutManager.characterRange(forGlyphRange: pageGlyphRange, actualGlyphRange: nil)
-            
-            var startId: UUID? = nil
-            var endId: UUID? = nil
-            
-            let storageLength = textStorage.length
-            if charRange.location < storageLength {
-                startId = textStorage.attribute(.paragraphId, at: charRange.location, effectiveRange: nil) as? UUID
-            }
-            
-            let endCharIndex = min(max(charRange.upperBound - 1, charRange.location), storageLength - 1)
-            if endCharIndex >= 0 && endCharIndex < storageLength {
-                endId = textStorage.attribute(.paragraphId, at: endCharIndex, effectiveRange: nil) as? UUID
-            }
-            
-            let startIdx = startId.flatMap { paragraphIndexMap[$0] } ?? 0
-            let endIdx = endId.flatMap { paragraphIndexMap[$0] } ?? 0
             
             pages.append(RenderPage(
                 id: pageIndex,
-                range: charRange,
+                range: pageRange,
                 contentInsets: contentInsets,
                 startParagraphIndex: startIdx,
                 endParagraphIndex: endIdx
             ))
             
             pageIndex += 1
-            
-            if !yieldedInitial && pages.count >= 10 {
-                yieldedInitial = true
-                let partialResult = LayoutResult(
-                    attributedString: fullText,
-                    pages: pages,
-                    paragraphRanges: paragraphRanges,
-                    paragraphIndexMap: paragraphIndexMap
-                )
-                if let onReady = onInitialPagesReady {
-                    Task {
-                        onReady(partialResult)
-                    }
-                }
-                // Yield to allow UI updates and cancellation checks
-                await Task.yield()
-            } else if pages.count % 50 == 0 {
-                // Periodically yield for massive books to avoid thread starvation
-                await Task.yield()
+            pageStartLocation = endLoc
+            currentYOffset = 0
+        }
+        
+        var currentFragmentStartLocation = layoutManager.documentRange.location
+        var isCompleted = false
+
+        while !isCompleted {
+            if Task.isCancelled {
+                Log.layout.debug("Pagination cancelled at page \(pageIndex)")
+                break
             }
             
-            if charRange.upperBound >= storageLength {
-                break
+            var batchCount = 0
+            var newStartLocation: NSTextLocation?
+            
+            layoutManager.enumerateTextLayoutFragments(from: currentFragmentStartLocation, options: [.ensuresLayout]) { fragment in
+                let fragLoc = contentStorage.offset(from: contentStorage.documentRange.location, to: fragment.rangeInElement.location)
+                
+                if currentYOffset + fragment.layoutFragmentFrame.height <= contentHeight {
+                    currentYOffset += fragment.layoutFragmentFrame.height
+                } else {
+                    var lineLoc = fragLoc
+                    for line in fragment.textLineFragments {
+                        let lineHeight = line.typographicBounds.height
+                        
+                        // Prevent infinite loop if a line gets arbitrarily tall
+                        let effectiveLineHeight = min(lineHeight, contentHeight)
+                        
+                        if currentYOffset + effectiveLineHeight > contentHeight && currentYOffset > 0 {
+                            addPage(lineLoc)
+                            currentYOffset = effectiveLineHeight
+                        } else {
+                            currentYOffset += effectiveLineHeight
+                        }
+                        lineLoc += line.characterRange.length
+                    }
+                    
+                    let linesHeight = fragment.textLineFragments.reduce(0) { $0 + min($1.typographicBounds.height, contentHeight) }
+                    let remainingSpace = fragment.layoutFragmentFrame.height - linesHeight
+                    if remainingSpace > 0 {
+                        currentYOffset += remainingSpace
+                    }
+                }
+                
+                batchCount += 1
+                if batchCount >= 100 {
+                    newStartLocation = fragment.rangeInElement.endLocation
+                    return false
+                }
+                return true
+            }
+            
+            if let nextStart = newStartLocation, currentFragmentStartLocation.compare(nextStart) == .orderedAscending {
+                currentFragmentStartLocation = nextStart
+                
+                if !yieldedInitial && pages.count >= 10 {
+                    yieldedInitial = true
+                    let partialResult = LayoutResult(
+                        attributedString: fullText,
+                        pages: pages,
+                        paragraphRanges: paragraphRanges,
+                        paragraphIndexMap: paragraphIndexMap
+                    )
+                    if let onReady = onInitialPagesReady {
+                        Task { onReady(partialResult) }
+                    }
+                }
+                
+                await Task.yield()
+            } else {
+                isCompleted = true
             }
         }
         
-        // Cleanup: Remove layout manager to verify no retention cycles and clean up memory
-        textStorage.removeLayoutManager(layoutManager)
+        if pageStartLocation < textStorage.length {
+            addPage(textStorage.length)
+        }
+        
+        // Cleanup: remove layout manager to clear memory
+        contentStorage.removeTextLayoutManager(layoutManager)
         
         let result = LayoutResult(
             attributedString: fullText, // Return immutable string
@@ -341,18 +377,13 @@ actor TextLayoutEngine {
     ) -> [RenderPage] {
         let startTime = CFAbsoluteTimeGetCurrent()
         
-        // Create local storage for calculation
+        // Create local storage for calculation (TextKit 2)
         let textStorage = NSTextStorage(attributedString: attributedString)
+        let contentStorage = NSTextContentStorage()
+        contentStorage.textStorage = textStorage
         
-        let layoutManager = NSLayoutManager()
-        layoutManager.allowsNonContiguousLayout = false
-        textStorage.addLayoutManager(layoutManager)
-        
-        defer {
-            // No need to remove layoutManager explicitly in defer if textStorage is local and released,
-            // but effectively good practice if we were reusing it.
-            // But since textStorage is local scope, it will be deinit'd along with manager.
-        }
+        let layoutManager = NSTextLayoutManager()
+        contentStorage.addTextLayoutManager(layoutManager)
         
         let horizontalPadding: CGFloat = 20
         let verticalPadding: CGFloat = 20
@@ -360,7 +391,11 @@ actor TextLayoutEngine {
         let contentWidth = max(pageSize.width - safeAreaInsets.left - safeAreaInsets.right - (horizontalPadding * 2), 100)
         let contentHeight = max(pageSize.height - safeAreaInsets.top - safeAreaInsets.bottom - (verticalPadding * 2), 100)
         
-        let contentSize = CGSize(width: contentWidth, height: contentHeight)
+        let textContainer = NSTextContainer(size: CGSize(width: contentWidth, height: .greatestFiniteMagnitude))
+        textContainer.lineFragmentPadding = 0
+        textContainer.lineBreakMode = .byWordWrapping
+        layoutManager.textContainer = textContainer
+        
         let contentInsets = UIEdgeInsets(
             top: safeAreaInsets.top + verticalPadding,
             left: safeAreaInsets.left + horizontalPadding,
@@ -368,69 +403,77 @@ actor TextLayoutEngine {
             right: safeAreaInsets.right + horizontalPadding
         )
         
-        // Measure total layout
-        let measureContainer = NSTextContainer(size: CGSize(width: contentWidth, height: .greatestFiniteMagnitude))
-        measureContainer.lineFragmentPadding = 0
-        measureContainer.lineBreakMode = .byWordWrapping
-        layoutManager.addTextContainer(measureContainer)
-        
-        layoutManager.ensureLayout(for: measureContainer)
-        let totalGlyphRange = layoutManager.glyphRange(for: measureContainer)
-        
-        layoutManager.removeTextContainer(at: 0)
-        
-        // Paginate
         var pages: [RenderPage] = []
         var pageIndex = 0
-        var currentGlyphLocation = totalGlyphRange.location
-        let endGlyphLocation = NSMaxRange(totalGlyphRange)
+        var pageStartLocation = 0
+        var currentYOffset: CGFloat = 0
         
-        while currentGlyphLocation < endGlyphLocation {
-            let textContainer = NSTextContainer(size: contentSize)
-            textContainer.lineFragmentPadding = 0
-            textContainer.maximumNumberOfLines = 0
-            textContainer.lineBreakMode = .byWordWrapping
+        let addPage: (Int) -> Void = { endLoc in
+            let pageRange = NSRange(location: pageStartLocation, length: endLoc - pageStartLocation)
+            guard pageRange.length > 0 else { return }
             
-            layoutManager.addTextContainer(textContainer)
-            layoutManager.ensureLayout(for: textContainer)
-            
-            let pageGlyphRange = layoutManager.glyphRange(for: textContainer)
-            
-            if pageGlyphRange.length == 0 {
-                break
-            }
-            
-            let charRange = layoutManager.characterRange(forGlyphRange: pageGlyphRange, actualGlyphRange: nil)
-            
-            // Find paragraph indices for this page
             var startIdx = 0
             var endIdx = 0
-            
-            let storageLength = textStorage.length
-            if charRange.location < storageLength {
-                if let id = textStorage.attribute(.paragraphId, at: charRange.location, effectiveRange: nil) as? UUID {
-                    startIdx = paragraphIndexMap[id] ?? 0
-                }
+            if let startId = textStorage.attribute(.paragraphId, at: pageRange.location, effectiveRange: nil) as? UUID {
+                startIdx = paragraphIndexMap[startId] ?? 0
             }
             
-            let endCharIndex = min(max(charRange.upperBound - 1, charRange.location), storageLength - 1)
-            if endCharIndex >= 0 && endCharIndex < storageLength {
-                if let id = textStorage.attribute(.paragraphId, at: endCharIndex, effectiveRange: nil) as? UUID {
-                    endIdx = paragraphIndexMap[id] ?? 0
-                }
+            let boundEndLoc = min(max(pageRange.location, pageRange.location + pageRange.length - 1), textStorage.length - 1)
+            if boundEndLoc >= 0, let endId = textStorage.attribute(.paragraphId, at: boundEndLoc, effectiveRange: nil) as? UUID {
+                endIdx = paragraphIndexMap[endId] ?? 0
             }
             
             pages.append(RenderPage(
                 id: pageIndex,
-                range: charRange,
+                range: pageRange,
                 contentInsets: contentInsets,
                 startParagraphIndex: startIdx,
                 endParagraphIndex: endIdx
             ))
             
-            currentGlyphLocation = NSMaxRange(pageGlyphRange)
             pageIndex += 1
+            pageStartLocation = endLoc
+            currentYOffset = 0
         }
+        
+        // Make sure it lays out fully
+        layoutManager.ensureLayout(for: layoutManager.documentRange)
+        
+        layoutManager.enumerateTextLayoutFragments(from: layoutManager.documentRange.location, options: [.ensuresLayout]) { fragment in
+            let fragLoc = contentStorage.offset(from: contentStorage.documentRange.location, to: fragment.rangeInElement.location)
+            
+            if currentYOffset + fragment.layoutFragmentFrame.height <= contentHeight {
+                currentYOffset += fragment.layoutFragmentFrame.height
+            } else {
+                var lineLoc = fragLoc
+                for line in fragment.textLineFragments {
+                    let lineHeight = line.typographicBounds.height
+                    let effectiveLineHeight = min(lineHeight, contentHeight)
+                    
+                    if currentYOffset + effectiveLineHeight > contentHeight && currentYOffset > 0 {
+                        addPage(lineLoc)
+                        currentYOffset = effectiveLineHeight
+                    } else {
+                        currentYOffset += effectiveLineHeight
+                    }
+                    lineLoc += line.characterRange.length
+                }
+                
+                let linesHeight = fragment.textLineFragments.reduce(0) { $0 + min($1.typographicBounds.height, contentHeight) }
+                let remainingSpace = fragment.layoutFragmentFrame.height - linesHeight
+                if remainingSpace > 0 {
+                    currentYOffset += remainingSpace
+                }
+            }
+            return true
+        }
+        
+        if pageStartLocation < textStorage.length {
+            addPage(textStorage.length)
+        }
+        
+        // Cleanup memory
+        contentStorage.removeTextLayoutManager(layoutManager)
         
         let elapsed = CFAbsoluteTimeGetCurrent() - startTime
         Log.layout.info("Page recalculation - \(pages.count) pages in \(String(format: "%.3f", elapsed))s")
