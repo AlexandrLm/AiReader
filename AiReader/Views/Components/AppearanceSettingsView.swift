@@ -233,23 +233,41 @@ private extension AppearanceSettingsView {
     
     var translationTab: some View {
         ScrollView {
-            VStack(spacing: 20) {
-                // Language selection
-                languageSection
+            VStack(spacing: 16) {
+                // Translation Settings (Language + Mode)
+                SettingsCard(title: "Настройки перевода", icon: "globe", theme: currentTheme) {
+                    VStack(spacing: 12) {
+                        // Language SelectorRow
+                        languageSelectorRow
+                        
+                        Divider()
+                            .background(currentTheme.textColor.opacity(0.1))
+                        
+                        // Mode selectors in a compact horizontal stack or segmented picker shape
+                        compactModeSelector
+                    }
+                }
                 
-                // Display mode
-                translationModeSection
-                
-                // Cache management
-                cacheSection
+                // Cache management - compact single row
+                compactCacheSection
             }
             .padding(.horizontal)
             .padding(.vertical, 16)
         }
     }
     
-    var languageSection: some View {
-        SettingsCard(title: "Язык перевода", icon: "text.bubble.fill", theme: currentTheme) {
+    var languageSelectorRow: some View {
+        HStack {
+            Image(systemName: "text.bubble.fill")
+                .foregroundColor(currentTheme.secondaryTextColor)
+                .frame(width: 20)
+            
+            Text("Язык перевода:")
+                .font(.subheadline)
+                .foregroundColor(currentTheme.textColor)
+            
+            Spacer()
+            
             Menu {
                 Picker("Выберите язык", selection: $translationManager.targetLanguage) {
                     ForEach(AppConfiguration.Language.allCases) { lang in
@@ -258,45 +276,42 @@ private extension AppearanceSettingsView {
                     }
                 }
             } label: {
-                HStack {
-                    Text("На какой язык переводить")
-                        .font(.body)
-                        .foregroundColor(currentTheme.textColor)
-                    
-                    Spacer()
-                    
-                    if let selectedLang = AppConfiguration.Language(rawValue: translationManager.targetLanguage) {
-                        HStack(spacing: 8) {
-                            Text(selectedLang.displayName)
-                                .font(.subheadline.weight(.medium))
-                            Text(selectedLang.flag)
-                                .font(.subheadline)
-                        }
-                        .foregroundStyle(.blue)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Color.blue.opacity(0.1))
-                        .clipShape(Capsule())
+                if let selectedLang = AppConfiguration.Language(rawValue: translationManager.targetLanguage) {
+                    HStack(spacing: 4) {
+                        Text(selectedLang.displayName)
+                            .font(.subheadline.weight(.medium))
+                        Text(selectedLang.flag)
+                            .font(.body)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption2)
+                            .opacity(0.5)
+                            .padding(.leading, 2)
                     }
+                    .foregroundStyle(.blue)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.blue.opacity(0.1))
+                    .clipShape(Capsule())
                 }
             }
         }
     }
 
-    var translationModeSection: some View {
-        SettingsCard(title: "Режим отображения", icon: "globe", theme: currentTheme) {
-            VStack(spacing: 14) {
-                // Mode selector
-                VStack(spacing: 10) {
-                    ForEach(TranslationDisplayMode.allCases, id: \.self) { mode in
-                        translationModeRow(mode)
-                    }
+    var compactModeSelector: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Отображение")
+                .font(.footnote.weight(.medium))
+                .foregroundColor(currentTheme.secondaryTextColor)
+            
+            HStack(spacing: 8) {
+                ForEach(TranslationDisplayMode.allCases, id: \.self) { mode in
+                    compactTranslationModeRow(mode)
                 }
             }
         }
     }
     
-    func translationModeRow(_ mode: TranslationDisplayMode) -> some View {
+    func compactTranslationModeRow(_ mode: TranslationDisplayMode) -> some View {
         let isSelected = translationManager.displayMode == mode
         
         return Button {
@@ -305,80 +320,64 @@ private extension AppearanceSettingsView {
             }
             Haptics.selection()
         } label: {
-            HStack(spacing: 12) {
+            VStack(spacing: 6) {
                 Image(systemName: mode.icon)
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(isSelected ? .blue : .secondary)
-                    .frame(width: 28)
+                    .font(.system(size: 16, weight: isSelected ? .semibold : .medium))
                 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(mode.displayName)
-                        .font(.body.weight(.medium))
-                        .foregroundColor(currentTheme.textColor)
-                    
-                    Text(descriptionFor(mode))
-                        .font(.caption)
-                        .foregroundColor(currentTheme.secondaryTextColor)
-                }
-                
-                Spacer()
-                
-                if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 20))
-                        .foregroundStyle(.blue)
-                }
+                Text(mode.displayName)
+                    .font(.caption2.weight(isSelected ? .semibold : .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            .padding(12)
-            .background(isSelected ? Color.blue.opacity(0.08) : currentTheme.textColor.opacity(0.08))
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .padding(.horizontal, 4)
+            .background(isSelected ? Color.blue.opacity(0.12) : currentTheme.textColor.opacity(0.04))
+            .foregroundStyle(isSelected ? Color.blue : currentTheme.secondaryTextColor)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .strokeBorder(isSelected ? Color.blue.opacity(0.3) : .clear, lineWidth: 1.5)
             }
         }
         .buttonStyle(.plain)
     }
     
-    func descriptionFor(_ mode: TranslationDisplayMode) -> String {
-        switch mode {
-        case .off: return "Только оригинальный текст"
-        case .replace: return "Заменять оригинал переводом"
-        case .parallel: return "Оригинал и перевод вместе"
-        }
+    // Obsolete but kept to satisfy protocol/compiler if it existed
+    func translationModeRow(_ mode: TranslationDisplayMode) -> some View {
+        EmptyView() // Kept around if needed, but we use compact translation mode instead
     }
+    func descriptionFor(_ mode: TranslationDisplayMode) -> String { "" }
     
-    var cacheSection: some View {
-        SettingsCard(title: "Кэш переводов", icon: "externaldrive", theme: currentTheme) {
-            VStack(spacing: 12) {
-                HStack {
-                    Image(systemName: "info.circle")
-                        .foregroundColor(currentTheme.secondaryTextColor)
-                    Text("Переводы сохраняются для быстрого доступа")
-                        .font(.caption)
-                        .foregroundColor(currentTheme.secondaryTextColor)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+    var compactCacheSection: some View {
+        Button {
+            Haptics.warning()
+            translationManager.clearTranslations()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "trash")
+                    .foregroundColor(.red.opacity(0.8))
                 
-                Button(role: .destructive) {
-                    Haptics.warning()
-                    translationManager.clearTranslations()
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "trash")
-                            .font(.subheadline.weight(.medium))
-                        Text("Очистить кэш")
-                            .font(.subheadline.weight(.medium))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(Color.red.opacity(0.1))
-                    .foregroundStyle(.red)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Очистить кэш переводов")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundColor(.red)
+                    Text("Удалить сохраненные переводы")
+                        .font(.caption2)
+                        .foregroundColor(currentTheme.secondaryTextColor)
                 }
-                .buttonStyle(.plain)
+                
+                Spacer()
+                
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.red.opacity(0.5))
             }
+            .padding(14)
+            .background(Color.red.opacity(0.06))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
+        .buttonStyle(.plain)
     }
 }
 
