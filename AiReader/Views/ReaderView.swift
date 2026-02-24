@@ -438,7 +438,7 @@ private struct ReaderSheetModifiers: ViewModifier {
                     isPagedMode: $isPagedMode,
                     translationManager: translationManager
                 )
-                .presentationDetents([.medium, .large])
+                .presentationDetents([.medium])
                 .presentationDragIndicator(.visible)
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
             }
@@ -561,6 +561,7 @@ extension ReaderView {
             pages: viewModel.pages,
             sharedTextStorage: viewModel.pagedTextStorage,
             currentPageIndex: $viewModel.currentPageIndex,
+            updateVersion: viewModel.updateVersion,
             theme: theme,
             onTap: { _, paragraphId in handleTap(paragraphId: paragraphId) },
             onTapFootnote: handleFootnoteTap,

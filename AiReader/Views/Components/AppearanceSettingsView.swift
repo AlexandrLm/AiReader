@@ -41,58 +41,42 @@ struct AppearanceSettingsView: View {
     }
     
     var body: some View {
-        NavigationStack {
-            ZStack {
-                // Adaptive Background matching the reading theme
-                currentTheme.backgroundColor.ignoresSafeArea()
+        ZStack {
+            // Adaptive Background matching the reading theme
+            currentTheme.backgroundColor.ignoresSafeArea()
+            
+            // Subtle glass effect overlay
+            LinearGradient(
+                colors: [currentTheme.tintColor.opacity(0.05), .clear],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
+            
+            VStack(spacing: 0) {
+                // Tab selector (Close by swiping down, drag indicator is visible)
+                tabSelector
+                    .padding(.horizontal)
+                    .padding(.top, 20)
+                    .padding(.bottom, 8)
                 
-                // Subtle glass effect overlay
-                LinearGradient(
-                    colors: [currentTheme.tintColor.opacity(0.05), .clear],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .ignoresSafeArea()
-                
-                VStack(spacing: 0) {
-                    // Tab selector
-                    tabSelector
-                        .padding(.horizontal)
-                        .padding(.top, 8)
+                // Tab content
+                TabView(selection: $selectedTab) {
+                    appearanceTab
+                        .tag(SettingsTab.appearance)
                     
+                    typographyTab
+                        .tag(SettingsTab.typography)
                     
-                    // Tab content
-                    TabView(selection: $selectedTab) {
-                        appearanceTab
-                            .tag(SettingsTab.appearance)
-                        
-                        typographyTab
-                            .tag(SettingsTab.typography)
-                        
-                        translationTab
-                            .tag(SettingsTab.translation)
-                    }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    translationTab
+                        .tag(SettingsTab.translation)
                 }
+                .tabViewStyle(.page(indexDisplayMode: .never))
             }
-            .presentationBackground(Color.clear)
-            .navigationTitle("Настройки")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        Haptics.light()
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(currentTheme.secondaryTextColor)
-                    }
-                }
-            }
-            .background(Color.clear)
-            .environment(\.colorScheme, currentTheme.colorScheme)
         }
+        .presentationBackground(Color.clear)
+        .background(Color.clear)
+        .environment(\.colorScheme, currentTheme.colorScheme)
     }
     
     // MARK: - Tab Selector

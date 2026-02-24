@@ -5,6 +5,7 @@ struct PageViewController: UIViewControllerRepresentable {
     var pages: [RenderPage]
     let sharedTextStorage: NSTextStorage?
     @Binding var currentPageIndex: Int
+    let updateVersion: Int
     let theme: ReaderTheme
     var onTap: ((Int, UUID?) -> Void)?
     var onTapFootnote: ((String) -> Void)?
@@ -77,18 +78,26 @@ struct PageViewController: UIViewControllerRepresentable {
                 currentPageIndex > displayedIndex ? .forward : .reverse
             
             let newVC = context.coordinator.viewController(for: currentPageIndex)
+            
+            // If the structure of the pages changed (e.g. translation loaded), we suppress the turn animation
+            // to avoid a jarring jump from the text expanding.
+            let isLayoutRecalculation = context.coordinator.lastUpdateVersion != updateVersion
             let isAdjacentPage = abs(currentPageIndex - displayedIndex) <= 1
+            let shouldAnimate = isAdjacentPage && !isLayoutRecalculation
             
             pageViewController.setViewControllers(
                 [newVC],
                 direction: direction,
-                animated: isAdjacentPage
+                animated: shouldAnimate
             ) { completed in
                 if completed {
                     context.coordinator.lastSetPageIndex = self.currentPageIndex
                 }
             }
         }
+        
+        // Update the tracked version
+        context.coordinator.lastUpdateVersion = updateVersion
     }
     
     func makeCoordinator() -> Coordinator {
@@ -99,6 +108,7 @@ struct PageViewController: UIViewControllerRepresentable {
         var parent: PageViewController
         var isUserSwiping = false
         var lastSetPageIndex = -1
+        var lastUpdateVersion = 0
         
         // Cache for view controllers (±3 pages for smooth navigation)
         private var vcCache: [Int: SinglePageViewController] = [:]
