@@ -45,55 +45,57 @@ struct ReaderControls: View {
                 
                 Spacer()
                 
-                if !RevenueCatSubscriptionManager.shared.isPro {
-                    if energyManager.shouldShowEnergyBar {
-                        EnergyRingView(theme: theme, onWatchAd: {
-                            NotificationCenter.default.post(name: .showRewardedAd, object: nil)
-                        })
+                // Unified Energy & Tools Pill
+                HStack(spacing: 12) {
+                    if !RevenueCatSubscriptionManager.shared.isPro {
+                        if energyManager.shouldShowEnergyBar {
+                            EnergyRingView(theme: theme, onWatchAd: {
+                                NotificationCenter.default.post(name: .showRewardedAd, object: nil)
+                            })
+                        }
+                    }
+                    
+                    // Top Right Tools
+                    HStack(spacing: 4) {
+                        Button {
+                            Haptics.light()
+                            viewModel.showGlossary.toggle()
+                        } label: {
+                            Image(systemName: "book.closed")
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundColor(theme.textColor)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("Глоссарий")
                         
-                        Spacer()
+                        Button {
+                            Haptics.light()
+                            viewModel.showAnnotationsList.toggle()
+                        } label: {
+                            Image(systemName: "highlighter")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundColor(theme.textColor)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("Заметки и выделения")
+                        
+                        Button {
+                            Haptics.light()
+                            onShowSearch()
+                        } label: {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundColor(theme.textColor)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("Поиск")
                     }
                 }
-                
-                // Top Right Tools
-                HStack(spacing: 4) {
-                    Button {
-                        Haptics.light()
-                        viewModel.showGlossary.toggle()
-                    } label: {
-                        Image(systemName: "book.closed")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundColor(theme.textColor)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel("Глоссарий")
-                    
-                    Button {
-                        Haptics.light()
-                        viewModel.showAnnotationsList.toggle()
-                    } label: {
-                        Image(systemName: "highlighter")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundColor(theme.textColor)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel("Заметки и выделения")
-                    
-                    Button {
-                        Haptics.light()
-                        onShowSearch()
-                    } label: {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundColor(theme.textColor)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel("Поиск")
-                }
-                .padding(.horizontal, 4)
+                .padding(.leading, energyManager.shouldShowEnergyBar && !RevenueCatSubscriptionManager.shared.isPro ? 4 : 4)
+                .padding(.trailing, 4)
                 .liquidGlass(cornerRadius: 22, highlightOpacity: 0.3)
             }
             .padding(.horizontal)

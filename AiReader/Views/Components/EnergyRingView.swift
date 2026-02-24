@@ -24,10 +24,8 @@ struct EnergyRingView: View {
                 
                 actionButton
             }
-            .padding(.leading, 6)
-            .padding(.trailing, 8)
-            .padding(.vertical, 6)
-            .liquidGlass(cornerRadius: 22, highlightOpacity: 0.3)
+            .padding(.horizontal, 4) // Reduced horizontal padding for nesting
+            .padding(.vertical, 2)
             .onAppear {
                 startPulseIfNeeded()
             }
