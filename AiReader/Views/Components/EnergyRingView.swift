@@ -8,7 +8,6 @@ struct EnergyRingView: View {
     var theme: ReaderTheme
     var onWatchAd: (() -> Void)?
     
-    @State private var showingTooltip = false
     @State private var pulseScale: CGFloat = 1.0
     @State private var floatingNumber: Double = 0
     @State private var showFloatingNumber = false
@@ -17,20 +16,21 @@ struct EnergyRingView: View {
     var body: some View {
         if !subscriptionManager.isPro {
             HStack(spacing: 8) {
-                ringButton
-                    .popover(isPresented: $showingTooltip, attachmentAnchor: .point(.bottom), arrowEdge: .top) {
-                        tooltipContent
-                            .presentationCompactAdaptation(.popover)
-                            .presentationBackground(.clear)
-                    }
-                
                 if isExpanded {
+                    inlineMetrics
+                        .transition(.asymmetric(
+                            insertion: .scale(scale: 0.1, anchor: .trailing).combined(with: .opacity),
+                            removal: .scale(scale: 0.1, anchor: .trailing).combined(with: .opacity)
+                        ))
+                    
                     actionButton
                         .transition(.asymmetric(
-                            insertion: .scale(scale: 0.1, anchor: .leading).combined(with: .opacity),
-                            removal: .scale(scale: 0.1, anchor: .leading).combined(with: .opacity)
+                            insertion: .scale(scale: 0.1, anchor: .trailing).combined(with: .opacity),
+                            removal: .scale(scale: 0.1, anchor: .trailing).combined(with: .opacity)
                         ))
                 }
+                
+                ringButton
             }
             .padding(.horizontal, 4) // Reduced horizontal padding for nesting
             .padding(.vertical, 2)
@@ -68,12 +68,6 @@ struct EnergyRingView: View {
             withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
                 isExpanded.toggle()
             }
-            
-            // Show tooltip only if we explicitly want to, or keep it on long press? 
-            // Let's show tooltip on long press or when tapping if it's already expanded.
-            if isExpanded {
-                showingTooltip = true
-            }
         } label: {
             ZStack {
                 // Background track
@@ -88,10 +82,17 @@ struct EnergyRingView: View {
                     .animation(.spring(response: 0.5, dampingFraction: 0.7), value: energyManager.energyPercentage)
                 
                 // Center Icon
-                Image(systemName: "bolt.fill")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(iconGradient)
-                    .scaleEffect(pulseScale)
+                if isExpanded {
+                    Text("\(Int(energyManager.currentEnergy))")
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .foregroundStyle(iconGradient)
+                        .scaleEffect(pulseScale)
+                } else {
+                    Image(systemName: "bolt.fill")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(iconGradient)
+                        .scaleEffect(pulseScale)
+                }
                 
                 // Badges overlay
                 ZStack(alignment: .topTrailing) {
@@ -135,6 +136,8 @@ struct EnergyRingView: View {
                         .fontWeight(.bold)
                 }
                 .font(.caption2)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
                 .background(Color.primary)
@@ -155,6 +158,8 @@ struct EnergyRingView: View {
                     }
                 }
                 .font(.caption.bold())
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
                 .background(Color(UIColor.tertiarySystemFill))
@@ -165,59 +170,42 @@ struct EnergyRingView: View {
         }
     }
     
-    // Complex tooltip popover logic
-    private var tooltipContent: some View {
-        VStack(spacing: 16) {
-            Text("Энергия перевода")
-                .font(.headline)
-                .foregroundColor(theme.textColor)
-            
-            HStack(spacing: 24) {
-                VStack(spacing: 4) {
-                    Text("\(Int(energyManager.currentEnergy))%")
-                        .font(.title2.bold())
-                        .foregroundColor(energyColorText)
-                    Text("Текущая")
-                        .font(.caption2)
-                        .foregroundColor(theme.textColor.opacity(0.7))
+    // MARK: - Inline Metrics
+    
+    private var inlineMetrics: some View {
+        HStack(spacing: 8) {
+            // Bank
+            if energyManager.energyBank > 0 {
+                HStack(spacing: 2) {
+                    Image(systemName: "building.columns.fill")
+                        .font(.system(size: 10))
+                    Text("\(Int(energyManager.energyBank))")
                 }
-                
+                .font(.caption.bold())
+                .foregroundColor(.blue)
+            }
+            
+            // Regen Timer
+            if energyManager.timeUntilNextRegen > 0 && energyManager.currentEnergy < AppConfiguration.Ads.passiveRegenMax {
                 if energyManager.energyBank > 0 {
                     Divider()
-                        .frame(height: 30)
+                        .frame(height: 12)
                         .background(theme.textColor.opacity(0.2))
-                    
-                    VStack(spacing: 4) {
-                        Text("\(Int(energyManager.energyBank))")
-                            .font(.title2.bold())
-                            .foregroundColor(.blue)
-                        Text("В банке")
-                            .font(.caption2)
-                            .foregroundColor(theme.textColor.opacity(0.7))
-                    }
                 }
-            }
-            
-            if energyManager.timeUntilNextRegen > 0 && energyManager.currentEnergy < AppConfiguration.Ads.passiveRegenMax {
-                HStack(spacing: 6) {
-                    Image(systemName: "hourglass.circle.fill")
-                        .foregroundColor(.orange)
-                        .font(.system(size: 14))
-                    Text("+5 энергии через \(energyManager.formattedTimeUntilRegen)")
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundColor(theme.textColor.opacity(0.9))
+                
+                HStack(spacing: 2) {
+                    Image(systemName: "hourglass")
+                        .font(.system(size: 10))
+                    Text(energyManager.formattedTimeUntilRegen)
+                        .monospacedDigit()
                 }
-                .padding(.top, 4)
+                .font(.caption.bold())
+                .foregroundColor(.orange)
             }
         }
-        .padding(20)
-        .frame(minWidth: 220)
-        .liquidGlass(cornerRadius: 24, highlightOpacity: 0.15)
-        // A subtle border to define the popover edges
-        .overlay(
-            RoundedRectangle(cornerRadius: 24)
-                .stroke(theme.textColor.opacity(0.1), lineWidth: 1)
-        )
+        .padding(.horizontal, 2)
+        .lineLimit(1)
+        .fixedSize(horizontal: true, vertical: false)
     }
     
     private var energyColorText: Color {
