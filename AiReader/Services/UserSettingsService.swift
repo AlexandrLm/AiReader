@@ -90,8 +90,6 @@ public class UserSettingsService {
     @UserDefault(key: "TranslationEnergy_TotalChars", defaultValue: 0)
     public var totalCharsTranslated: Int
     
-    @UserDefault(key: "TranslationEnergy_Bank", defaultValue: 0)
-    public var energyBank: Double
     
     // MARK: - Subscription Settings
     @UserDefault(key: "RevenueCat_IsProUser", defaultValue: false)

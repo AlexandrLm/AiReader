@@ -152,7 +152,7 @@ final class RewardedAdManager: NSObject, ObservableObject {
         errorMessage = error.localizedDescription
         
         #if DEBUG
-        Log.error("[Ads] Failed to load ad: \(error.localizedDescription)")
+        Log.error("[Ads] Failed to load ad: \\(error.localizedDescription)")
         #endif
         
         // Retry with exponential backoff
@@ -161,14 +161,14 @@ final class RewardedAdManager: NSObject, ObservableObject {
             let delay = Self.retryDelay * Double(retryCount)
             
             #if DEBUG
-            Log.info("[Ads] Retrying ad load in \(delay)s (attempt \(retryCount)/\(Self.maxRetries))")
+            Log.info("[Ads] Retrying ad load in \\(delay)s (attempt \\(retryCount)/\\(Self.maxRetries))")
             #endif
             
             Task {
                 do {
                     try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
                 } catch {
-                    Log.error("[Ads] Retry sleep interrupted: \(error.localizedDescription)")
+                    Log.error("[Ads] Retry sleep interrupted: \\(error.localizedDescription)")
                 }
                 loadAd()
             }
@@ -180,11 +180,11 @@ final class RewardedAdManager: NSObject, ObservableObject {
         rewardedAd = nil
         
         if didEarnReward {
-            // Grant energy reward (now returns tuple with main, bank, and bonus)
+            // Grant energy reward
             let reward = energyManager.rewardForAd()
             
             #if DEBUG
-            Log.info("[Ads] User earned reward: +\(reward.toMain) to main, +\(reward.toBank) to bank (bonus: +\(reward.bonus))")
+            Log.info("[Ads] User earned reward: +\\(reward) to main")
             #endif
         }
         
@@ -222,7 +222,7 @@ extension RewardedAdManager: RewardedAdDelegate {
             didEarnReward = true
             
             #if DEBUG
-            Log.info("[Ads] User earned reward: \(reward.amount) \(reward.type)")
+            Log.info("[Ads] User earned reward: \\(reward.amount) \\(reward.type)")
             #endif
         }
     }
@@ -236,7 +236,7 @@ extension RewardedAdManager: RewardedAdDelegate {
     nonisolated func rewardedAd(_ rewardedAd: RewardedAd, didFailToShowWithError error: Error) {
         Task { @MainActor in
             #if DEBUG
-            Log.error("[Ads] Failed to show ad: \(error.localizedDescription)")
+            Log.error("[Ads] Failed to show ad: \\(error.localizedDescription)")
             #endif
             
             didEarnReward = false

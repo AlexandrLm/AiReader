@@ -74,18 +74,29 @@ struct EnergyRingView: View {
                 Circle()
                     .stroke(Color(UIColor.tertiarySystemFill), lineWidth: 2.5)
                 
-                // Energy ring fill
+                // Primary energy ring fill
                 Circle()
                     .trim(from: 0, to: energyManager.energyPercentage)
                     .stroke(energyGradient, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .animation(.spring(response: 0.5, dampingFraction: 0.7), value: energyManager.energyPercentage)
                 
+                // Overcharge ring fill (if infinite energy > 100%)
+                if energyManager.overchargePercentage > 0 {
+                    Circle()
+                        .trim(from: 0, to: energyManager.overchargePercentage)
+                        .stroke(overchargeGradient, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(.spring(response: 0.5, dampingFraction: 0.7), value: energyManager.overchargePercentage)
+                }
                 // Center Icon
                 if isExpanded {
-                    Text("\(Int(energyManager.currentEnergy))")
+                    Text(formattedEnergy)
                         .font(.system(size: 14, weight: .bold, design: .rounded))
-                        .foregroundStyle(iconGradient)
+                        .minimumScaleFactor(0.5)
+                        .lineLimit(1)
+                        .padding(.horizontal, 2)
+                        .foregroundStyle(energyManager.currentEnergy > 100 ? overchargeGradient : iconGradient)
                         .scaleEffect(pulseScale)
                 } else {
                     Image(systemName: "bolt.fill")
@@ -99,9 +110,6 @@ struct EnergyRingView: View {
                     Color.clear
                     if energyManager.currentStreak > 1 {
                         streakBadge
-                            .offset(x: 4, y: -4)
-                    } else if energyManager.energyBank > 0 {
-                        bankBadge
                             .offset(x: 4, y: -4)
                     }
                 }
@@ -150,12 +158,8 @@ struct EnergyRingView: View {
                 onWatchAd?()
             } label: {
                 HStack(spacing: 2) {
-                    Image(systemName: energyManager.currentEnergy >= AppConfiguration.Ads.maxEnergy - 10 ? "building.columns.fill" : "play.circle.fill")
-                    if energyManager.currentEnergy >= AppConfiguration.Ads.maxEnergy - 10 {
-                        Text("В банк")
-                    } else {
-                        Text("+\(Int(AppConfiguration.Ads.energyPerAd))")
-                    }
+                    Image(systemName: "play.circle.fill")
+                    Text("+\(Int(AppConfiguration.Ads.energyPerAd))")
                 }
                 .font(.caption.bold())
                 .lineLimit(1)
@@ -174,25 +178,8 @@ struct EnergyRingView: View {
     
     private var inlineMetrics: some View {
         HStack(spacing: 8) {
-            // Bank
-            if energyManager.energyBank > 0 {
-                HStack(spacing: 2) {
-                    Image(systemName: "building.columns.fill")
-                        .font(.system(size: 10))
-                    Text("\(Int(energyManager.energyBank))")
-                }
-                .font(.caption.bold())
-                .foregroundColor(.blue)
-            }
-            
             // Regen Timer
             if energyManager.timeUntilNextRegen > 0 && energyManager.currentEnergy < AppConfiguration.Ads.passiveRegenMax {
-                if energyManager.energyBank > 0 {
-                    Divider()
-                        .frame(height: 12)
-                        .background(theme.textColor.opacity(0.2))
-                }
-                
                 HStack(spacing: 2) {
                     Image(systemName: "hourglass")
                         .font(.system(size: 10))
@@ -232,17 +219,7 @@ struct EnergyRingView: View {
         .shadow(color: .orange.opacity(0.3), radius: 2)
     }
     
-    private var bankBadge: some View {
-        HStack(spacing: 1) {
-            Image(systemName: "building.columns.fill")
-                .font(.system(size: 7))
-        }
-        .foregroundColor(.white)
-        .padding(4)
-        .background(Color.blue)
-        .clipShape(Circle())
-        .shadow(color: .blue.opacity(0.3), radius: 2)
-    }
+
     
     // MARK: - Computed Properties
     
@@ -267,6 +244,23 @@ struct EnergyRingView: View {
             startPoint: .top,
             endPoint: .bottom
         )
+    }
+    
+    private var overchargeGradient: LinearGradient {
+        LinearGradient(
+            colors: [Color.cyan, Color.blue],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+    
+    private var formattedEnergy: String {
+        let energy = Int(energyManager.currentEnergy)
+        if energy >= 1000 {
+            let thousands = Double(energy) / 1000.0
+            return String(format: "%.1fk", thousands).replacingOccurrences(of: ".0k", with: "k")
+        }
+        return "\(energy)"
     }
     
     // MARK: - Actions

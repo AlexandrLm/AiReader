@@ -71,12 +71,6 @@ enum AppConfiguration {
         
         /// Maximum streak days for bonus calculation
         static let maxStreakDays: Int = 5
-        
-        /// Bank bonus per 100 energy accumulated (percentage)
-        static let bankBonusPercentPerHundred: Double = 1.0
-        
-        /// Maximum bank bonus percentage
-        static let maxBankBonusPercent: Double = 10.0
     }
     
     enum ReaderDefaults {

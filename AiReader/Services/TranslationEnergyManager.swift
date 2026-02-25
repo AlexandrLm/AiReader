@@ -27,13 +27,7 @@ final class TranslationEnergyManager: TranslationEnergyManaging {
     /// Total characters translated (for stats)
     @Published private(set) var totalCharsTranslated: Int = 0
     
-    // MARK: - Energy Bank Properties
-    
-    /// Energy Bank balance - stores overflow energy from ads
-    @Published private(set) var energyBank: Double = 0
-    
-    /// Current bank level based on accumulated energy
-    @Published private(set) var bankLevel: BankLevel = .bronze
+    // MARK: - Stats Properties
     
     /// Estimated money saved (based on typical translation costs)
     var estimatedMoneySaved: Double {
@@ -84,11 +78,6 @@ final class TranslationEnergyManager: TranslationEnergyManaging {
         
         let energyNeeded = Double(charCount) / AppConfiguration.Ads.charsPerEnergy
         
-        // Auto-withdraw from bank if main energy is low
-        if currentEnergy < AppConfiguration.Ads.minEnergyToTranslate && energyBank > 0 {
-            withdrawFromBank()
-        }
-        
         if currentEnergy < AppConfiguration.Ads.minEnergyToTranslate {
             isOutOfEnergy = true
             return false
@@ -96,17 +85,12 @@ final class TranslationEnergyManager: TranslationEnergyManaging {
         
         currentEnergy = max(0, currentEnergy - energyNeeded)
         
-        // Auto-withdraw from bank when depleted
-        if currentEnergy < AppConfiguration.Ads.minEnergyToTranslate && energyBank > 0 {
-            withdrawFromBank()
-        }
-        
-        isOutOfEnergy = currentEnergy < AppConfiguration.Ads.minEnergyToTranslate && energyBank <= 0
+        isOutOfEnergy = currentEnergy < AppConfiguration.Ads.minEnergyToTranslate
         saveEnergy()
         trackCharsTranslated(charCount)
         
         #if DEBUG
-        Log.info("[Energy] Consumed: -\(String(format: "%.1f", energyNeeded)) (remaining: \(String(format: "%.1f", currentEnergy)), bank: \(String(format: "%.0f", energyBank)))", category: Log.translation)
+        Log.info("[Energy] Consumed: -\\(String(format: \"%.1f\", energyNeeded)) (remaining: \\(String(format: \"%.1f\", currentEnergy)))", category: Log.translation)
         #endif
         
         return true
@@ -123,93 +107,23 @@ final class TranslationEnergyManager: TranslationEnergyManaging {
     }
     
     /// Reward energy after watching an ad
-    /// - Returns: Total reward including bank bonus (energy to main + energy to bank)
     @discardableResult
-    func rewardForAd() -> (toMain: Double, toBank: Double, bonus: Double) {
-        let baseReward = AppConfiguration.Ads.energyPerAd
-        let bonus = calculateBankBonus()
-        let totalReward = baseReward + bonus
+    func rewardForAd() -> Double {
+        let reward = AppConfiguration.Ads.energyPerAd
         
-        // Calculate how much goes to main vs bank
-        let spaceInMain = AppConfiguration.Ads.maxEnergy - currentEnergy
-        let toMain = min(totalReward, spaceInMain)
-        let toBank = totalReward - toMain
-        
-        // Apply rewards
-        currentEnergy += toMain
-        energyBank += toBank
+        // Apply rewards indefinitely
+        currentEnergy += reward
         isOutOfEnergy = false
-        
-        // Update bank level
-        updateBankLevel()
         
         // Save state
         saveEnergy()
-        saveBankEnergy()
         incrementAdsWatched()
         
         #if DEBUG
-        Log.info("[Energy] Rewarded: +\(String(format: "%.1f", toMain)) to main, +\(String(format: "%.1f", toBank)) to bank (bonus: \(String(format: "%.1f", bonus)))", category: Log.translation)
-        Log.info("[Energy] Bank balance: \(String(format: "%.0f", energyBank)) (\(bankLevel.localizedName))", category: Log.translation)
+        Log.info("[Energy] Rewarded: +\\(String(format: \"%.1f\", reward)) to main (total: \\(String(format: \"%.1f\", currentEnergy)))", category: Log.translation)
         #endif
         
-        return (toMain, toBank, bonus)
-    }
-    
-    /// Calculate bank bonus based on current bank balance
-    /// - Returns: Bonus energy (up to 10% of base reward)
-    func calculateBankBonus() -> Double {
-        let bonusPercent = min(
-            AppConfiguration.Ads.maxBankBonusPercent,
-            (energyBank / 100.0) * AppConfiguration.Ads.bankBonusPercentPerHundred
-        )
-        return AppConfiguration.Ads.energyPerAd * bonusPercent / 100.0
-    }
-    
-    /// Withdraw energy from bank to fill main energy
-    /// - Returns: Amount withdrawn
-    @discardableResult
-    func withdrawFromBank() -> Double {
-        guard energyBank > 0 else { return 0 }
-        
-        let needed = AppConfiguration.Ads.maxEnergy - currentEnergy
-        let withdrawal = min(needed, energyBank)
-        
-        energyBank -= withdrawal
-        currentEnergy += withdrawal
-        isOutOfEnergy = currentEnergy < AppConfiguration.Ads.minEnergyToTranslate && energyBank <= 0
-        
-        updateBankLevel()
-        saveEnergy()
-        saveBankEnergy()
-        
-        #if DEBUG
-        Log.info("[EnergyBank] Withdrew \(String(format: "%.1f", withdrawal)) from bank (remaining: \(String(format: "%.0f", energyBank)))", category: Log.translation)
-        #endif
-        
-        return withdrawal
-    }
-    
-    /// Update bank level based on current balance
-    private func updateBankLevel() {
-        let newLevel: BankLevel
-        switch energyBank {
-        case 1000...:
-            newLevel = .diamond
-        case 500..<1000:
-            newLevel = .gold
-        case 100..<500:
-            newLevel = .silver
-        default:
-            newLevel = .bronze
-        }
-        
-        if newLevel != bankLevel {
-            bankLevel = newLevel
-            #if DEBUG
-            Log.info("[EnergyBank] Level up: \(newLevel.localizedName)!", category: Log.translation)
-            #endif
-        }
+        return reward
     }
     
     /// Claim daily bonus if available
@@ -241,9 +155,9 @@ final class TranslationEnergyManager: TranslationEnergyManaging {
         let streakBonus = Double(min(currentStreak, AppConfiguration.Ads.maxStreakDays)) * AppConfiguration.Ads.streakBonusPerDay
         let totalBonus = baseBonus + streakBonus
         
-        // Apply bonus
+        // Apply bonus indefinitely
         let previousEnergy = currentEnergy
-        currentEnergy = min(AppConfiguration.Ads.maxEnergy, currentEnergy + totalBonus)
+        currentEnergy += totalBonus
         isOutOfEnergy = false
         
         // Save state
@@ -255,19 +169,28 @@ final class TranslationEnergyManager: TranslationEnergyManaging {
         let actualAdded = currentEnergy - previousEnergy
         
         #if DEBUG
-        Log.info("🎁 Daily bonus claimed: +\(baseBonus) base + \(streakBonus) streak = \(totalBonus) (actual: \(actualAdded))", category: Log.translation)
-        Log.info("🔥 Current streak: \(currentStreak) days", category: Log.translation)
+        Log.info("🎁 Daily bonus claimed: +\\(baseBonus) base + \\(streakBonus) streak = \\(totalBonus) (actual: \\(actualAdded))", category: Log.translation)
+        Log.info("🔥 Current streak: \\(currentStreak) days", category: Log.translation)
         #endif
         
         return (baseBonus, min(streakBonus, actualAdded - baseBonus))
     }
     
-    /// Get energy percentage (0.0 - 1.0)
+    /// Get energy percentage (0.0 - 1.0) for primary UI (caps at 1.0)
     var energyPercentage: Double {
         if RevenueCatSubscriptionManager.shared.isPro {
             return 1.0
         }
-        return currentEnergy / AppConfiguration.Ads.maxEnergy
+        return min(1.0, currentEnergy / AppConfiguration.Ads.maxEnergy)
+    }
+    
+    /// Get overcharge percentage for values > 100
+    var overchargePercentage: Double {
+        if RevenueCatSubscriptionManager.shared.isPro || currentEnergy <= AppConfiguration.Ads.maxEnergy {
+            return 0.0
+        }
+        // Allows values like 150 to be 50% overcharged, 250 to be 50% (third ring)
+        return (currentEnergy.truncatingRemainder(dividingBy: AppConfiguration.Ads.maxEnergy)) / AppConfiguration.Ads.maxEnergy
     }
     
     /// Get energy color based on level
@@ -336,7 +259,7 @@ final class TranslationEnergyManager: TranslationEnergyManaging {
                     saveEnergy()
                     
                     #if DEBUG
-                    Log.info("[Energy] Passive regen: +\(String(format: "%.1f", regenAmount)) after \(Int(hoursPassed))h", category: Log.translation)
+                    Log.info("[Energy] Passive regen: +\\(String(format: \"%.1f\", regenAmount)) after \\(Int(hoursPassed))h", category: Log.translation)
                     #endif
                 }
             }
@@ -389,7 +312,7 @@ final class TranslationEnergyManager: TranslationEnergyManaging {
         
         #if DEBUG
         if isDailyBonusAvailable {
-            Log.info("🎁 Daily bonus available! Current streak: \(currentStreak)", category: Log.translation)
+            Log.info("🎁 Daily bonus available! Current streak: \\(currentStreak)", category: Log.translation)
         }
         #endif
     }
@@ -433,10 +356,6 @@ final class TranslationEnergyManager: TranslationEnergyManaging {
     private func loadStats() {
         totalCharsTranslated = UserSettingsService.shared.totalCharsTranslated
         currentStreak = UserSettingsService.shared.currentStreak
-        
-        // Load bank energy
-        energyBank = UserSettingsService.shared.energyBank
-        updateBankLevel()
     }
     
     // MARK: - Persistence
@@ -448,7 +367,7 @@ final class TranslationEnergyManager: TranslationEnergyManaging {
             // First launch - start with full energy
             currentEnergy = AppConfiguration.Ads.maxEnergy
         }
-        isOutOfEnergy = currentEnergy < AppConfiguration.Ads.minEnergyToTranslate && energyBank <= 0
+        isOutOfEnergy = currentEnergy < AppConfiguration.Ads.minEnergyToTranslate
     }
     
     private func saveEnergy() {
@@ -457,10 +376,6 @@ final class TranslationEnergyManager: TranslationEnergyManaging {
     
     private func incrementAdsWatched() {
         UserSettingsService.shared.totalAdsWatched += 1
-    }
-    
-    private func saveBankEnergy() {
-        UserSettingsService.shared.energyBank = energyBank
     }
     
     // MARK: - Helpers
@@ -472,11 +387,11 @@ final class TranslationEnergyManager: TranslationEnergyManaging {
         if minutes >= 60 {
             let hours = minutes / 60
             let remainingMinutes = minutes % 60
-            return "\(hours)ч \(remainingMinutes)м"
+            return "\\(hours)ч \\(remainingMinutes)м"
         } else if minutes > 0 {
-            return "\(minutes)м"
+            return "\\(minutes)м"
         } else {
-            return "\(remainingSeconds)с"
+            return "\\(remainingSeconds)с"
         }
     }
 }
@@ -488,34 +403,4 @@ enum EnergyColor {
     case warning   // Yellow - 20-50%
     case good      // Green - above 50%
     case pro       // Purple/Gold - Pro user
-}
-
-// MARK: - Bank Level
-
-/// Bank level based on accumulated energy
-enum BankLevel: Equatable {
-    case bronze
-    case silver
-    case gold
-    case diamond
-    
-    var localizedName: String {
-        switch self {
-        case .bronze: return String(localized: "Бронза")
-        case .silver: return String(localized: "Серебро")
-        case .gold: return String(localized: "Золото")
-        case .diamond: return String(localized: "Бриллиант")
-        }
-    }
-
-    
-    /// Minimum energy required for this level
-    var minEnergy: Double {
-        switch self {
-        case .bronze: return 0
-        case .silver: return 100
-        case .gold: return 500
-        case .diamond: return 1000
-        }
-    }
 }

@@ -10,12 +10,10 @@ protocol TranslationEnergyManaging: ObservableObject {
     var currentStreak: Int { get }
     var totalCharsTranslated: Int { get }
     
-    var energyBank: Double { get }
-    var bankLevel: BankLevel { get }
-    
     var estimatedMoneySaved: Double { get }
     var shouldShowEnergyBar: Bool { get }
     var energyPercentage: Double { get }
+    var overchargePercentage: Double { get }
     var energyColor: EnergyColor { get }
     var totalAdsWatched: Int { get }
     var formattedTimeUntilRegen: String { get }
@@ -24,11 +22,7 @@ protocol TranslationEnergyManaging: ObservableObject {
     func canTranslate(charCount: Int) -> Bool
     
     @discardableResult
-    func rewardForAd() -> (toMain: Double, toBank: Double, bonus: Double)
-    func calculateBankBonus() -> Double
-    
-    @discardableResult
-    func withdrawFromBank() -> Double
+    func rewardForAd() -> Double
     
     func claimDailyBonus() -> (base: Double, streakBonus: Double)?
     func resetEnergy()

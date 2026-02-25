@@ -22,36 +22,3 @@ extension EnergyColor {
     }
 }
 
-// MARK: - BankLevel UI Extension
-
-extension BankLevel {
-    /// Icon for the level
-    var icon: String {
-        switch self {
-        case .bronze: return "🥉"
-        case .silver: return "🥈"
-        case .gold: return "🥇"
-        case .diamond: return "💎"
-        }
-    }
-    
-    /// Primary color hex
-    var primaryColor: String {
-        switch self {
-        case .bronze: return "#CD7F32"
-        case .silver: return "#C0C0C0"
-        case .gold: return "#FFD700"
-        case .diamond: return "#B9F2FF"
-        }
-    }
-    
-    /// Secondary color hex
-    var secondaryColor: String {
-        switch self {
-        case .bronze: return "#8B4513"
-        case .silver: return "#808080"
-        case .gold: return "#DAA520"
-        case .diamond: return "#4169E1"
-        }
-    }
-}
