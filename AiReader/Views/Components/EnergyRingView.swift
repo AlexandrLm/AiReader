@@ -12,6 +12,7 @@ struct EnergyRingView: View {
     @State private var pulseScale: CGFloat = 1.0
     @State private var floatingNumber: Double = 0
     @State private var showFloatingNumber = false
+    @State private var isExpanded: Bool = false
     
     var body: some View {
         if !subscriptionManager.isPro {
@@ -20,14 +21,23 @@ struct EnergyRingView: View {
                     .popover(isPresented: $showingTooltip, attachmentAnchor: .point(.bottom), arrowEdge: .top) {
                         tooltipContent
                             .presentationCompactAdaptation(.popover)
+                            .presentationBackground(.clear)
                     }
                 
-                actionButton
+                if isExpanded {
+                    actionButton
+                        .transition(.asymmetric(
+                            insertion: .scale(scale: 0.1, anchor: .leading).combined(with: .opacity),
+                            removal: .scale(scale: 0.1, anchor: .leading).combined(with: .opacity)
+                        ))
+                }
             }
             .padding(.horizontal, 4) // Reduced horizontal padding for nesting
             .padding(.vertical, 2)
+            .animation(.spring(response: 0.4, dampingFraction: 0.7), value: isExpanded)
             .onAppear {
                 startPulseIfNeeded()
+                checkExpansionState()
             }
             .onChange(of: energyManager.energyColor) { _, newColor in
                 if newColor == .critical {
@@ -41,6 +51,10 @@ struct EnergyRingView: View {
                 if diff > 0 {
                     showEnergyAdded(diff)
                 }
+                checkExpansionState()
+            }
+            .onChange(of: energyManager.isDailyBonusAvailable) { _, _ in
+                checkExpansionState()
             }
         }
     }
@@ -51,7 +65,15 @@ struct EnergyRingView: View {
     private var ringButton: some View {
         Button {
             Haptics.light()
-            showingTooltip.toggle()
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
+                isExpanded.toggle()
+            }
+            
+            // Show tooltip only if we explicitly want to, or keep it on long press? 
+            // Let's show tooltip on long press or when tapping if it's already expanded.
+            if isExpanded {
+                showingTooltip = true
+            }
         } label: {
             ZStack {
                 // Background track
@@ -145,41 +167,66 @@ struct EnergyRingView: View {
     
     // Complex tooltip popover logic
     private var tooltipContent: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 16) {
             Text("Энергия перевода")
                 .font(.headline)
+                .foregroundColor(theme.textColor)
             
-            HStack(spacing: 20) {
-                VStack {
+            HStack(spacing: 24) {
+                VStack(spacing: 4) {
                     Text("\(Int(energyManager.currentEnergy))%")
                         .font(.title2.bold())
-                        .foregroundColor(Color.primary)
+                        .foregroundColor(energyColorText)
                     Text("Текущая")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        .font(.caption2)
+                        .foregroundColor(theme.textColor.opacity(0.7))
                 }
                 
                 if energyManager.energyBank > 0 {
-                    VStack {
+                    Divider()
+                        .frame(height: 30)
+                        .background(theme.textColor.opacity(0.2))
+                    
+                    VStack(spacing: 4) {
                         Text("\(Int(energyManager.energyBank))")
                             .font(.title2.bold())
                             .foregroundColor(.blue)
                         Text("В банке")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                            .font(.caption2)
+                            .foregroundColor(theme.textColor.opacity(0.7))
                     }
                 }
             }
             
             if energyManager.timeUntilNextRegen > 0 && energyManager.currentEnergy < AppConfiguration.Ads.passiveRegenMax {
-                Text("+5 энергии через \(energyManager.formattedTimeUntilRegen)")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
+                HStack(spacing: 6) {
+                    Image(systemName: "hourglass.circle.fill")
+                        .foregroundColor(.orange)
+                        .font(.system(size: 14))
+                    Text("+5 энергии через \(energyManager.formattedTimeUntilRegen)")
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundColor(theme.textColor.opacity(0.9))
+                }
+                .padding(.top, 4)
             }
         }
-        .padding()
-        .frame(width: 200)
-        .background(theme.backgroundColor)
+        .padding(20)
+        .frame(minWidth: 220)
+        .liquidGlass(cornerRadius: 24, highlightOpacity: 0.15)
+        // A subtle border to define the popover edges
+        .overlay(
+            RoundedRectangle(cornerRadius: 24)
+                .stroke(theme.textColor.opacity(0.1), lineWidth: 1)
+        )
+    }
+    
+    private var energyColorText: Color {
+        switch energyManager.energyColor {
+        case .good: return .green
+        case .warning: return .orange
+        case .critical: return .red
+        case .pro: return .purple
+        }
     }
     
     private var streakBadge: some View {
@@ -257,7 +304,19 @@ struct EnergyRingView: View {
         }
     }
     
-    // MARK: - Animations
+    // MARK: - Animations & Logic
+    
+    private func checkExpansionState() {
+        // Auto-expand if critical or bonus available
+        // Auto-collapse if energy is good and no bonus
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
+            if energyManager.energyColor == .critical || energyManager.isDailyBonusAvailable {
+                isExpanded = true
+            } else if energyManager.energyColor == .good && !energyManager.isDailyBonusAvailable {
+                isExpanded = false
+            }
+        }
+    }
     
     private func startPulseIfNeeded() {
         if energyManager.energyColor == .critical {
