@@ -16,10 +16,6 @@ struct AboutView: View {
     @State private var versionTapCount = 0
     @State private var showEasterEgg = false
     
-    // Device Motion for Parallax (Simulator friendly fallback)
-    @State private var roll = 0.0
-    @State private var pitch = 0.0
-    
     var body: some View {
         NavigationStack {
             ZStack {
@@ -28,12 +24,10 @@ struct AboutView: View {
                 
                 ScrollView {
                     VStack(spacing: 32) {
-                        // Smart Header with Parallax
+                        // Simple Header
                         smartHeaderSection
                             .scaleEffect(animateHeader ? 1 : 0.9)
                             .opacity(animateHeader ? 1 : 0)
-                            .rotation3DEffect(.degrees(pitch * 10), axis: (x: 1, y: 0, z: 0))
-                            .rotation3DEffect(.degrees(roll * 10), axis: (x: 0, y: 1, z: 0))
                             .onTapGesture {
                                 handleVersionTap()
                             }
@@ -205,11 +199,6 @@ struct AboutView: View {
                 withAnimation(.spring(response: 0.6, dampingFraction: 0.8).delay(0.1)) {
                     appearContent = true
                 }
-                // Simulate some random gentle movement for the parallax effect if real gyroscope isn't available
-                withAnimation(.easeInOut(duration: 4).repeatForever(autoreverses: true)) {
-                    pitch = 0.5
-                    roll = -0.3
-                }
             }
             .task {
                 await subscriptionManager.refreshCustomerInfo()
@@ -225,65 +214,38 @@ struct AboutView: View {
             .ignoresSafeArea()
     }
     
-    /// Glassmorphism Parallax Header
+    /// Simple Header
     private var smartHeaderSection: some View {
-        ZStack {
-            // Glow behind the card
-            Circle()
-                .fill(subscriptionManager.isPro ? Color.purple.opacity(0.3) : Color.blue.opacity(0.3))
-                .blur(radius: 40)
-                .frame(width: 200, height: 200)
+        VStack(spacing: 16) {
+            RuneLogoView(size: 80)
             
-            // Glass Card
-            VStack(spacing: 16) {
-                RuneLogoView(size: 80)
-                    .shadow(color: .black.opacity(0.2), radius: 10, x: 0, y: 5)
+            VStack(spacing: 4) {
+                Text("Rune AI")
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .foregroundStyle(.primary)
                 
-                VStack(spacing: 4) {
-                    Text("Читатель") // Or dynamic nickname
-                        .font(.system(size: 24, weight: .bold, design: .rounded))
-                        .foregroundStyle(.primary)
+                HStack(spacing: 8) {
+                    Text(subscriptionManager.isPro ? "RUNE PRO" : "БЕСПЛАТНЫЙ")
+                        .font(.system(size: 11, weight: .black, design: .default))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(
+                            subscriptionManager.isPro
+                            ? AnyShapeStyle(LinearGradient(colors: [.yellow, .orange], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            : AnyShapeStyle(Color.gray.opacity(0.3))
+                        )
+                        .clipShape(Capsule())
+                        .foregroundStyle(subscriptionManager.isPro ? .black : .primary)
                     
-                    HStack(spacing: 8) {
-                        Text(subscriptionManager.isPro ? "RUNE PRO" : "БЕСПЛАТНЫЙ")
-                            .font(.system(size: 11, weight: .black, design: .default))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(
-                                subscriptionManager.isPro
-                                ? AnyShapeStyle(LinearGradient(colors: [.yellow, .orange], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                : AnyShapeStyle(Color.gray.opacity(0.3))
-                            )
-                            .clipShape(Capsule())
-                            .foregroundStyle(subscriptionManager.isPro ? .black : .primary)
-                        
-                        Text("v1.2.0")
-                            .font(.system(.caption, design: .rounded))
-                            .fontWeight(.medium)
-                            .foregroundStyle(.secondary)
-                    }
+                    Text("v1.2.0")
+                        .font(.system(.caption, design: .rounded))
+                        .fontWeight(.medium)
+                        .foregroundStyle(.secondary)
                 }
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 30)
-            .background(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(.ultraThinMaterial)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [.white.opacity(0.5), .white.opacity(0.1), .clear, .white.opacity(0.2)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1
-                    )
-            )
-            .shadow(color: .black.opacity(0.3), radius: 20, y: 10)
         }
-        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
     }
     
     /// User Stats Section
