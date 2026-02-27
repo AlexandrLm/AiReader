@@ -38,36 +38,8 @@ struct AboutView: View {
                             // Stats Section (Your Magic)
                             magicStatsSection
                             
-                            // Settings Group
-                            LiquidGlassGroup(title: "Настройки") {
-                                // Default Language
-                                Menu {
-                                    Picker("Язык", selection: $targetLanguage) {
-                                        ForEach(AppConfiguration.Language.allCases) { lang in
-                                            Text("\(lang.flag) \(lang.displayName)").tag(lang.rawValue)
-                                        }
-                                    }
-                                } label: {
-                                    SettingsRow(
-                                        icon: "character.bubble.fill",
-                                        iconColor: .teal,
-                                        title: "Язык перевода",
-                                        subtitle: "По умолчанию"
-                                    ) {
-                                        HStack {
-                                            if let lang = AppConfiguration.Language(rawValue: targetLanguage) {
-                                                Text(lang.flag)
-                                            }
-                                            Image(systemName: "chevron.up.chevron.down")
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                    }
-                                }
-                                
-                                Divider()
-                                    .padding(.leading, 56)
-                                
+                            // Account Group
+                            LiquidGlassGroup(title: "Аккаунт") {
                                 // Subscription
                                 NavigationLink(destination: SubscriptionSettingsView()) {
                                     SettingsRow(
@@ -87,20 +59,8 @@ struct AboutView: View {
                                 }
                             }
                             
-                            // Storage Group
-                            LiquidGlassGroup(title: "Хранилище") {
-                                Button(action: clearCache) {
-                                    SettingsRow(
-                                        icon: "trash.fill",
-                                        iconColor: .red.opacity(0.8),
-                                        title: "Очистить кэш",
-                                        subtitle: "Обложки и временные файлы"
-                                    )
-                                }
-                            }
-                            
-                            // Support & Links Group
-                            LiquidGlassGroup(title: "Связь и Информация") {
+                            // Info & Support Group
+                            LiquidGlassGroup(title: "Информация") {
                                 // Support
                                 Button {
                                     UIApplication.shared.open(AppConfiguration.API.supportURL)
@@ -137,10 +97,52 @@ struct AboutView: View {
                                         subtitle: "Энергия и механики"
                                     )
                                 }
+                            }
+                            
+                            // App Settings Group
+                            LiquidGlassGroup(title: "Настройки Приложения") {
+                                // Default Language
+                                Menu {
+                                    Picker("Язык", selection: $targetLanguage) {
+                                        ForEach(AppConfiguration.Language.allCases) { lang in
+                                            Text("\(lang.flag) \(lang.displayName)").tag(lang.rawValue)
+                                        }
+                                    }
+                                } label: {
+                                    SettingsRow(
+                                        icon: "character.bubble.fill",
+                                        iconColor: .teal,
+                                        title: "Язык перевода",
+                                        subtitle: "По умолчанию"
+                                    ) {
+                                        HStack {
+                                            if let lang = AppConfiguration.Language(rawValue: targetLanguage) {
+                                                Text(lang.flag)
+                                            }
+                                            Image(systemName: "chevron.up.chevron.down")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                }
                                 
                                 Divider()
                                     .padding(.leading, 56)
                                 
+                                // Cache
+                                Button(action: clearCache) {
+                                    SettingsRow(
+                                        icon: "trash.fill",
+                                        iconColor: .red.opacity(0.8),
+                                        title: "Очистить кэш",
+                                        subtitle: "Обложки и временные файлы"
+                                    )
+                                }
+                                
+                                Divider()
+                                    .padding(.leading, 56)
+                                
+                                // Documents
                                 NavigationLink(destination: UserAgreementView()) {
                                     SettingsRow(
                                         icon: "doc.text.fill",
