@@ -4,6 +4,7 @@ struct AboutView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var subscriptionManager: RevenueCatSubscriptionManager
+    @EnvironmentObject private var energyManager: TranslationEnergyManager
     
     // Settings
     @AppStorage(AppConfiguration.UserDefaultsKeys.targetLanguage) private var targetLanguage = AppConfiguration.API.defaultTargetLanguage
@@ -259,33 +260,72 @@ struct AboutView: View {
                 .foregroundStyle(.secondary)
                 .padding(.leading, 16)
             
-            HStack(spacing: 12) {
-                // Translated
-                StatCard(
-                    title: "Переведено",
-                    value: "\((TranslationEnergyManager.shared.totalCharsTranslated / 6).formatted())", // Approximate words
-                    subtitle: "слов",
-                    icon: "text.alignleft",
-                    color: .indigo
-                )
+            VStack(spacing: 12) {
+                HStack(spacing: 12) {
+                    // Translated (All users)
+                    StatCard(
+                        title: "Переведено",
+                        value: "\((energyManager.totalCharsTranslated / 6).formatted())",
+                        subtitle: "слов",
+                        icon: "text.alignleft",
+                        color: .indigo
+                    )
+                    
+                    // Streak (All users)
+                    StatCard(
+                        title: "Серия",
+                        value: "\(energyManager.currentStreak)",
+                        subtitle: "дней подряд",
+                        icon: "flame.fill",
+                        color: .orange
+                    )
+                }
                 
-                // Energy / Streak
-                if subscriptionManager.isPro {
-                    StatCard(
-                        title: "Сэкономлено",
-                        value: "$\(String(format: "%.2f", TranslationEnergyManager.shared.estimatedMoneySaved))",
-                        subtitle: "на API",
-                        icon: "dollarsign.circle.fill",
-                        color: .green
-                    )
-                } else {
-                    StatCard(
-                        title: "Энергия",
-                        value: "\(Int(TranslationEnergyManager.shared.currentEnergy))",
-                        subtitle: "/ \(Int(AppConfiguration.Ads.maxEnergy))",
-                        icon: "bolt.fill",
-                        color: .yellow
-                    )
+                // Energy / Saved Money
+                HStack(spacing: 12) {
+                    if subscriptionManager.isPro {
+                        StatCard(
+                            title: "Сэкономлено",
+                            value: "$\(String(format: "%.2f", energyManager.estimatedMoneySaved))",
+                            subtitle: "на API",
+                            icon: "dollarsign.circle.fill",
+                            color: .green
+                        )
+                    } else {
+                        StatCard(
+                            title: "Энергия",
+                            value: "\(Int(energyManager.currentEnergy))",
+                            subtitle: "/ \(Int(AppConfiguration.Ads.maxEnergy))",
+                            icon: "bolt.fill",
+                            color: .yellow
+                        )
+                    }
+                }
+                
+                // Daily Bonus
+                if energyManager.isDailyBonusAvailable {
+                    Button(action: claimBonus) {
+                        HStack {
+                            Image(systemName: "gift.fill")
+                                .foregroundStyle(.yellow)
+                            Text("Забрать бонус")
+                                .fontWeight(.semibold)
+                            Spacer()
+                            Text("+\(Int(AppConfiguration.Ads.dailyBonusBase)) ⚡️")
+                                .font(.caption.bold())
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(Color.white.opacity(0.2))
+                                .clipShape(Capsule())
+                        }
+                        .foregroundColor(.white)
+                        .padding()
+                        .frame(maxWidth: .infinity)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .fill(LinearGradient(colors: [.orange, .pink], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        )
+                    }
                 }
             }
         }
@@ -323,6 +363,11 @@ struct AboutView: View {
         } else if versionTapCount > 0 && versionTapCount < 5 {
             Haptics.light()
         }
+    }
+    
+    private func claimBonus() {
+        Haptics.success()
+        let _ = energyManager.claimDailyBonus()
     }
     
     private func clearCache() {
