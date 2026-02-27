@@ -189,9 +189,11 @@ struct AboutView: View {
                     Button {
                         dismiss()
                     } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary, .ultraThinMaterial)
-                            .font(.system(size: 28))
+                        Image(systemName: "xmark")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(8)
+                            .contentShape(Rectangle())
                     }
                 }
             }
@@ -253,78 +255,65 @@ struct AboutView: View {
     
     /// User Stats Section
     private var magicStatsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("ВАША МАГИЯ")
-                .font(.footnote)
-                .fontWeight(.bold)
-                .foregroundStyle(.secondary)
-                .padding(.leading, 16)
+        LiquidGlassGroup(title: "Ваша магия") {
+            // Translated
+            SettingsRow(
+                icon: "text.alignleft",
+                iconColor: .indigo,
+                title: "Переведено",
+                subtitle: "\((energyManager.totalCharsTranslated / 6).formatted()) слов"
+            )
             
-            VStack(spacing: 12) {
-                HStack(spacing: 12) {
-                    // Translated (All users)
-                    StatCard(
-                        title: "Переведено",
-                        value: "\((energyManager.totalCharsTranslated / 6).formatted())",
-                        subtitle: "слов",
-                        icon: "text.alignleft",
-                        color: .indigo
-                    )
-                    
-                    // Streak (All users)
-                    StatCard(
-                        title: "Серия",
-                        value: "\(energyManager.currentStreak)",
-                        subtitle: "дней подряд",
-                        icon: "flame.fill",
-                        color: .orange
-                    )
-                }
+            Divider()
+                .padding(.leading, 56)
+            
+            // Streak
+            SettingsRow(
+                icon: "flame.fill",
+                iconColor: .orange,
+                title: "Серия чтения",
+                subtitle: "\(energyManager.currentStreak) дней подряд"
+            )
+            
+            Divider()
+                .padding(.leading, 56)
+            
+            // Energy / Saved Money
+            if subscriptionManager.isPro {
+                SettingsRow(
+                    icon: "dollarsign.circle.fill",
+                    iconColor: .green,
+                    title: "Сэкономлено на API",
+                    subtitle: "$\(String(format: "%.2f", energyManager.estimatedMoneySaved))"
+                )
+            } else {
+                SettingsRow(
+                    icon: "bolt.fill",
+                    iconColor: .yellow,
+                    title: "Уровень энергии",
+                    subtitle: "\(Int(energyManager.currentEnergy)) / \(Int(AppConfiguration.Ads.maxEnergy))"
+                )
+            }
+            
+            // Daily Bonus
+            if energyManager.isDailyBonusAvailable {
+                Divider()
+                    .padding(.leading, 56)
                 
-                // Energy / Saved Money
-                HStack(spacing: 12) {
-                    if subscriptionManager.isPro {
-                        StatCard(
-                            title: "Сэкономлено",
-                            value: "$\(String(format: "%.2f", energyManager.estimatedMoneySaved))",
-                            subtitle: "на API",
-                            icon: "dollarsign.circle.fill",
-                            color: .green
-                        )
-                    } else {
-                        StatCard(
-                            title: "Энергия",
-                            value: "\(Int(energyManager.currentEnergy))",
-                            subtitle: "/ \(Int(AppConfiguration.Ads.maxEnergy))",
-                            icon: "bolt.fill",
-                            color: .yellow
-                        )
-                    }
-                }
-                
-                // Daily Bonus
-                if energyManager.isDailyBonusAvailable {
-                    Button(action: claimBonus) {
-                        HStack {
-                            Image(systemName: "gift.fill")
-                                .foregroundStyle(.yellow)
-                            Text("Забрать бонус")
-                                .fontWeight(.semibold)
-                            Spacer()
-                            Text("+\(Int(AppConfiguration.Ads.dailyBonusBase)) ⚡️")
-                                .font(.caption.bold())
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Color.white.opacity(0.2))
-                                .clipShape(Capsule())
-                        }
-                        .foregroundColor(.white)
-                        .padding()
-                        .frame(maxWidth: .infinity)
-                        .background(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(LinearGradient(colors: [.orange, .pink], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        )
+                Button(action: claimBonus) {
+                    SettingsRow(
+                        icon: "gift.fill",
+                        iconColor: .pink,
+                        title: "Забрать бонус",
+                        subtitle: "Ежедневная награда"
+                    ) {
+                        Text("+\(Int(AppConfiguration.Ads.dailyBonusBase)) ⚡️")
+                            .font(.caption.bold())
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.pink.opacity(0.2))
+                            .foregroundStyle(.pink)
+                            .clipShape(Capsule())
                     }
                 }
             }
@@ -378,50 +367,6 @@ struct AboutView: View {
 }
 
 // MARK: - Components
-
-struct StatCard: View {
-    let title: String
-    let value: String
-    let subtitle: String
-    let icon: String
-    let color: Color
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Image(systemName: icon)
-                    .foregroundStyle(color)
-                    .font(.body)
-                Spacer()
-            }
-            
-            VStack(alignment: .leading, spacing: 2) {
-                Text(value)
-                    .font(.system(.title2, design: .rounded))
-                    .fontWeight(.bold)
-                    .foregroundStyle(.primary)
-                
-                HStack(spacing: 4) {
-                    Text(title)
-                    Text(subtitle)
-                }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(.ultraThinMaterial)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Color.white.opacity(0.1), lineWidth: 0.5)
-        )
-    }
-}
 
 // MARK: - Story View Components
 struct AboutDetailsView: View {
