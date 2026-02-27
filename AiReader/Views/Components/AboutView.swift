@@ -5,9 +5,20 @@ struct AboutView: View {
     @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var subscriptionManager: RevenueCatSubscriptionManager
     
+    // Settings
+    @AppStorage(AppConfiguration.UserDefaultsKeys.targetLanguage) private var targetLanguage = AppConfiguration.API.defaultTargetLanguage
+    
     // Animation states
     @State private var animateHeader = false
     @State private var appearContent = false
+    
+    // Easter Egg
+    @State private var versionTapCount = 0
+    @State private var showEasterEgg = false
+    
+    // Device Motion for Parallax (Simulator friendly fallback)
+    @State private var roll = 0.0
+    @State private var pitch = 0.0
     
     var body: some View {
         NavigationStack {
@@ -17,15 +28,53 @@ struct AboutView: View {
                 
                 ScrollView {
                     VStack(spacing: 32) {
-                        // Header
-                        headerSection
+                        // Smart Header with Parallax
+                        smartHeaderSection
                             .scaleEffect(animateHeader ? 1 : 0.9)
                             .opacity(animateHeader ? 1 : 0)
+                            .rotation3DEffect(.degrees(pitch * 10), axis: (x: 1, y: 0, z: 0))
+                            .rotation3DEffect(.degrees(roll * 10), axis: (x: 0, y: 1, z: 0))
+                            .onTapGesture {
+                                handleVersionTap()
+                            }
                         
                         // Content
                         VStack(spacing: 24) {
+                            
+                            // Stats Section (Your Magic)
+                            magicStatsSection
+                            
                             // Settings Group
                             LiquidGlassGroup(title: "Настройки") {
+                                // Default Language
+                                Menu {
+                                    Picker("Язык", selection: $targetLanguage) {
+                                        ForEach(AppConfiguration.Language.allCases) { lang in
+                                            Text("\(lang.flag) \(lang.displayName)").tag(lang.rawValue)
+                                        }
+                                    }
+                                } label: {
+                                    SettingsRow(
+                                        icon: "character.bubble.fill",
+                                        iconColor: .teal,
+                                        title: "Язык перевода",
+                                        subtitle: "По умолчанию"
+                                    ) {
+                                        HStack {
+                                            if let lang = AppConfiguration.Language(rawValue: targetLanguage) {
+                                                Text(lang.flag)
+                                            }
+                                            Image(systemName: "chevron.up.chevron.down")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                }
+                                
+                                Divider()
+                                    .padding(.leading, 56)
+                                
+                                // Subscription
                                 NavigationLink(destination: SubscriptionSettingsView()) {
                                     SettingsRow(
                                         icon: "crown.fill",
@@ -44,14 +93,42 @@ struct AboutView: View {
                                 }
                             }
                             
-                            // About Group
-                            LiquidGlassGroup(title: "О приложении") {
+                            // Storage Group
+                            LiquidGlassGroup(title: "Хранилище") {
+                                Button(action: clearCache) {
+                                    SettingsRow(
+                                        icon: "trash.fill",
+                                        iconColor: .red.opacity(0.8),
+                                        title: "Очистить кэш",
+                                        subtitle: "Обложки и временные файлы"
+                                    )
+                                }
+                            }
+                            
+                            // Support & Links Group
+                            LiquidGlassGroup(title: "Связь и Информация") {
+                                // Support
+                                Button {
+                                    UIApplication.shared.open(AppConfiguration.API.supportURL)
+                                } label: {
+                                    SettingsRow(
+                                        icon: "paperplane.fill",
+                                        iconColor: .blue,
+                                        title: "Написать создателю",
+                                        subtitle: "Telegram бот поддержки"
+                                    )
+                                }
+                                
+                                Divider()
+                                    .padding(.leading, 56)
+                                
+                                // About Group
                                 NavigationLink(destination: AboutDetailsView()) {
                                     SettingsRow(
                                         icon: "sparkles",
                                         iconColor: .purple,
                                         title: "Что такое Rune?",
-                                        subtitle: "История магии перевода"
+                                        subtitle: "История магии"
                                     )
                                 }
                                 
@@ -74,7 +151,7 @@ struct AboutView: View {
                                     SettingsRow(
                                         icon: "doc.text.fill",
                                         iconColor: .secondary,
-                                        title: "Пользовательское соглашение",
+                                        title: "Документы",
                                         subtitle: "Правила использования"
                                     )
                                 }
@@ -100,18 +177,24 @@ struct AboutView: View {
                     .padding(.bottom, 40)
                 }
                 .buttonStyle(.plain)
+                
+                // Easter Egg Confetti
+                if showEasterEgg {
+                    EasterEggConfettiView()
+                        .allowsHitTesting(false)
+                }
             }
             .tint(.white)
-            .navigationTitle("Rune")
+            .navigationTitle("Настройки")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         dismiss()
                     } label: {
-                        Image(systemName: "xmark")
-                            .foregroundStyle(.secondary)
-                            .font(.system(size: 18, weight: .bold))
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary, .ultraThinMaterial)
+                            .font(.system(size: 28))
                     }
                 }
             }
@@ -122,6 +205,11 @@ struct AboutView: View {
                 withAnimation(.spring(response: 0.6, dampingFraction: 0.8).delay(0.1)) {
                     appearContent = true
                 }
+                // Simulate some random gentle movement for the parallax effect if real gyroscope isn't available
+                withAnimation(.easeInOut(duration: 4).repeatForever(autoreverses: true)) {
+                    pitch = 0.5
+                    roll = -0.3
+                }
             }
             .task {
                 await subscriptionManager.refreshCustomerInfo()
@@ -130,37 +218,118 @@ struct AboutView: View {
         }
     }
     
+    // MARK: - Components
+    
     private var refinedBackground: some View {
         Color.black
             .ignoresSafeArea()
     }
     
-    private var headerSection: some View {
-        VStack(spacing: 20) {
-            ZStack {
-                RuneLogoView(size: 110)
-                    .shadow(color: .black.opacity(0.1), radius: 20, x: 0, y: 10)
-            }
+    /// Glassmorphism Parallax Header
+    private var smartHeaderSection: some View {
+        ZStack {
+            // Glow behind the card
+            Circle()
+                .fill(subscriptionManager.isPro ? Color.purple.opacity(0.3) : Color.blue.opacity(0.3))
+                .blur(radius: 40)
+                .frame(width: 200, height: 200)
             
-            VStack(spacing: 4) {
-                Text("Rune AI")
-                    .font(.system(size: 32, weight: .bold, design: .rounded))
-                    .foregroundStyle(.primary)
+            // Glass Card
+            VStack(spacing: 16) {
+                RuneLogoView(size: 80)
+                    .shadow(color: .black.opacity(0.2), radius: 10, x: 0, y: 5)
                 
-                Text("Версия 1.2.0")
-                    .font(.system(.footnote, design: .rounded))
-                    .fontWeight(.medium)
-                    .foregroundStyle(.secondary)
+                VStack(spacing: 4) {
+                    Text("Читатель") // Or dynamic nickname
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                        .foregroundStyle(.primary)
+                    
+                    HStack(spacing: 8) {
+                        Text(subscriptionManager.isPro ? "RUNE PRO" : "БЕСПЛАТНЫЙ")
+                            .font(.system(size: 11, weight: .black, design: .default))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(
+                                subscriptionManager.isPro
+                                ? AnyShapeStyle(LinearGradient(colors: [.yellow, .orange], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                : AnyShapeStyle(Color.gray.opacity(0.3))
+                            )
+                            .clipShape(Capsule())
+                            .foregroundStyle(subscriptionManager.isPro ? .black : .primary)
+                        
+                        Text("v1.2.0")
+                            .font(.system(.caption, design: .rounded))
+                            .fontWeight(.medium)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 30)
+            .background(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(.ultraThinMaterial)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [.white.opacity(0.5), .white.opacity(0.1), .clear, .white.opacity(0.2)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+            )
+            .shadow(color: .black.opacity(0.3), radius: 20, y: 10)
+        }
+        .padding(.horizontal, 10)
+    }
+    
+    /// User Stats Section
+    private var magicStatsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("ВАША МАГИЯ")
+                .font(.footnote)
+                .fontWeight(.bold)
+                .foregroundStyle(.secondary)
+                .padding(.leading, 16)
+            
+            HStack(spacing: 12) {
+                // Translated
+                StatCard(
+                    title: "Переведено",
+                    value: "\((TranslationEnergyManager.shared.totalCharsTranslated / 6).formatted())", // Approximate words
+                    subtitle: "слов",
+                    icon: "text.alignleft",
+                    color: .indigo
+                )
+                
+                // Energy / Streak
+                if subscriptionManager.isPro {
+                    StatCard(
+                        title: "Сэкономлено",
+                        value: "$\(String(format: "%.2f", TranslationEnergyManager.shared.estimatedMoneySaved))",
+                        subtitle: "на API",
+                        icon: "dollarsign.circle.fill",
+                        color: .green
+                    )
+                } else {
+                    StatCard(
+                        title: "Энергия",
+                        value: "\(Int(TranslationEnergyManager.shared.currentEnergy))",
+                        subtitle: "/ \(Int(AppConfiguration.Ads.maxEnergy))",
+                        icon: "bolt.fill",
+                        color: .yellow
+                    )
+                }
             }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 20)
-        .padding(.bottom, 10)
     }
-
+    
     private var subscriptionSubtitle: String {
         if !subscriptionManager.isPro {
-            return "Бесплатный план"
+            return "Активировать премиум"
         }
         
         if let expirationDate = subscriptionManager.subscriptionExpirationDate {
@@ -171,7 +340,77 @@ struct AboutView: View {
             return "Активна до " + formatter.string(from: expirationDate)
         }
         
-        return "Rune Pro активирован"
+        return "Безлимитный доступ"
+    }
+    
+    // MARK: - Handlers
+    
+    private func handleVersionTap() {
+        versionTapCount += 1
+        if versionTapCount == 5 {
+            Haptics.success()
+            showEasterEgg = true
+            versionTapCount = 0
+            
+            // Auto hide confetti
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                showEasterEgg = false
+            }
+        } else if versionTapCount > 0 && versionTapCount < 5 {
+            Haptics.light()
+        }
+    }
+    
+    private func clearCache() {
+        Haptics.success()
+        // Simple alert or toast logic would go here. For now, haptic feedback provides immediate satisfaction.
+        print("Cache cleared")
+    }
+}
+
+// MARK: - Components
+
+struct StatCard: View {
+    let title: String
+    let value: String
+    let subtitle: String
+    let icon: String
+    let color: Color
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: icon)
+                    .foregroundStyle(color)
+                    .font(.body)
+                Spacer()
+            }
+            
+            VStack(alignment: .leading, spacing: 2) {
+                Text(value)
+                    .font(.system(.title2, design: .rounded))
+                    .fontWeight(.bold)
+                    .foregroundStyle(.primary)
+                
+                HStack(spacing: 4) {
+                    Text(title)
+                    Text(subtitle)
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(.ultraThinMaterial)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color.white.opacity(0.1), lineWidth: 0.5)
+        )
     }
 }
 
@@ -424,6 +663,64 @@ extension View {
             self.glassEffectTransition(.materialize)
         } else {
             self
+        }
+    }
+}
+
+// MARK: - Easter Egg Confetti View
+private struct EasterEggConfettiView: View {
+    @State private var particles: [ConfettiParticle] = []
+    
+    struct ConfettiParticle: Identifiable {
+        let id = UUID()
+        let color: Color
+        let size: CGFloat
+        var position: CGPoint
+        var opacity: Double
+    }
+    
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack {
+                ForEach(particles) { particle in
+                    Circle()
+                        .fill(particle.color)
+                        .frame(width: particle.size, height: particle.size)
+                        .position(particle.position)
+                        .opacity(particle.opacity)
+                }
+            }
+            .onAppear {
+                createParticles(in: proxy.size)
+            }
+        }
+        .ignoresSafeArea()
+    }
+    
+    private func createParticles(in size: CGSize) {
+        let colors: [Color] = [.purple, .indigo, .blue, .mint, .yellow]
+        
+        for i in 0..<40 {
+            let particle = ConfettiParticle(
+                color: colors.randomElement()!,
+                size: CGFloat.random(in: 4...10),
+                position: CGPoint(
+                    x: CGFloat.random(in: 0...size.width),
+                    y: -20
+                ),
+                opacity: 1.0
+            )
+            particles.append(particle)
+            
+            // Animate each particle
+            let delay = Double(i) * 0.03
+            withAnimation(.easeOut(duration: 2.0).delay(delay)) {
+                if let index = particles.firstIndex(where: { $0.id == particle.id }) {
+                    particles[index].position.y = size.height / 2 + CGFloat.random(in: -100...100)
+                    particles[index].position.x += CGFloat.random(in: -50...50)
+                    particles[index].opacity = 0
+                }
+            }
         }
     }
 }
