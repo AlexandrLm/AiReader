@@ -275,18 +275,11 @@ struct AboutView: View {
                 subtitle: "\(energyManager.currentStreak) дней подряд"
             )
             
-            Divider()
-                .padding(.leading, 56)
-            
-            // Energy / Saved Money
-            if subscriptionManager.isPro {
-                SettingsRow(
-                    icon: "dollarsign.circle.fill",
-                    iconColor: .green,
-                    title: "Сэкономлено на API",
-                    subtitle: "$\(String(format: "%.2f", energyManager.estimatedMoneySaved))"
-                )
-            } else {
+            // Energy (Free users only)
+            if !subscriptionManager.isPro {
+                Divider()
+                    .padding(.leading, 56)
+                
                 SettingsRow(
                     icon: "bolt.fill",
                     iconColor: .yellow,
