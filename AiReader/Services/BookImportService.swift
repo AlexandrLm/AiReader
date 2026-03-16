@@ -13,14 +13,23 @@ class BookImportService {
     }
     
     /// Import a book from a source URL. Returns the imported Book and content on success.
+    /// Handles both security-scoped URLs (from fileImporter picker) and regular sandbox
+    /// URLs (files delivered via Share Sheet into Documents/Inbox).
     func importBook(
         from sourceURL: URL,
         existingBooks: [Book]
     ) async throws -> (Book, BookContent) {
-        guard sourceURL.startAccessingSecurityScopedResource() else {
+        // Security-scoped resources are used for user-picked files outside sandbox.
+        // Files arriving via Share Sheet land in Documents/Inbox and are regular URLs
+        // (startAccessingSecurityScopedResource returns false for them — that's expected).
+        let isSecurityScoped = sourceURL.startAccessingSecurityScopedResource()
+        defer {
+            if isSecurityScoped { sourceURL.stopAccessingSecurityScopedResource() }
+        }
+        // Only fail if the file truly cannot be read (not just a non-scoped URL)
+        guard isSecurityScoped || FileManager.default.isReadableFile(atPath: sourceURL.path) else {
             throw AppError.fileAccessDenied
         }
-        defer { sourceURL.stopAccessingSecurityScopedResource() }
         
         guard ParserFactory.isSupported(sourceURL) else {
             throw AppError.unsupportedFormat

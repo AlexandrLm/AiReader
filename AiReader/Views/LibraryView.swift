@@ -95,6 +95,7 @@ private extension LibraryView {
             .scrollIndicators(.hidden)
             
             ImportLoadingOverlay(isPresented: viewModel.isImporting, message: "Импорт книги...")
+            ImportLoadingOverlay(isPresented: bookManager.isImportingExternal, message: "Импорт книги...")
         }
         .searchable(text: $viewModel.searchText, prompt: "Поиск книги или автора...")
     }
@@ -167,6 +168,13 @@ private extension LibraryView {
             }
             .onChange(of: bookManager.books) { _, _ in
                 viewModel.onBooksChanged()
+            }
+            // Relay external-import toasts (from Share Sheet) into the view-local toast system
+            .onChange(of: bookManager.importToast) { _, newToast in
+                if let toast = newToast {
+                    viewModel.toast = toast
+                    bookManager.importToast = nil
+                }
             }
             .onChange(of: viewModel.cachedBooks) { _, newBooks in
                 Task { await bookManager.preloadCovers(for: newBooks) }

@@ -44,6 +44,43 @@ struct AiReaderApp: App {
                 .environmentObject(subscriptionManager)
                 .environmentObject(energyManager)
                 .modelContainer(Self.sharedModelContainer)
+                // Handle files shared from other apps (Telegram, Files, Safari, etc.)
+                .onOpenURL { url in
+                    handleIncomingURL(url)
+                }
+        }
+    }
+    
+    // MARK: - External Import
+    
+    private func handleIncomingURL(_ url: URL) {
+        Task { @MainActor in
+            bookManager.isImportingExternal = true
+            let importedBook = await bookManager.importBook(from: url)
+            bookManager.isImportingExternal = false
+            
+            let generator = UINotificationFeedbackGenerator()
+            if importedBook != nil {
+                generator.notificationOccurred(.success)
+                bookManager.importToast = ToastItem(message: "Книга успешно добавлена!", type: .success)
+            } else {
+                generator.notificationOccurred(.error)
+                bookManager.importToast = ToastItem(message: "Не удалось импортировать книгу", type: .error)
+            }
+            
+            // Clean up the Inbox copy — BookImportService already copied the file
+            // to StorageService.booksDirectory, so the Inbox original is no longer needed.
+            cleanUpInbox(url: url)
+        }
+    }
+    
+    private func cleanUpInbox(url: URL) {
+        guard url.path.contains("/Documents/Inbox/") else { return }
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch {
+            // Non-fatal: file may have already been removed or was opened in-place
+            print("[AiReader] Could not clean up Inbox file: \(error.localizedDescription)")
         }
     }
 }

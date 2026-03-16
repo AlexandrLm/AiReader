@@ -11,6 +11,14 @@ class BookManager: ObservableObject {
     @Published var isLoading: Bool = false
     @Published var errorMessage: String? = nil
     
+    /// Set to true while an import triggered from Share Sheet / Open In is in flight.
+    /// Observe this in the root view to show a global loading overlay.
+    @Published var isImportingExternal: Bool = false
+    
+    /// Toast to display after an external import completes (success or failure).
+    /// The root view should observe this and present it wherever the user is.
+    @Published var importToast: ToastItem? = nil
+    
     let databaseService: DatabaseService
     private let importService: BookImportService
     let coverService: BookCoverService
