@@ -11,8 +11,6 @@ struct AiReaderApp: App {
             SDBook.self,
             SDChapter.self,
             GlossaryItem.self,
-            SDSavedQuote.self,
-            SDReadingEvent.self,
             SDAnnotation.self
         ])
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)

@@ -7,14 +7,12 @@ struct QuotePreviewSheet: View {
     let bookAuthor: String
     let coverImage: UIImage?
     let onDismiss: () -> Void
-    var existingQuote: SDSavedQuote? = nil
     
     @State private var generatedImage: UIImage?
     @State private var isGenerating = false
     @State private var showShareSheet = false
     @State private var selectedTheme: QuoteCardView.QuoteCardTheme = .editorial
     @Environment(\.modelContext) private var modelContext
-    @State private var isSaved = false
     
     // Editing State
     @State private var isEditingText = false
@@ -110,19 +108,6 @@ struct QuotePreviewSheet: View {
                         }
                         .disabled(isGenerating)
                     }
-                    
-                    // Save Button
-                    Button {
-                        saveToDiary()
-                    } label: {
-                        Image(systemName: isSaved ? "checkmark.circle.fill" : "bookmark")
-                            .font(.headline)
-                            .foregroundColor(.white)
-                            .frame(width: 50, height: 50)
-                            .background(isSaved ? Color.green : Color.blue.opacity(0.8))
-                            .cornerRadius(12)
-                    }
-                    .disabled(isSaved)
                 }
                 .padding(.horizontal)
                 .padding(.bottom)
@@ -175,11 +160,6 @@ struct QuotePreviewSheet: View {
             }
             .onAppear {
                 if editableQuote.isEmpty { editableQuote = quote }
-                if let existing = existingQuote {
-                    if let existingTheme = QuoteCardView.QuoteCardTheme(rawValue: existing.themeRaw) {
-                        selectedTheme = existingTheme
-                    }
-                }
                 // Delay to allow layout
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                     generateImage()
@@ -216,30 +196,5 @@ struct QuotePreviewSheet: View {
         }
         
         isGenerating = false
-    }
-    
-    private func saveToDiary() {
-        let textToSave = editableQuote.isEmpty ? quote : editableQuote
-        
-        if let existing = existingQuote {
-            existing.text = textToSave
-            existing.themeRaw = selectedTheme.rawValue
-            // Date is intentionally left to its original creation date or we could update it.
-            // Keeping original date is usually expected for diaries.
-        } else {
-            let newQuote = SDSavedQuote(
-                bookId: UUID(), // Fallback or search if needed
-                bookTitle: bookTitle,
-                author: bookAuthor,
-                text: textToSave,
-                themeRaw: selectedTheme.rawValue
-            )
-            modelContext.insert(newQuote)
-        }
-        
-        withAnimation {
-            isSaved = true
-        }
-        Haptics.success()
     }
 }

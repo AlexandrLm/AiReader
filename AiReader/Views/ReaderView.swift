@@ -848,13 +848,6 @@ extension ReaderView {
     }
     
     private func createReadingEvent(type: String) {
-        let event = SDReadingEvent(
-            bookId: book.id,
-            bookTitle: book.title,
-            author: book.author,
-            type: type
-        )
-        modelContext.insert(event)
-        Haptics.success()
+        
     }
 }

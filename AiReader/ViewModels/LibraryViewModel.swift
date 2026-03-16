@@ -169,14 +169,6 @@ final class LibraryViewModel: ObservableObject {
                 if let newBook = importedBook {
                     generator.notificationOccurred(.success)
                     toast = ToastItem(message: "Книга успешно добавлена!", type: .success)
-                    
-                    let event = SDReadingEvent(
-                        bookId: newBook.id,
-                        bookTitle: newBook.title,
-                        author: newBook.author,
-                        type: "added"
-                    )
-                    modelContext.insert(event)
                 } else {
                     generator.notificationOccurred(.error)
                     toast = ToastItem(message: "Не удалось импортировать книгу", type: .error)
