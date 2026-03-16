@@ -104,40 +104,55 @@ struct UnifiedReaderTextView: UIViewRepresentable {
             let textToUpdate = attributedText
             DispatchQueue.main.async {
                 uiView.attributedText = textToUpdate
-                
-                // Fix: Anchor to the current paragraph index instead of relative percentage
-                // This prevents the view from "jumping" when content above expands
-                if context.coordinator.parent.currentParagraphIndex >= 0 {
-                    context.coordinator.restoreScrollPosition(to: context.coordinator.parent.currentParagraphIndex, in: uiView)
-                }
             }
         }
         
-        if let target = navigationTarget, 
-           target >= 0, 
-           target < paragraphRanges.count,
-           target != context.coordinator.lastNavigationTarget {
-            
-            context.coordinator.lastNavigationTarget = target
-            DispatchQueue.main.async {
-                self.navigateSmooth(to: target, in: uiView)
+        // Надежная логика навигации без конфликтов
+        if let target = navigationTarget, target >= 0 {
+            if target != context.coordinator.lastNavigationTarget {
+                context.coordinator.lastNavigationTarget = target
+                context.coordinator.isProgrammaticScroll = true // БЛОКИРУЕМ reportScrollPosition
+                
+                DispatchQueue.main.async {
+                    self.navigateSmooth(to: target, in: uiView, coordinator: context.coordinator)
+                }
+            }
+        } else if textChanged {
+            // Восстанавливаем позицию только если текст изменился и мы НЕ находимся в процессе навигации
+            if context.coordinator.parent.currentParagraphIndex >= 0 {
+                context.coordinator.isProgrammaticScroll = true
+                DispatchQueue.main.async {
+                    context.coordinator.restoreScrollPosition(to: context.coordinator.parent.currentParagraphIndex, in: uiView)
+                    // Снимаем блокировку после короткой задержки
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                        context.coordinator.isProgrammaticScroll = false
+                    }
+                }
             }
         }
     }
     
-    private func navigateSmooth(to paragraphIndex: Int, in textView: UITextView) {
-        guard paragraphIndex < paragraphRanges.count else { return }
+    private func navigateSmooth(to paragraphIndex: Int, in textView: UITextView, coordinator: Coordinator) {
+        guard paragraphIndex < paragraphRanges.count else { 
+            coordinator.isProgrammaticScroll = false
+            return 
+        }
         let range = paragraphRanges[paragraphIndex]
         
-        guard range.location < textView.attributedText.length else { return }
+        guard range.location < textView.attributedText.length else { 
+            coordinator.isProgrammaticScroll = false
+            return 
+        }
         
         guard let layoutManager = textView.textLayoutManager,
               let storage = layoutManager.textContentManager as? NSTextContentStorage else {
+            coordinator.isProgrammaticScroll = false
             return
         }
         
         let documentStart = storage.documentRange.location
         guard let targetLocation = storage.location(documentStart, offsetBy: range.location) else {
+            coordinator.isProgrammaticScroll = false
             return
         }
         
@@ -155,9 +170,15 @@ struct UnifiedReaderTextView: UIViewRepresentable {
             let maxY = max(0, textView.contentSize.height - textView.bounds.height)
             let clampedY = min(targetY, maxY)
             
-            UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut]) {
+            UIView.animate(withDuration: 0.3, delay: 0, options: [.curveEaseInOut], animations: {
                 textView.contentOffset = CGPoint(x: 0, y: clampedY)
-            }
+            }, completion: { _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                    coordinator.isProgrammaticScroll = false
+                }
+            })
+        } else {
+            coordinator.isProgrammaticScroll = false
         }
     }
     
@@ -172,6 +193,7 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         var lastUpdateVersion: Int = 0
         weak var lastAttributedText: NSAttributedString?
         var lastNavigationTarget: Int = -1
+        var isProgrammaticScroll: Bool = false
         
         private var scrollReportWorkItem: DispatchWorkItem?
         private let scrollReportDelay: TimeInterval = 0.15
@@ -248,6 +270,7 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         }
         
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            guard !isProgrammaticScroll else { return }
             scrollReportWorkItem?.cancel()
             
             let workItem = DispatchWorkItem { [weak self] in
@@ -258,6 +281,7 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         }
         
         func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            isProgrammaticScroll = false
             lastNavigationTarget = -1
         }
         
