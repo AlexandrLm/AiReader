@@ -798,33 +798,13 @@ extension ReaderView {
             progress = total > 0 ? Double(viewModel.currentVisibleIndex) / Double(total) : 0
         }
         
-        return VStack {
-            Spacer()
-            progressBar(progress: progress)
-        }
-    }
-    
-    private func progressBar(progress: Double) -> some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(theme.textColor.opacity(0.08))
-                Capsule()
-                    .fill(
-                        LinearGradient(
-                            colors: [theme.tintColor.opacity(0.8), theme.tintColor],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .frame(width: geo.size.width * progress)
-                    .animation(.easeOut(duration: 0.3), value: progress)
-            }
-        }
-        .frame(height: 3)
-        .padding(.horizontal, ReaderTheme.horizontalPadding)
-        .padding(.bottom, 10)
-        .opacity(0.7)
+        return ReaderStatusBarOverlay(
+            progress: progress,
+            theme: theme,
+            isPagedMode: isPagedMode,
+            currentPageIndex: viewModel.currentPageIndex,
+            totalPages: viewModel.pages.count
+        )
     }
     
     private func checkMilestones(newIndex: Int) {
