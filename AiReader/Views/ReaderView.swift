@@ -584,12 +584,7 @@ extension ReaderView {
         UnifiedReaderTextView(
             attributedText: textStorage as NSAttributedString,
             theme: theme,
-            contentInsets: UIEdgeInsets(
-                top: safeArea.top + 10,
-                left: ReaderTheme.defaultContentInsets.left,
-                bottom: safeArea.bottom + 15, // slightly more bottom padding for the reader status bar
-                right: ReaderTheme.defaultContentInsets.right
-            ),
+            contentInsets: ReaderTheme.defaultContentInsets,
             currentParagraphIndex: viewModel.currentVisibleIndex,
             paragraphRanges: viewModel.paragraphRanges,
             updateVersion: viewModel.updateVersion,
@@ -605,7 +600,6 @@ extension ReaderView {
             onHoldParagraph: handleHoldParagraph,
             onReleaseParagraph: handleReleaseParagraph
         )
-        .ignoresSafeArea()
         .transition(.opacity.animation(.easeInOut(duration: 0.2)))
     }
     
