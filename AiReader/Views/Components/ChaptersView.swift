@@ -44,62 +44,53 @@ struct ChaptersView: View {
                 )
                 .ignoresSafeArea()
                 
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(spacing: 12) {
-                            if filteredChapters.isEmpty {
-                                if searchText.isEmpty {
-                                    emptyStateView
-                                } else {
-                                    noResultsView
-                                }
+                ScrollView {
+                    LazyVStack(spacing: 12) {
+                        // Removed top banner for compactness
+                        
+                        if filteredChapters.isEmpty {
+                            if searchText.isEmpty {
+                                emptyStateView
                             } else {
-                                VStack(spacing: 0) {
-                                    ForEach(filteredChapters, id: \.chapter.id) { idx, chapter in
-                                        let nextChapterStart = idx + 1 < chapters.count
-                                            ? chapters[idx + 1].startIndex
-                                            : totalParagraphs
-                                        let isCurrent = isCurrentChapter(chapter, nextStart: nextChapterStart)
-                                        let progress = calculateProgress(chapter, nextStart: nextChapterStart)
-                                        
-                                        ChapterRow(
-                                            chapter: chapter,
-                                            chapterNumber: idx + 1,
-                                            isCurrent: isCurrent,
-                                            progress: progress,
-                                            translationProgress: translationProgress[idx] ?? 0,
-                                            theme: theme,
-                                            onSelect: {
-                                                Haptics.light()
-                                                onSelect(idx, chapter.startIndex)
-                                                dismiss()
-                                            }
-                                        )
-                                        .id(chapter.id)
-                                        
-                                        if idx < filteredChapters.count - 1 {
-                                            Divider()
-                                                .padding(.leading, 68) // Allign with text
+                                noResultsView
+                            }
+                        } else {
+                            VStack(spacing: 0) {
+                                ForEach(filteredChapters, id: \.chapter.id) { idx, chapter in
+                                    let nextChapterStart = idx + 1 < chapters.count
+                                        ? chapters[idx + 1].startIndex
+                                        : totalParagraphs
+                                    let isCurrent = isCurrentChapter(chapter, nextStart: nextChapterStart)
+                                    let progress = calculateProgress(chapter, nextStart: nextChapterStart)
+                                    
+                                    ChapterRow(
+                                        chapter: chapter,
+                                        chapterNumber: idx + 1,
+                                        isCurrent: isCurrent,
+                                        progress: progress,
+                                        translationProgress: translationProgress[idx] ?? 0,
+                                        theme: theme,
+                                        onSelect: {
+                                            Haptics.light()
+                                            onSelect(idx, chapter.startIndex)
+                                            dismiss()
                                         }
+                                    )
+                                    .id(chapter.id)
+                                    
+                                    if idx < filteredChapters.count - 1 {
+                                        Divider()
+                                            .padding(.leading, 68) // Allign with text
                                     }
                                 }
                             }
-                        }
-                        .padding(.horizontal)
-                        .padding(.bottom, 24)
-                    }
-                    .scrollIndicators(.hidden)
-                    .onAppear {
-                        // Smooth scroll to current chapter on open
-                        if let currentIndex = currentChapterIndex, currentIndex < chapters.count {
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                                withAnimation {
-                                    proxy.scrollTo(chapters[currentIndex].id, anchor: .center)
-                                }
-                            }
+                            // Container background removed
                         }
                     }
+                    .padding(.horizontal)
+                    .padding(.bottom, 24)
                 }
+                .scrollIndicators(.hidden)
             }
             .presentationBackground(Color.clear)
             .navigationTitle("Содержание")

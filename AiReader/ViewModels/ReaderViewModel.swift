@@ -280,8 +280,11 @@ class ReaderViewModel: ObservableObject {
         saveProgressInternal(paragraphIndex)
         
         if isPagedMode {
-            if let pageIdx = paginationController.findPageIndex(forParagraph: paragraphIndex) {
+            if let cachedPageIdx = paginationController.chapterToPageIndex[chapterIndex] {
+                currentPageIndex = cachedPageIdx
+            } else if let pageIdx = paginationController.findPageIndex(forParagraph: paragraphIndex) {
                 currentPageIndex = pageIdx
+                paginationController.cacheChapterPage(chapterIndex: chapterIndex, pageIndex: pageIdx)
             } else {
                 currentPageIndex = max(0, paginationController.pages.count - 1)
             }
