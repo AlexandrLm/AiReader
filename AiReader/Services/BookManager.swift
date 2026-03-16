@@ -288,4 +288,62 @@ class BookManager: ObservableObject {
     func getProgress(for bookId: UUID) -> Int {
         return books.first(where: { $0.id == bookId })?.lastReadPosition ?? 0
     }
+    
+    // MARK: - Smart Import (Files & Archives)
+    
+    /// Unified import entry-point: handles single book files and ZIP archives.
+    /// Returns the list of successfully imported books (1 for files, N for ZIPs).
+    func importFileOrArchive(from sourceURL: URL) async -> [Book] {
+        if sourceURL.pathExtension.lowercased() == "zip" {
+            return await processZipArchive(at: sourceURL)
+        } else {
+            if let book = await importBook(from: sourceURL) {
+                return [book]
+            }
+            return []
+        }
+    }
+    
+    /// Extracts a ZIP archive to a temp directory, imports all supported book
+    /// files found inside, then cleans up the temp directory.
+    private func processZipArchive(at zipURL: URL) async -> [Book] {
+        let isSecurityScoped = zipURL.startAccessingSecurityScopedResource()
+        defer { if isSecurityScoped { zipURL.stopAccessingSecurityScopedResource() } }
+        
+        // Each extraction gets its own temp directory to avoid collisions
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer {
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+        
+        guard ZipUtils.unzip(sourceURL: zipURL, destinationURL: tempDir) else {
+            errorMessage = "Не удалось распаковать ZIP-архив"
+            return []
+        }
+        
+        var importedBooks: [Book] = []
+        
+        let enumerator = FileManager.default.enumerator(
+            at: tempDir,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+        )
+        
+        while let fileURL = enumerator?.nextObject() as? URL {
+            // Skip macOS metadata files (e.g. __MACOSX/)
+            guard !fileURL.path.contains("__MACOSX"),
+                  ParserFactory.isSupported(fileURL) else { continue }
+            
+            if let book = await importBook(from: fileURL) {
+                importedBooks.append(book)
+            }
+        }
+        
+        if importedBooks.isEmpty && errorMessage == nil {
+            errorMessage = "ZIP не содержит поддерживаемых форматов (fb2, epub, txt)"
+        }
+        
+        return importedBooks
+    }
 }

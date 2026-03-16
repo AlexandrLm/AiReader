@@ -137,7 +137,7 @@ private extension LibraryView {
             }
             .fileImporter(
                 isPresented: $viewModel.showFileImporter,
-                allowedContentTypes: [UTType.item],
+                allowedContentTypes: [.data],
                 allowsMultipleSelection: false,
                 onCompletion: viewModel.handleFileImport
             )

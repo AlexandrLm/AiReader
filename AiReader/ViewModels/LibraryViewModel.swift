@@ -159,19 +159,22 @@ final class LibraryViewModel: ObservableObject {
     func handleFileImport(_ result: Result<[URL], Error>) {
         switch result {
         case .success(let urls):
-            guard let url = urls.first, let bookManager = bookManager, let modelContext = modelContext else { return }
+            guard let url = urls.first, let bookManager = bookManager else { return }
             Task {
                 isImporting = true
-                let importedBook = await bookManager.importBook(from: url)
+                let importedBooks = await bookManager.importFileOrArchive(from: url)
                 isImporting = false
                 
                 let generator = UINotificationFeedbackGenerator()
-                if let newBook = importedBook {
+                if !importedBooks.isEmpty {
                     generator.notificationOccurred(.success)
-                    toast = ToastItem(message: "Книга успешно добавлена!", type: .success)
+                    let message = importedBooks.count == 1 
+                        ? "Книга успешно добавлена!" 
+                        : "Успешно добавлено книг: \(importedBooks.count)"
+                    toast = ToastItem(message: message, type: .success)
                 } else {
                     generator.notificationOccurred(.error)
-                    toast = ToastItem(message: "Не удалось импортировать книгу", type: .error)
+                    toast = ToastItem(message: "Не удалось найти поддерживаемые книги", type: .error)
                 }
             }
         case .failure(let error):

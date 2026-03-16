@@ -56,13 +56,16 @@ struct AiReaderApp: App {
     private func handleIncomingURL(_ url: URL) {
         Task { @MainActor in
             bookManager.isImportingExternal = true
-            let importedBook = await bookManager.importBook(from: url)
+            let importedBooks = await bookManager.importFileOrArchive(from: url)
             bookManager.isImportingExternal = false
             
             let generator = UINotificationFeedbackGenerator()
-            if importedBook != nil {
+            if !importedBooks.isEmpty {
                 generator.notificationOccurred(.success)
-                bookManager.importToast = ToastItem(message: "Книга успешно добавлена!", type: .success)
+                let message = importedBooks.count == 1 
+                    ? "Книга успешно добавлена!" 
+                    : "Успешно добавлено книг: \(importedBooks.count)"
+                bookManager.importToast = ToastItem(message: message, type: .success)
             } else {
                 generator.notificationOccurred(.error)
                 bookManager.importToast = ToastItem(message: "Не удалось импортировать книгу", type: .error)
