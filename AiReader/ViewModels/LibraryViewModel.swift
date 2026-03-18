@@ -4,45 +4,46 @@ import UniformTypeIdentifiers
 import Combine
 import os
 
+@Observable
 @MainActor
-final class LibraryViewModel: ObservableObject {
+final class LibraryViewModel {
     // MARK: - State: Filtering & Search
-    @Published var searchText = "" {
+    var searchText = "" {
         didSet { scheduleSearchDebounce() }
     }
-    @Published var selectedFilter: LibraryFilter = .reading {
+    var selectedFilter: LibraryFilter = .reading {
         didSet { updateCachedBooks() }
     }
-    @Published var sortOption: LibrarySortOption = .recent {
+    var sortOption: LibrarySortOption = .recent {
         didSet { updateCachedBooks() }
     }
-    @Published var selectedFolder: Folder? {
+    var selectedFolder: Folder? {
         didSet { updateCachedBooks() }
     }
     
     // MARK: - State: Data
-    @Published private(set) var cachedBooks: [Book] = []
-    @Published private(set) var cachedRecentBook: Book?
+    private(set) var cachedBooks: [Book] = []
+    private(set) var cachedRecentBook: Book?
     
     // MARK: - State: UI Presentation
-    @Published var isImporting = false
-    @Published var toast: ToastItem?
+    var isImporting = false
+    var toast: ToastItem?
     
-    @Published var showFileImporter = false
-    @Published var showAbout = false
-    @Published var showSubscriptionSettings = false
-    @Published var showDeleteConfirmation = false
-    @Published var bookToDelete: Book?
+    var showFileImporter = false
+    var showAbout = false
+    var showSubscriptionSettings = false
+    var showDeleteConfirmation = false
+    var bookToDelete: Book?
     
     // MARK: - State: Folder & Edit
-    @Published var showCreateFolder = false
-    @Published var newFolderName = ""
-    @Published var bookToEdit: Book?
-    @Published var bookToMove: Book?
-    @Published var showMoveToFolder = false
-    @Published var folderToRename: Folder?
-    @Published var startRenameFolder = false
-    @Published var draggingItemId: String?
+    var showCreateFolder = false
+    var newFolderName = ""
+    var bookToEdit: Book?
+    var bookToMove: Book?
+    var showMoveToFolder = false
+    var folderToRename: Folder?
+    var startRenameFolder = false
+    var draggingItemId: String?
     
     private var searchDebounceTask: Task<Void, Never>?
     

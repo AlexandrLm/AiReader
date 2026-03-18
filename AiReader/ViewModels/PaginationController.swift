@@ -1,20 +1,21 @@
 import SwiftUI
 import Combine
 
+@Observable
 @MainActor
-class PaginationController: ObservableObject {
+class PaginationController {
     private let textLayoutEngine = TextLayoutEngine()
     
-    @Published var bookContent: BookContent?
-    @Published var pages: [RenderPage] = []
-    @Published var isPaginationCalculating = false
-    @Published var paginationStatusMessage: String = ""
-    @Published var updateVersion: Int = 0
+    var bookContent: BookContent?
+    var pages: [RenderPage] = []
+    var isPaginationCalculating = false
+    var paginationStatusMessage: String = ""
+    var updateVersion: Int = 0
     
     private var calculationTask: Task<Void, Never>?
     
-    @Published var unifiedTextStorage: NSTextStorage?
-    @Published var paragraphRanges: [NSRange] = []
+    var unifiedTextStorage: NSTextStorage?
+    var paragraphRanges: [NSRange] = []
     var paragraphIndexMap: [UUID: Int] = [:]
     
     private(set) var pagedTextStorage: NSTextStorage?

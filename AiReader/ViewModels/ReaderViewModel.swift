@@ -3,8 +3,9 @@ import Combine
 import SwiftData
 import os
 
+@Observable
 @MainActor
-class ReaderViewModel: ObservableObject {
+class ReaderViewModel {
     let book: Book
     private var bookManager: BookManager?
     private var annotationService: AnnotationService?
@@ -13,28 +14,30 @@ class ReaderViewModel: ObservableObject {
     private let paginationController = PaginationController()
     
     // MARK: - Core State
-    @Published var bookContent: BookContent?
-    @Published var isLoading = true
+    var bookContent: BookContent? {
+        didSet {
+            paginationController.bookContent = bookContent
+        }
+    }
+    var isLoading = true
     
     // MARK: - Navigation State
-    @Published var currentVisibleIndex: Int = 0
-    @Published var currentPageIndex: Int = 0
-    @Published var scrollTarget: Int?
-    @Published var searchQuery: String?
-    @Published var heldParagraphId: UUID? = nil
+    var currentVisibleIndex: Int = 0
+    var currentPageIndex: Int = 0
+    var scrollTarget: Int?
+    var searchQuery: String?
+    var heldParagraphId: UUID? = nil
     
     // MARK: - UI Control State
-    @Published var showControls = true
-    @Published var showSettings = false
-    @Published var showTOC = false
-    @Published var showGlossary = false
-    @Published var showTranslationMode = false
-    @Published var showAnnotationsList = false
+    var showControls = true
+    var showSettings = false
+    var showTOC = false
+    var showGlossary = false
+    var showTranslationMode = false
+    var showAnnotationsList = false
     
     // MARK: - Annotations State
-    @Published var annotationHighlights: [UUID: [AnnotationHighlight]] = [:]
-    
-    private var cancellables = Set<AnyCancellable>()
+    var annotationHighlights: [UUID: [AnnotationHighlight]] = [:]
     
     // MARK: - Settings (Dynamic)
     private var fontSize: Double { UserSettingsService.shared.fontSize }
@@ -57,23 +60,6 @@ class ReaderViewModel: ObservableObject {
     
     init(book: Book) {
         self.book = book
-        bindPaginationController()
-    }
-    
-    private func bindPaginationController() {
-        // Forward PaginationController's objectWillChange to ours so Views update properly
-        paginationController.objectWillChange
-            .sink { [weak self] _ in
-                self?.objectWillChange.send()
-            }
-            .store(in: &cancellables)
-            
-        // Sync bookContent
-        $bookContent
-            .sink { [weak self] content in
-                self?.paginationController.bookContent = content
-            }
-            .store(in: &cancellables)
     }
     
     // MARK: - Setup & Loading

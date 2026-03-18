@@ -10,7 +10,7 @@ struct LibraryView: View {
     @EnvironmentObject private var subscriptionManager: RevenueCatSubscriptionManager
     @Environment(\.modelContext) private var modelContext
     
-    @StateObject private var viewModel = LibraryViewModel()
+    @State private var viewModel = LibraryViewModel()
     
     @AppStorage("libraryViewMode") private var viewMode: LibraryViewMode = .list
     

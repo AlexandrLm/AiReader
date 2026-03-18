@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct SearchView: View {
-    @ObservedObject var viewModel: ReaderViewModel
+    var viewModel: ReaderViewModel
     var theme: ReaderTheme
     var onDismiss: () -> Void
     

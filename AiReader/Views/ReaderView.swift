@@ -16,7 +16,7 @@ struct ReaderView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     
-    @StateObject private var viewModel: ReaderViewModel
+    @State private var viewModel: ReaderViewModel
     @StateObject private var translationManager = TranslationManager()
     @EnvironmentObject var energyManager: TranslationEnergyManager
     @StateObject private var adManager = RewardedAdManager.shared
@@ -88,7 +88,7 @@ struct ReaderView: View {
     
     init(book: Book) {
         self.book = book
-        _viewModel = StateObject(wrappedValue: ReaderViewModel(book: book))
+        _viewModel = State(wrappedValue: ReaderViewModel(book: book))
     }
     
     // MARK: - Body
@@ -304,7 +304,7 @@ struct ReaderView: View {
 
 @MainActor
 private struct ReaderEventModifiers: ViewModifier {
-    @ObservedObject var viewModel: ReaderViewModel
+    var viewModel: ReaderViewModel
     @ObservedObject var translationManager: TranslationManager
     @EnvironmentObject var subscriptionManager: RevenueCatSubscriptionManager
     @EnvironmentObject var energyManager: TranslationEnergyManager
@@ -415,7 +415,7 @@ private struct ReaderEventModifiers: ViewModifier {
 
 @MainActor
 private struct ReaderSheetModifiers: ViewModifier {
-    @ObservedObject var viewModel: ReaderViewModel
+    @Bindable var viewModel: ReaderViewModel
     @ObservedObject var translationManager: TranslationManager
     @EnvironmentObject var subscriptionManager: RevenueCatSubscriptionManager
     @EnvironmentObject var energyManager: TranslationEnergyManager

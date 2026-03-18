@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ReaderControls: View {
-    @ObservedObject var viewModel: ReaderViewModel
+    var viewModel: ReaderViewModel
     @ObservedObject var translationManager: TranslationManager
     var theme: ReaderTheme
     var themeName: String
