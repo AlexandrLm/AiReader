@@ -25,19 +25,49 @@ struct AboutView: View {
                 
                 ScrollView {
                     VStack(spacing: 32) {
-                        // Simple Header
-                        smartHeaderSection
-                            .scaleEffect(animateHeader ? 1 : 0.9)
-                            .opacity(animateHeader ? 1 : 0)
-                            .onTapGesture {
-                                handleVersionTap()
+                        // Magical Dashboard Core Setup
+                        MagicalCoreDashboardView {
+                            handleVersionTap()
+                        }
+                        .padding(.top, -10) // Tighter overlap
+                        
+                        // Daily Bonus Banner if available
+                        if energyManager.isDailyBonusAvailable {
+                            Button(action: claimBonus) {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "gift.fill")
+                                        .font(.system(size: 18))
+                                        .foregroundStyle(.pink)
+                                        .frame(width: 36, height: 36)
+                                        .background(Color.pink.opacity(0.12))
+                                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                                    
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Забрать бонус")
+                                            .font(.system(size: 14, weight: .bold))
+                                        Text("Ежедневная награда")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    
+                                    Spacer()
+                                    
+                                    Text("+\(Int(AppConfiguration.Ads.dailyBonusBase)) ⚡️")
+                                        .font(.system(size: 12, weight: .black, design: .rounded))
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(Color.pink.opacity(0.15))
+                                        .foregroundStyle(.pink)
+                                        .clipShape(Capsule())
+                                }
+                                .padding(12)
+                                .liquidGlass(cornerRadius: 16)
                             }
+                            .buttonStyle(.plain)
+                        }
                         
                         // Content
                         VStack(spacing: 24) {
-                            
-                            // Stats Section (Your Magic)
-                            magicStatsSection
                             
                             // Account Group
                             LiquidGlassGroup(title: "Аккаунт") {
@@ -219,99 +249,7 @@ struct AboutView: View {
             .ignoresSafeArea()
     }
     
-    /// Simple Header
-    private var smartHeaderSection: some View {
-        VStack(spacing: 16) {
-            RuneLogoView(size: 80)
-            
-            VStack(spacing: 4) {
-                Text("Rune AI")
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
-                    .foregroundStyle(.primary)
-                
-                HStack(spacing: 8) {
-                    Text(subscriptionManager.isPro ? "RUNE PRO" : "БЕСПЛАТНЫЙ")
-                        .font(.system(size: 11, weight: .black, design: .default))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(
-                            subscriptionManager.isPro
-                            ? AnyShapeStyle(LinearGradient(colors: [.yellow, .orange], startPoint: .topLeading, endPoint: .bottomTrailing))
-                            : AnyShapeStyle(Color.gray.opacity(0.3))
-                        )
-                        .clipShape(Capsule())
-                        .foregroundStyle(subscriptionManager.isPro ? .black : .primary)
-                    
-                    Text("v1.2.0")
-                        .font(.system(.caption, design: .rounded))
-                        .fontWeight(.medium)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
-    }
-    
-    /// User Stats Section
-    private var magicStatsSection: some View {
-        LiquidGlassGroup(title: "Ваша магия") {
-            // Translated
-            SettingsRow(
-                icon: "text.alignleft",
-                iconColor: .indigo,
-                title: "Переведено",
-                subtitle: "\((energyManager.totalCharsTranslated / 6).formatted()) слов"
-            )
-            
-            Divider()
-                .padding(.leading, 56)
-            
-            // Streak
-            SettingsRow(
-                icon: "flame.fill",
-                iconColor: .orange,
-                title: "Серия чтения",
-                subtitle: "\(energyManager.currentStreak) дней подряд"
-            )
-            
-            // Energy (Free users only)
-            if !subscriptionManager.isPro {
-                Divider()
-                    .padding(.leading, 56)
-                
-                SettingsRow(
-                    icon: "bolt.fill",
-                    iconColor: .yellow,
-                    title: "Уровень энергии",
-                    subtitle: "\(Int(energyManager.currentEnergy)) / \(Int(AppConfiguration.Ads.maxEnergy))"
-                )
-            }
-            
-            // Daily Bonus
-            if energyManager.isDailyBonusAvailable {
-                Divider()
-                    .padding(.leading, 56)
-                
-                Button(action: claimBonus) {
-                    SettingsRow(
-                        icon: "gift.fill",
-                        iconColor: .pink,
-                        title: "Забрать бонус",
-                        subtitle: "Ежедневная награда"
-                    ) {
-                        Text("+\(Int(AppConfiguration.Ads.dailyBonusBase)) ⚡️")
-                            .font(.caption.bold())
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Color.pink.opacity(0.2))
-                            .foregroundStyle(.pink)
-                            .clipShape(Capsule())
-                    }
-                }
-            }
-        }
-    }
+    // smartHeaderSection and magicStatsSection removed in favor of MagicalCoreDashboardView
     
     private var subscriptionSubtitle: String {
         if !subscriptionManager.isPro {
