@@ -192,7 +192,7 @@ struct BookGridCard: View {
 struct BookCoverView: View {
     let book: Book
     let size: CGSize
-    @EnvironmentObject private var bookManager: BookManager
+    @Environment(BookManager.self) private var bookManager
     @State private var coverImage: UIImage?
     
     var body: some View {

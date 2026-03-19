@@ -5,7 +5,7 @@ import RevenueCatUI
 /// A wrapper view for presenting the RevenueCat paywall with Rune branding
 struct RevenueCatPaywallView: View {
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var subscriptionManager: RevenueCatSubscriptionManager
+    @Environment(RevenueCatSubscriptionManager.self) private var subscriptionManager
     
     /// Callback when purchase is completed successfully
     var onPurchaseCompleted: ((CustomerInfo) -> Void)?
@@ -104,7 +104,7 @@ extension View {
 
 /// View that gates content behind a subscription
 struct PremiumGate<Content: View, LockedContent: View>: View {
-    @EnvironmentObject private var subscriptionManager: RevenueCatSubscriptionManager
+    @Environment(RevenueCatSubscriptionManager.self) private var subscriptionManager
     
     let content: () -> Content
     let lockedContent: () -> LockedContent
@@ -137,5 +137,5 @@ extension PremiumGate where LockedContent == EmptyView {
 
 #Preview {
     RevenueCatPaywallView()
-        .environmentObject(RevenueCatSubscriptionManager.shared)
+        .environment(RevenueCatSubscriptionManager.shared)
 }

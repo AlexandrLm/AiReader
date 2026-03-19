@@ -5,19 +5,20 @@ import SwiftData
 import os
 
 @MainActor
-class BookManager: ObservableObject {
-    @Published var books: [Book] = []
-    @Published var folders: [Folder] = []
-    @Published var isLoading: Bool = false
-    @Published var errorMessage: String? = nil
+@Observable
+class BookManager {
+    var books: [Book] = []
+    var folders: [Folder] = []
+    var isLoading: Bool = false
+    var errorMessage: String? = nil
     
     /// Set to true while an import triggered from Share Sheet / Open In is in flight.
     /// Observe this in the root view to show a global loading overlay.
-    @Published var isImportingExternal: Bool = false
+    var isImportingExternal: Bool = false
     
     /// Toast to display after an external import completes (success or failure).
     /// The root view should observe this and present it wherever the user is.
-    @Published var importToast: ToastItem? = nil
+    var importToast: ToastItem? = nil
     
     let databaseService: DatabaseService
     private let importService: BookImportService

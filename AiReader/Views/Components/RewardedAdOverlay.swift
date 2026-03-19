@@ -3,9 +3,9 @@ import SwiftUI
 /// Full-screen overlay shown when user runs out of translation energy
 /// Offers option to watch ad, claim daily bonus, or upgrade to Pro
 struct RewardedAdOverlay: View {
-    @EnvironmentObject var energyManager: TranslationEnergyManager
+    @Environment(TranslationEnergyManager.self) var energyManager
     @StateObject private var adManager = RewardedAdManager.shared
-    @StateObject private var subscriptionManager = RevenueCatSubscriptionManager.shared
+    @State private var subscriptionManager = RevenueCatSubscriptionManager.shared
     
     @Binding var isPresented: Bool
     var onWatchAd: () -> Void

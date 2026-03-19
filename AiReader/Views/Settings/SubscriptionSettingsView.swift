@@ -4,7 +4,7 @@ import RevenueCatUI
 
 /// Premium Subscription Settings View with beautiful animations and glassmorphism
 struct SubscriptionSettingsView: View {
-    @EnvironmentObject private var subscriptionManager: RevenueCatSubscriptionManager
+    @Environment(RevenueCatSubscriptionManager.self) private var subscriptionManager
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     
@@ -496,6 +496,6 @@ private struct ConfettiParticle: Identifiable {
 #Preview {
     NavigationStack {
         SubscriptionSettingsView()
-            .environmentObject(RevenueCatSubscriptionManager.shared)
+            .environment(RevenueCatSubscriptionManager.shared)
     }
 }

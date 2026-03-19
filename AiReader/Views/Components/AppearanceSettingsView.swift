@@ -30,7 +30,7 @@ struct AppearanceSettingsView: View {
     
     @Environment(\.dismiss) private var dismiss
     
-    @ObservedObject var translationManager: TranslationManager
+    @Bindable var translationManager: TranslationManager
     
     @State private var selectedTab: SettingsTab = .appearance
     

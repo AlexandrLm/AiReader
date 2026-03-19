@@ -3,8 +3,8 @@ import SwiftUI
 struct AboutView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
-    @EnvironmentObject private var subscriptionManager: RevenueCatSubscriptionManager
-    @EnvironmentObject private var energyManager: TranslationEnergyManager
+    @Environment(RevenueCatSubscriptionManager.self) private var subscriptionManager
+    @Environment(TranslationEnergyManager.self) private var energyManager
     
     // Settings
     @AppStorage(AppConfiguration.UserDefaultsKeys.targetLanguage) private var targetLanguage = AppConfiguration.API.defaultTargetLanguage
@@ -674,5 +674,5 @@ private struct EasterEggConfettiView: View {
 
 #Preview {
     AboutView()
-        .environmentObject(RevenueCatSubscriptionManager.shared)
+        .environment(RevenueCatSubscriptionManager.shared)
 }

@@ -10,15 +10,15 @@ struct ReaderView: View {
     
     let book: Book
     
-    @EnvironmentObject var bookManager: BookManager
-    @EnvironmentObject var subscriptionManager: RevenueCatSubscriptionManager
+    @Environment(BookManager.self) var bookManager
+    @Environment(RevenueCatSubscriptionManager.self) var subscriptionManager
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     
     @State private var viewModel: ReaderViewModel
-    @StateObject private var translationManager = TranslationManager()
-    @EnvironmentObject var energyManager: TranslationEnergyManager
+    @State private var translationManager = TranslationManager()
+    @Environment(TranslationEnergyManager.self) var energyManager
     @StateObject private var adManager = RewardedAdManager.shared
     
     // MARK: - User Settings (AppStorage)
@@ -305,9 +305,9 @@ struct ReaderView: View {
 @MainActor
 private struct ReaderEventModifiers: ViewModifier {
     var viewModel: ReaderViewModel
-    @ObservedObject var translationManager: TranslationManager
-    @EnvironmentObject var subscriptionManager: RevenueCatSubscriptionManager
-    @EnvironmentObject var energyManager: TranslationEnergyManager
+    @Bindable var translationManager: TranslationManager
+    @Environment(RevenueCatSubscriptionManager.self) var subscriptionManager
+    @Environment(TranslationEnergyManager.self) var energyManager
     let isPagedMode: Bool
     let fontSize: Double
     let fontDesign: ReaderFont
@@ -416,9 +416,9 @@ private struct ReaderEventModifiers: ViewModifier {
 @MainActor
 private struct ReaderSheetModifiers: ViewModifier {
     @Bindable var viewModel: ReaderViewModel
-    @ObservedObject var translationManager: TranslationManager
-    @EnvironmentObject var subscriptionManager: RevenueCatSubscriptionManager
-    @EnvironmentObject var energyManager: TranslationEnergyManager
+    @Bindable var translationManager: TranslationManager
+    @Environment(RevenueCatSubscriptionManager.self) var subscriptionManager
+    @Environment(TranslationEnergyManager.self) var energyManager
     @Binding var themeName: String
     @Binding var fontSize: Double
     @Binding var fontDesign: ReaderFont

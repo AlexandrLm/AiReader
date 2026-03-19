@@ -3,7 +3,7 @@ import SwiftUI
 @MainActor
 struct ReaderOverlayModifiers: ViewModifier {
     var viewModel: ReaderViewModel
-    @ObservedObject var translationManager: TranslationManager
+    @Bindable var translationManager: TranslationManager
     
     let book: Book
     

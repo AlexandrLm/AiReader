@@ -5,15 +5,16 @@ import SwiftData
 import os
 
 @MainActor
-class TranslationManager: ObservableObject {
-    @Published var translations: [UUID: String] = [:] 
-    @Published var isTranslating = false
-    @Published var errorMessage: String?
-    @Published var lastActiveParagraphIndex: Int = -1
-    @Published var showAccessRequired: Bool = false
+@Observable
+class TranslationManager {
+    var translations: [UUID: String] = [:] 
+    var isTranslating = false
+    var errorMessage: String?
+    var lastActiveParagraphIndex: Int = -1
+    var showAccessRequired: Bool = false
     
     /// Current display mode (persisted in UserDefaults)
-    @Published var displayMode: TranslationDisplayMode = .replace {
+    var displayMode: TranslationDisplayMode = .replace {
         didSet {
             UserSettingsService.shared.translationDisplayModeRaw = displayMode.rawValue
             if displayMode != .off {
@@ -29,10 +30,10 @@ class TranslationManager: ObservableObject {
     }
     
     /// Translation progress by chapter index (0.0 - 1.0)
-    @Published var chapterTranslationProgress: [Int: Double] = [:]
+    var chapterTranslationProgress: [Int: Double] = [:]
     
     /// Target language for translations (e.g. "ru", "en", "de")
-    @Published var targetLanguage: String = UserSettingsService.shared.targetLanguage {
+    var targetLanguage: String = UserSettingsService.shared.targetLanguage {
         didSet {
             UserSettingsService.shared.targetLanguage = targetLanguage
         }
@@ -44,7 +45,7 @@ class TranslationManager: ObservableObject {
     private var bookTitle: String = ""
 
     private var bookAuthor: String = ""
-    @Published var bookGlossary: [String: String] = [:]
+    var bookGlossary: [String: String] = [:]
     
     private var modelContext: ModelContext?
     private var cancellables = Set<AnyCancellable>()

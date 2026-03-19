@@ -7,27 +7,36 @@ import os
 /// Manages all subscription-related functionality using RevenueCat SDK
 /// with caching, retry logic, and comprehensive error handling
 @MainActor
-final class RevenueCatSubscriptionManager: NSObject, ObservableObject {
+@Observable
+final class RevenueCatSubscriptionManager: NSObject {
     
     // MARK: - Published Properties
     
     /// Current subscription status
-    @Published private(set) var isProUser: Bool = false
+    private(set) var isProUser: Bool = false {
+        didSet {
+            if oldValue != isProUser {
+                NotificationCenter.default.post(name: Self.proStatusDidChange, object: nil)
+            }
+        }
+    }
+    
+    static let proStatusDidChange = Notification.Name("proStatusDidChange")
     
     /// Current customer info from RevenueCat
-    @Published private(set) var customerInfo: CustomerInfo?
+    private(set) var customerInfo: CustomerInfo?
     
     /// Current offerings for paywall display
-    @Published private(set) var offerings: Offerings?
+    private(set) var offerings: Offerings?
     
     /// Loading state indicator
-    @Published private(set) var isLoading: Bool = false
+    private(set) var isLoading: Bool = false
     
     /// Error message for UI display
-    @Published private(set) var errorMessage: String?
+    private(set) var errorMessage: String?
     
     /// Error category for better UX handling
-    @Published private(set) var errorCategory: SubscriptionErrorCategory?
+    private(set) var errorCategory: SubscriptionErrorCategory?
     
     // MARK: - Constants
     

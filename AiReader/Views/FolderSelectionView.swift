@@ -2,7 +2,7 @@ import SwiftUI
 
 struct FolderSelectionView: View {
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var bookManager: BookManager
+    @Environment(BookManager.self) private var bookManager
     
     let book: Book
     

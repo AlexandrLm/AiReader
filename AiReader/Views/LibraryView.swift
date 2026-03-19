@@ -6,8 +6,8 @@ import SwiftData
 
 @MainActor
 struct LibraryView: View {
-    @EnvironmentObject private var bookManager: BookManager
-    @EnvironmentObject private var subscriptionManager: RevenueCatSubscriptionManager
+    @Environment(BookManager.self) private var bookManager
+    @Environment(RevenueCatSubscriptionManager.self) private var subscriptionManager
     @Environment(\.modelContext) private var modelContext
     
     @State private var viewModel = LibraryViewModel()
@@ -40,6 +40,7 @@ private extension LibraryView {
     
     @ViewBuilder
     var mainLibraryLayout: some View {
+        @Bindable var bookManager = bookManager
         ZStack {
             Color(uiColor: .systemGroupedBackground)
                 .ignoresSafeArea()
@@ -244,7 +245,7 @@ private extension LibraryView {
 
 #Preview {
     LibraryView()
-        .environmentObject(BookManager(modelContainer: AiReaderApp.sharedModelContainer))
-        .environmentObject(RevenueCatSubscriptionManager.shared)
+        .environment(BookManager(modelContainer: AiReaderApp.sharedModelContainer))
+        .environment(RevenueCatSubscriptionManager.shared)
         .modelContainer(AiReaderApp.sharedModelContainer)
 }

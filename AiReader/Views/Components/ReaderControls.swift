@@ -2,14 +2,14 @@ import SwiftUI
 
 struct ReaderControls: View {
     var viewModel: ReaderViewModel
-    @ObservedObject var translationManager: TranslationManager
+    @Bindable var translationManager: TranslationManager
     var theme: ReaderTheme
     var themeName: String
     var isPagedMode: Bool
     var onDismiss: () -> Void
     var onShowSearch: () -> Void // New callback
     
-    @EnvironmentObject var energyManager: TranslationEnergyManager
+    @Environment(TranslationEnergyManager.self) var energyManager
     
     var body: some View {
         ZStack {

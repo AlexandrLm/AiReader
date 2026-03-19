@@ -5,27 +5,28 @@ import os
 /// Manages translation energy for free users with gamification
 /// Pro users have unlimited energy
 @MainActor
+@Observable
 final class TranslationEnergyManager: TranslationEnergyManaging {
     
     // MARK: - Published Properties
     
     /// Current energy level (0-100 for free users)
-    @Published private(set) var currentEnergy: Double = 100
+    private(set) var currentEnergy: Double = 100
     
     /// Whether the user is currently out of energy
-    @Published private(set) var isOutOfEnergy: Bool = false
+    private(set) var isOutOfEnergy: Bool = false
     
     /// Time until next passive regeneration
-    @Published private(set) var timeUntilNextRegen: TimeInterval = 0
+    private(set) var timeUntilNextRegen: TimeInterval = 0
     
     /// Whether daily bonus is available to claim
-    @Published private(set) var isDailyBonusAvailable: Bool = false
+    private(set) var isDailyBonusAvailable: Bool = false
     
     /// Current streak (consecutive days)
-    @Published private(set) var currentStreak: Int = 0
+    private(set) var currentStreak: Int = 0
     
     /// Total characters translated (for stats)
-    @Published private(set) var totalCharsTranslated: Int = 0
+    private(set) var totalCharsTranslated: Int = 0
     
     // MARK: - Stats Properties
     
@@ -333,8 +334,10 @@ final class TranslationEnergyManager: TranslationEnergyManaging {
     // MARK: - Pro Status Observation
     
     private func observeProStatus() {
-        RevenueCatSubscriptionManager.shared.$isProUser
-            .sink { [weak self] isPro in
+        NotificationCenter.default.publisher(for: RevenueCatSubscriptionManager.proStatusDidChange)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                let isPro = RevenueCatSubscriptionManager.shared.isProUser
                 if isPro {
                     // Pro users always have full energy conceptually
                     self?.isOutOfEnergy = false

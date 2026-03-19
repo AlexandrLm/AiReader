@@ -2,8 +2,8 @@ import SwiftUI
 
 /// Animated circular energy progress view for translation energy
 struct EnergyRingView: View {
-    @EnvironmentObject var energyManager: TranslationEnergyManager
-    @StateObject private var subscriptionManager = RevenueCatSubscriptionManager.shared
+    @Environment(TranslationEnergyManager.self) var energyManager
+    @State private var subscriptionManager = RevenueCatSubscriptionManager.shared
     
     var theme: ReaderTheme
     var onWatchAd: (() -> Void)?
@@ -322,7 +322,7 @@ struct EnergyRingView: View {
 // MARK: - Preview
 #Preview("Energy Ring View") {
     EnergyRingView(theme: .paper)
-        .environmentObject(TranslationEnergyManager.shared)
+        .environment(TranslationEnergyManager.shared)
         .padding()
         .background(Color.black)
 }
