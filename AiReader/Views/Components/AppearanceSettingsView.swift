@@ -343,11 +343,7 @@ private extension AppearanceSettingsView {
         .buttonStyle(.plain)
     }
     
-    // Obsolete but kept to satisfy protocol/compiler if it existed
-    func translationModeRow(_ mode: TranslationDisplayMode) -> some View {
-        EmptyView() // Kept around if needed, but we use compact translation mode instead
-    }
-    func descriptionFor(_ mode: TranslationDisplayMode) -> String { "" }
+
     
     var compactCacheSection: some View {
         Button {

@@ -93,8 +93,6 @@ struct SubscriptionSettingsView: View {
     
     // MARK: - Hero Header
     
-    // MARK: - Hero Header
-    
     private var heroHeader: some View {
         VStack(spacing: 16) {
             // Refined Crown
@@ -365,9 +363,7 @@ struct SubscriptionSettingsView: View {
     
     // MARK: - Animations
     
-    private func startAnimations() {
-        // Reduced to only essential haptics or small reveals if needed
-    }
+
     
     private func triggerConfetti() {
         Haptics.success()

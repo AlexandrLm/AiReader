@@ -227,10 +227,7 @@ struct ActionButtons: View {
             synthesizer.speak(utterance)
             isSpeaking = true
             
-            // Dumb way to detect finish, but AVSpeechSynthesizerDelegate is complex for SwiftUI views
-            // For a "wow" prototype, toggle back manually or relies on user stopping.
-            // A meaningful improvement would be to wrap this in a Coordinator if strictly needed.
-            // For now, toggle state simply reflects "user pressed play".
+
         }
     }
 }

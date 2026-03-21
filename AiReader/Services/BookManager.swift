@@ -16,10 +16,6 @@ class BookManager {
     /// Observe this in the root view to show a global loading overlay.
     var isImportingExternal: Bool = false
     
-    /// Toast to display after an external import completes (success or failure).
-    /// The root view should observe this and present it wherever the user is.
-    var importToast: ToastItem? = nil
-    
     let databaseService: DatabaseService
     private let importService: BookImportService
     let coverService: BookCoverService

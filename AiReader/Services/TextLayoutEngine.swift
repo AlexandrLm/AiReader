@@ -9,14 +9,14 @@ enum ParagraphUpdateAction {
 }
 
 actor TextLayoutEngine {
-    struct LayoutResult: Sendable {
+    struct PagedLayoutResult: Sendable {
         let attributedString: NSAttributedString
         let pages: [RenderPage]
         let paragraphRanges: [NSRange]
         let paragraphIndexMap: [UUID: Int]
     }
     
-    struct LayoutResultV2: Sendable {
+    struct ScrollPagedLayoutResult: Sendable {
         let attributedString: NSAttributedString
         let paragraphRanges: [NSRange]
         let paragraphIndexMap: [UUID: Int]
@@ -112,7 +112,7 @@ actor TextLayoutEngine {
         }
     }
     
-    private var layoutCache: [LayoutCacheKey: LayoutResult] = [:]
+    private var layoutCache: [LayoutCacheKey: PagedLayoutResult] = [:]
     private let maxCacheSize = 3
     
     func clearCache() {
@@ -120,11 +120,11 @@ actor TextLayoutEngine {
     }
     
     // MARK: - Isolated Cache Access
-    func getCachedLayout(for key: LayoutCacheKey) -> LayoutResult? {
+    func getCachedLayout(for key: LayoutCacheKey) -> PagedLayoutResult? {
         return layoutCache[key]
     }
     
-    func setCachedLayout(_ result: LayoutResult, for key: LayoutCacheKey) {
+    func setCachedLayout(_ result: PagedLayoutResult, for key: LayoutCacheKey) {
         layoutCache[key] = result
         if layoutCache.count > maxCacheSize {
             layoutCache.removeValue(forKey: layoutCache.keys.first!)
@@ -146,8 +146,8 @@ actor TextLayoutEngine {
         glossary: [String: String] = [:],
         searchQuery: String? = nil,
         annotations: [UUID: [AnnotationHighlight]] = [:],
-        onInitialPagesReady: (@Sendable (LayoutResult) -> Void)? = nil
-    ) async -> LayoutResult {
+        onInitialPagesReady: (@Sendable (PagedLayoutResult) -> Void)? = nil
+    ) async -> PagedLayoutResult {
         
         let cacheKey = LayoutCacheKey(
             bookId: content.id,
@@ -178,7 +178,7 @@ actor TextLayoutEngine {
         // Yield to allow other tasks to proceed before heavy work
         await Task.yield()
         if Task.isCancelled {
-            return LayoutResult(attributedString: NSAttributedString(), pages: [], paragraphRanges: [], paragraphIndexMap: [:])
+            return PagedLayoutResult(attributedString: NSAttributedString(), pages: [], paragraphRanges: [], paragraphIndexMap: [:])
         }
         
         let (fullText, paragraphIndexMap, paragraphRanges) = constructAttributedText(
@@ -199,7 +199,7 @@ actor TextLayoutEngine {
         )
         
         if let cached = PaginationCacheManager.shared.load(for: cacheKey) {
-            let result = LayoutResult(
+            let result = PagedLayoutResult(
                 attributedString: fullText,
                 pages: cached.pages,
                 paragraphRanges: paragraphRanges,
@@ -327,7 +327,7 @@ actor TextLayoutEngine {
                 
                 if !yieldedInitial && pages.count >= 10 {
                     yieldedInitial = true
-                    let partialResult = LayoutResult(
+                    let partialResult = PagedLayoutResult(
                         attributedString: fullText,
                         pages: pages,
                         paragraphRanges: paragraphRanges,
@@ -351,7 +351,7 @@ actor TextLayoutEngine {
         // Cleanup: remove layout manager to clear memory
         contentStorage.removeTextLayoutManager(layoutManager)
         
-        let result = LayoutResult(
+        let result = PagedLayoutResult(
             attributedString: fullText, // Return immutable string
             pages: pages,
             paragraphRanges: paragraphRanges,
@@ -500,7 +500,7 @@ actor TextLayoutEngine {
         glossary: [String: String] = [:],
         searchQuery: String? = nil,
         annotations: [UUID: [AnnotationHighlight]] = [:]
-    ) async -> LayoutResultV2 {
+    ) async -> ScrollPagedLayoutResult {
         let lemmaMap = prepareGlossaryLemmas(from: glossary)
         let result = NSMutableAttributedString()
         var indexMap: [UUID: Int] = [:]
@@ -542,7 +542,7 @@ actor TextLayoutEngine {
         
         result.endEditing()
         
-        return LayoutResultV2(
+        return ScrollPagedLayoutResult(
             attributedString: result,
             paragraphRanges: paragraphRanges,
             paragraphIndexMap: indexMap

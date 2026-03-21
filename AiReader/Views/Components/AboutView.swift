@@ -214,7 +214,7 @@ struct AboutView: View {
             .ignoresSafeArea()
     }
     
-    // smartHeaderSection and magicStatsSection removed in favor of MagicalCoreDashboardView
+
     
     private var subscriptionSubtitle: String {
         if !subscriptionManager.isPro {
@@ -253,7 +253,6 @@ struct AboutView: View {
     private func clearCache() {
         Haptics.success()
         // Simple alert or toast logic would go here. For now, haptic feedback provides immediate satisfaction.
-        print("Cache cleared")
     }
 }
 
@@ -343,7 +342,7 @@ struct AboutDetailsView: View {
     }
 }
 
-// Story Helper removed HeroSection as it contained gradients
+
 enum StoryHelper {
     
     struct FeatureCard: View {

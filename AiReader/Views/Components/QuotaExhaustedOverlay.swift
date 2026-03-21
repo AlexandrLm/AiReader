@@ -162,7 +162,6 @@ struct EnergyRingView: View {
     // MARK: - Computed Properties
     
 
-    
     // MARK: - Computed Properties
     
     private var energyGradient: LinearGradient {

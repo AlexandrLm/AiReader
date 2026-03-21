@@ -14,15 +14,7 @@ struct LibraryView: View {
     
     @AppStorage("libraryViewMode") private var viewMode: LibraryViewMode = .list
     
-    @State private var gradientColorCache: [UUID: (start: Color, end: Color)] = [:]
-    @Namespace private var animation
-    
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "EEEE, d MMM"
-        formatter.locale = Locale(identifier: "ru_RU")
-        return formatter
-    }()
+
     
     // MARK: - Body
     
@@ -169,13 +161,6 @@ private extension LibraryView {
             }
             .onChange(of: bookManager.books) { _, _ in
                 viewModel.onBooksChanged()
-            }
-            // Relay external-import toasts (from Share Sheet) into the view-local toast system
-            .onChange(of: bookManager.importToast) { _, newToast in
-                if let toast = newToast {
-                    viewModel.toast = toast
-                    bookManager.importToast = nil
-                }
             }
             .onChange(of: viewModel.cachedBooks) { _, newBooks in
                 Task { await bookManager.preloadCovers(for: newBooks) }

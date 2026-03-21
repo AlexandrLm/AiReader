@@ -805,15 +805,11 @@ extension ReaderView {
         let key100 = "milestone_100_\(bookId)"
         
         if progress >= 0.5 && progress < 0.95 && !UserDefaults.standard.bool(forKey: key50) {
-            createReadingEvent(type: "progress50")
             UserDefaults.standard.set(true, forKey: key50)
         } else if progress >= 0.95 && !UserDefaults.standard.bool(forKey: key100) {
-            createReadingEvent(type: "finished")
             UserDefaults.standard.set(true, forKey: key100)
         }
     }
     
-    private func createReadingEvent(type: String) {
-        
-    }
+
 }

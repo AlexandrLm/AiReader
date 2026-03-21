@@ -25,6 +25,7 @@ struct AiReaderApp: App {
     @State private var bookManager = BookManager(modelContainer: sharedModelContainer)
     @State private var subscriptionManager = RevenueCatSubscriptionManager.shared
     @State private var energyManager = TranslationEnergyManager.shared
+    @State private var globalToast: ToastItem? = nil
     
     init() {
         
@@ -48,6 +49,7 @@ struct AiReaderApp: App {
                 .onOpenURL { url in
                     handleIncomingURL(url)
                 }
+                .toast($globalToast)
         }
     }
     
@@ -65,10 +67,10 @@ struct AiReaderApp: App {
                 let message = importedBooks.count == 1 
                     ? "Книга успешно добавлена!" 
                     : "Успешно добавлено книг: \(importedBooks.count)"
-                bookManager.importToast = ToastItem(message: message, type: .success)
+                globalToast = ToastItem(message: message, type: .success)
             } else {
                 generator.notificationOccurred(.error)
-                bookManager.importToast = ToastItem(message: "Не удалось импортировать книгу", type: .error)
+                globalToast = ToastItem(message: "Не удалось импортировать книгу", type: .error)
             }
             
             // Clean up the Inbox copy — BookImportService already copied the file
