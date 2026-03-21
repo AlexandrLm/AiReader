@@ -17,6 +17,9 @@ struct PageViewController: UIViewControllerRepresentable {
     var onHoldParagraph: ((UUID) -> Void)?
     var onReleaseParagraph: (() -> Void)?
     
+    // Add page turn callback
+    var onPageTurn: ((Bool) -> Void)? = nil 
+    
     func makeUIViewController(context: Context) -> UIPageViewController {
         let pageViewController = UIPageViewController(
             transitionStyle: .pageCurl,
@@ -155,6 +158,22 @@ struct PageViewController: UIViewControllerRepresentable {
             vc.onAddNote = parent.onAddNote
             vc.onHoldParagraph = parent.onHoldParagraph
             vc.onReleaseParagraph = parent.onReleaseParagraph
+            
+            vc.onPageTurn = { [weak self] isNext in
+                guard let self = self else { return }
+                DispatchQueue.main.async {
+                    if isNext {
+                        if self.parent.currentPageIndex < self.parent.pages.count - 1 {
+                            self.parent.currentPageIndex += 1
+                        }
+                    } else {
+                        if self.parent.currentPageIndex > 0 {
+                            self.parent.currentPageIndex -= 1
+                        }
+                    }
+                }
+            }
+            
             vcCache[index] = vc
             preloadAdjacentPages(around: index)
             pruneCache(around: index)
@@ -186,6 +205,22 @@ struct PageViewController: UIViewControllerRepresentable {
                     vc.onAddNote = parent.onAddNote
                     vc.onHoldParagraph = parent.onHoldParagraph
                     vc.onReleaseParagraph = parent.onReleaseParagraph
+                    
+                    vc.onPageTurn = { [weak self] isNext in
+                        guard let self = self else { return }
+                        DispatchQueue.main.async {
+                            if isNext {
+                                if self.parent.currentPageIndex < self.parent.pages.count - 1 {
+                                    self.parent.currentPageIndex += 1
+                                }
+                            } else {
+                                if self.parent.currentPageIndex > 0 {
+                                    self.parent.currentPageIndex -= 1
+                                }
+                            }
+                        }
+                    }
+                    
                     vcCache[adjacentIndex] = vc
                 }
             }
@@ -290,6 +325,8 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
     var onHoldParagraph: ((UUID) -> Void)?
     var onReleaseParagraph: (() -> Void)?
     
+    var onPageTurn: ((Bool) -> Void)?
+    
     private var textView: ReaderUITextView?
     
     override func viewDidLoad() {
@@ -381,13 +418,18 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
     }
     
     @objc func handleTap(_ gesture: UITapGestureRecognizer) {
-        // Always call onTap even if page/textView is not available
-        guard let onTap = onTap else { return }
-        
         let viewWidth = view.bounds.width
         let pointInView = gesture.location(in: view)
-        // Center 60% of the screen
         let isCenterTap = pointInView.x > viewWidth * 0.2 && pointInView.x < viewWidth * 0.8
+        
+        if !isCenterTap {
+            let isNext = pointInView.x > viewWidth * 0.8
+            onPageTurn?(isNext)
+            return
+        }
+        
+        // Always call onTap even if page/textView is not available
+        guard let onTap = onTap else { return }
         
         guard let page = page,
               let storage = sharedTextStorage,
