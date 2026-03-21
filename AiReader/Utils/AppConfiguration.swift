@@ -63,14 +63,6 @@ enum AppConfiguration {
         /// Minimum energy to start translation
         static let minEnergyToTranslate: Double = 1
         
-        /// Daily bonus base amount
-        static let dailyBonusBase: Double = 20
-        
-        /// Streak bonus per consecutive day
-        static let streakBonusPerDay: Double = 5
-        
-        /// Maximum streak days for bonus calculation
-        static let maxStreakDays: Int = 5
     }
     
     enum ReaderDefaults {

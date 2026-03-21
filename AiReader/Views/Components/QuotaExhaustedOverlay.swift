@@ -53,9 +53,6 @@ struct EnergyRingView: View {
                 }
                 checkExpansionState()
             }
-            .onChange(of: energyManager.isDailyBonusAvailable) { _, _ in
-                checkExpansionState()
-            }
         }
     }
     
@@ -105,15 +102,6 @@ struct EnergyRingView: View {
                         .scaleEffect(pulseScale)
                 }
                 
-                // Badges overlay
-                ZStack(alignment: .topTrailing) {
-                    Color.clear
-                    if energyManager.currentStreak > 1 {
-                        streakBadge
-                            .offset(x: 4, y: -4)
-                    }
-                }
-                
                 if showFloatingNumber {
                     Text("+\(Int(floatingNumber))")
                         .font(.system(size: 14, weight: .bold, design: .rounded))
@@ -133,45 +121,23 @@ struct EnergyRingView: View {
     // Quick action button (Bonus / Watch Ad) inside the pill
     @ViewBuilder
     private var actionButton: some View {
-        if energyManager.isDailyBonusAvailable {
-            Button {
-                claimDailyBonus()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "gift.fill")
-                        .font(.caption2)
-                    Text("Бонус")
-                        .fontWeight(.bold)
-                }
-                .font(.caption2)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(Color.primary)
-                .foregroundColor(Color(UIColor.systemBackground))
-                .clipShape(Capsule())
+        Button {
+            onWatchAd?()
+        } label: {
+            HStack(spacing: 2) {
+                Image(systemName: "play.circle.fill")
+                Text("+\(Int(AppConfiguration.Ads.energyPerAd))")
             }
-            .buttonStyle(.plain)
-        } else {
-            Button {
-                onWatchAd?()
-            } label: {
-                HStack(spacing: 2) {
-                    Image(systemName: "play.circle.fill")
-                    Text("+\(Int(AppConfiguration.Ads.energyPerAd))")
-                }
-                .font(.caption.bold())
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(Color(UIColor.tertiarySystemFill))
-                .foregroundColor(.primary)
-                .clipShape(Capsule())
-            }
-            .buttonStyle(.plain)
+            .font(.caption.bold())
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(Color(UIColor.tertiarySystemFill))
+            .foregroundColor(.primary)
+            .clipShape(Capsule())
         }
+        .buttonStyle(.plain)
     }
     
     // MARK: - Inline Metrics
@@ -204,20 +170,7 @@ struct EnergyRingView: View {
         }
     }
     
-    private var streakBadge: some View {
-        HStack(spacing: 1) {
-            Image(systemName: "flame.fill")
-                .font(.system(size: 8))
-            Text("\(energyManager.currentStreak)")
-                .font(.system(size: 8, weight: .bold, design: .rounded))
-        }
-        .foregroundColor(.white)
-        .padding(.horizontal, 4)
-        .padding(.vertical, 2)
-        .background(Color.orange)
-        .clipShape(Capsule())
-        .shadow(color: .orange.opacity(0.3), radius: 2)
-    }
+    // MARK: - Computed Properties
     
 
     
@@ -265,14 +218,6 @@ struct EnergyRingView: View {
     
     // MARK: - Actions
     
-    private func claimDailyBonus() {
-        if let bonus = energyManager.claimDailyBonus() {
-            let total = bonus.base + bonus.streakBonus
-            showEnergyAdded(total)
-            Haptics.success()
-        }
-    }
-    
     private func showEnergyAdded(_ amount: Double) {
         floatingNumber = amount
         showFloatingNumber = false
@@ -289,12 +234,12 @@ struct EnergyRingView: View {
     // MARK: - Animations & Logic
     
     private func checkExpansionState() {
-        // Auto-expand if critical or bonus available
-        // Auto-collapse if energy is good and no bonus
+        // Auto-expand if critical
+        // Auto-collapse if energy is good
         withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
-            if energyManager.energyColor == .critical || energyManager.isDailyBonusAvailable {
+            if energyManager.energyColor == .critical {
                 isExpanded = true
-            } else if energyManager.energyColor == .good && !energyManager.isDailyBonusAvailable {
+            } else if energyManager.energyColor == .good {
                 isExpanded = false
             }
         }

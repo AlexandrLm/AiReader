@@ -6,8 +6,6 @@ protocol TranslationEnergyManaging: ObservableObject {
     var currentEnergy: Double { get }
     var isOutOfEnergy: Bool { get }
     var timeUntilNextRegen: TimeInterval { get }
-    var isDailyBonusAvailable: Bool { get }
-    var currentStreak: Int { get }
     var totalCharsTranslated: Int { get }
     
     var estimatedMoneySaved: Double { get }
@@ -24,7 +22,5 @@ protocol TranslationEnergyManaging: ObservableObject {
     @discardableResult
     func rewardForAd() -> Double
     
-    func claimDailyBonus() -> (base: Double, streakBonus: Double)?
     func resetEnergy()
-    func recheckDailyBonus()
 }

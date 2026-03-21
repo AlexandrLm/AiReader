@@ -81,12 +81,6 @@ public class UserSettingsService {
     @UserDefault(key: "TranslationEnergy_TotalAdsWatched", defaultValue: 0)
     public var totalAdsWatched: Int
     
-    @UserDefault(key: "TranslationEnergy_LastDailyBonusDate", defaultValue: 0)
-    public var lastDailyBonusDate: Double
-    
-    @UserDefault(key: "TranslationEnergy_CurrentStreak", defaultValue: 0)
-    public var currentStreak: Int
-    
     @UserDefault(key: "TranslationEnergy_TotalChars", defaultValue: 0)
     public var totalCharsTranslated: Int
     

@@ -48,11 +48,6 @@ struct RewardedAdOverlay: View {
                 
                 // Buttons
                 VStack(spacing: 12) {
-                    // Daily bonus button (if available)
-                    if energyManager.isDailyBonusAvailable {
-                        dailyBonusButton
-                    }
-                    
                     // Watch ad button
                     watchAdButton
                     
@@ -172,56 +167,6 @@ struct RewardedAdOverlay: View {
             RoundedRectangle(cornerRadius: 12)
                 .fill(Color.gray.opacity(0.1))
         )
-    }
-    
-    private var dailyBonusButton: some View {
-        Button(action: claimDailyBonus) {
-            HStack(spacing: 12) {
-                Image(systemName: "gift.fill")
-                    .font(.title3)
-                    .foregroundColor(.yellow)
-                
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Ежедневный бонус")
-                        .font(.headline)
-                    
-                    HStack(spacing: 4) {
-                        Text("+\(Int(AppConfiguration.Ads.dailyBonusBase)) энергии")
-                            .font(.caption)
-                        
-                        if energyManager.currentStreak > 0 {
-                            Text("🔥 +\(Int(Double(energyManager.currentStreak) * AppConfiguration.Ads.streakBonusPerDay)) за streak")
-                                .font(.caption)
-                                .foregroundColor(.orange)
-                        }
-                    }
-                    .opacity(0.9)
-                }
-                
-                Spacer()
-                
-                Image(systemName: "chevron.right")
-                    .font(.caption.bold())
-                    .opacity(0.6)
-            }
-            .foregroundColor(.white)
-            .padding()
-            .frame(maxWidth: .infinity)
-            .background(
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color.orange, Color.yellow.opacity(0.8)],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 16)
-                    .stroke(Color.white.opacity(0.3), lineWidth: 1)
-            )
-        }
     }
     
     private var watchAdButton: some View {
@@ -384,19 +329,6 @@ struct RewardedAdOverlay: View {
     }
     
     // MARK: - Actions
-    
-    private func claimDailyBonus() {
-        if let bonus = energyManager.claimDailyBonus() {
-            let totalBonus = bonus.base + bonus.streakBonus
-            showEnergyAnimation(amount: totalBonus)
-            showConfetti()
-            
-            // Dismiss after animation
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                dismissOverlay()
-            }
-        }
-    }
     
     private func showEnergyAnimation(amount: Double) {
         withAnimation(.spring(response: 0.5, dampingFraction: 0.6)) {

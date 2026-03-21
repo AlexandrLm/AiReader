@@ -19,12 +19,6 @@ final class TranslationEnergyManager: TranslationEnergyManaging {
     /// Time until next passive regeneration
     private(set) var timeUntilNextRegen: TimeInterval = 0
     
-    /// Whether daily bonus is available to claim
-    private(set) var isDailyBonusAvailable: Bool = false
-    
-    /// Current streak (consecutive days)
-    private(set) var currentStreak: Int = 0
-    
     /// Total characters translated (for stats)
     private(set) var totalCharsTranslated: Int = 0
     
@@ -60,7 +54,6 @@ final class TranslationEnergyManager: TranslationEnergyManaging {
         loadCachedEnergy()
         loadStats()
         applyPassiveRegeneration()
-        checkDailyBonus()
         startRegenTimer()
         observeProStatus()
     }
@@ -127,56 +120,6 @@ final class TranslationEnergyManager: TranslationEnergyManaging {
         return reward
     }
     
-    /// Claim daily bonus if available
-    /// - Returns: Tuple of (base bonus, streak bonus) or nil if not available
-    func claimDailyBonus() -> (base: Double, streakBonus: Double)? {
-        guard isDailyBonusAvailable else { return nil }
-        
-        // Update streak
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
-        
-        if let lastDate = getLastDailyBonusDate() {
-            let lastDay = calendar.startOfDay(for: lastDate)
-            let daysDiff = calendar.dateComponents([.day], from: lastDay, to: today).day ?? 0
-            
-            if daysDiff == 1 {
-                // Consecutive day - increase streak
-                currentStreak = min(currentStreak + 1, AppConfiguration.Ads.maxStreakDays)
-            } else if daysDiff > 1 {
-                // Streak broken
-                currentStreak = 1
-            }
-        } else {
-            currentStreak = 1
-        }
-        
-        // Calculate bonus
-        let baseBonus = AppConfiguration.Ads.dailyBonusBase
-        let streakBonus = Double(min(currentStreak, AppConfiguration.Ads.maxStreakDays)) * AppConfiguration.Ads.streakBonusPerDay
-        let totalBonus = baseBonus + streakBonus
-        
-        // Apply bonus indefinitely
-        let previousEnergy = currentEnergy
-        currentEnergy += totalBonus
-        isOutOfEnergy = false
-        
-        // Save state
-        saveDailyBonusClaimed()
-        saveStreak()
-        saveEnergy()
-        isDailyBonusAvailable = false
-        
-        let actualAdded = currentEnergy - previousEnergy
-        
-        #if DEBUG
-        Log.info("🎁 Daily bonus claimed: +\\(baseBonus) base + \\(streakBonus) streak = \\(totalBonus) (actual: \\(actualAdded))", category: Log.translation)
-        Log.info("🔥 Current streak: \\(currentStreak) days", category: Log.translation)
-        #endif
-        
-        return (baseBonus, min(streakBonus, actualAdded - baseBonus))
-    }
-    
     /// Get energy percentage (0.0 - 1.0) for primary UI (caps at 1.0)
     var energyPercentage: Double {
         if RevenueCatSubscriptionManager.shared.isPro {
@@ -227,11 +170,6 @@ final class TranslationEnergyManager: TranslationEnergyManaging {
         saveEnergy()
     }
     
-    /// Force check daily bonus (useful after app comes to foreground)
-    func recheckDailyBonus() {
-        checkDailyBonus()
-    }
-    
     // MARK: - Passive Regeneration
     
     private func applyPassiveRegeneration() {
@@ -275,7 +213,6 @@ final class TranslationEnergyManager: TranslationEnergyManaging {
         regenTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.applyPassiveRegeneration()
-                self?.checkDailyBonus()
             }
         }
     }
@@ -285,50 +222,6 @@ final class TranslationEnergyManager: TranslationEnergyManaging {
         let nextRegenTime = lastRegenTime + 3600 // 1 hour
         let now = Date().timeIntervalSince1970
         timeUntilNextRegen = max(0, nextRegenTime - now)
-    }
-    
-    // MARK: - Daily Bonus
-    
-    private func checkDailyBonus() {
-        guard !RevenueCatSubscriptionManager.shared.isPro else {
-            isDailyBonusAvailable = false
-            return
-        }
-        
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
-        
-        if let lastBonusDate = getLastDailyBonusDate() {
-            let lastDay = calendar.startOfDay(for: lastBonusDate)
-            isDailyBonusAvailable = !calendar.isDate(lastDay, inSameDayAs: today)
-            
-            // Check if streak should be broken
-            let daysDiff = calendar.dateComponents([.day], from: lastDay, to: today).day ?? 0
-            if daysDiff > 1 {
-                // Streak will reset when claiming next bonus
-            }
-        } else {
-            isDailyBonusAvailable = true
-        }
-        
-        #if DEBUG
-        if isDailyBonusAvailable {
-            Log.info("🎁 Daily bonus available! Current streak: \\(currentStreak)", category: Log.translation)
-        }
-        #endif
-    }
-    
-    private func getLastDailyBonusDate() -> Date? {
-        let timestamp = UserSettingsService.shared.lastDailyBonusDate
-        return timestamp > 0 ? Date(timeIntervalSince1970: timestamp) : nil
-    }
-    
-    private func saveDailyBonusClaimed() {
-        UserSettingsService.shared.lastDailyBonusDate = Date().timeIntervalSince1970
-    }
-    
-    private func saveStreak() {
-        UserSettingsService.shared.currentStreak = currentStreak
     }
     
     // MARK: - Pro Status Observation
@@ -341,9 +234,6 @@ final class TranslationEnergyManager: TranslationEnergyManaging {
                 if isPro {
                     // Pro users always have full energy conceptually
                     self?.isOutOfEnergy = false
-                    self?.isDailyBonusAvailable = false
-                } else {
-                    self?.checkDailyBonus()
                 }
             }
             .store(in: &cancellables)
@@ -358,7 +248,6 @@ final class TranslationEnergyManager: TranslationEnergyManaging {
     
     private func loadStats() {
         totalCharsTranslated = UserSettingsService.shared.totalCharsTranslated
-        currentStreak = UserSettingsService.shared.currentStreak
     }
     
     // MARK: - Persistence

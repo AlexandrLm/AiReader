@@ -31,41 +31,6 @@ struct AboutView: View {
                         }
                         .padding(.top, -10) // Tighter overlap
                         
-                        // Daily Bonus Banner if available
-                        if energyManager.isDailyBonusAvailable {
-                            Button(action: claimBonus) {
-                                HStack(spacing: 12) {
-                                    Image(systemName: "gift.fill")
-                                        .font(.system(size: 18))
-                                        .foregroundStyle(.pink)
-                                        .frame(width: 36, height: 36)
-                                        .background(Color.pink.opacity(0.12))
-                                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                                    
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("Забрать бонус")
-                                            .font(.system(size: 14, weight: .bold))
-                                        Text("Ежедневная награда")
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    
-                                    Spacer()
-                                    
-                                    Text("+\(Int(AppConfiguration.Ads.dailyBonusBase)) ⚡️")
-                                        .font(.system(size: 12, weight: .black, design: .rounded))
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 6)
-                                        .background(Color.pink.opacity(0.15))
-                                        .foregroundStyle(.pink)
-                                        .clipShape(Capsule())
-                                }
-                                .padding(12)
-                                .liquidGlass(cornerRadius: 16)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        
                         // Content
                         VStack(spacing: 24) {
                             
@@ -285,11 +250,6 @@ struct AboutView: View {
         }
     }
     
-    private func claimBonus() {
-        Haptics.success()
-        let _ = energyManager.claimDailyBonus()
-    }
-    
     private func clearCache() {
         Haptics.success()
         // Simple alert or toast logic would go here. For now, haptic feedback provides immediate satisfaction.
@@ -482,17 +442,6 @@ struct UserGuideView: View {
                             color: .green,
                             title: "Восстановление",
                             description: "Энергия восстанавливается сама: +5 единиц каждый час, но только до 50 единиц. Заходите чаще, чтобы использовать её!"
-                        )
-
-                        Divider()
-                            .padding(.leading, 76)
-                            .padding(.vertical, 16)
-                        
-                        StoryHelper.FeatureCard(
-                            icon: "gift.fill",
-                            color: .pink,
-                            title: "Ежедневный Бонус",
-                            description: "Заходите каждый день и получайте 20 единиц энергии 🎁. Заходите несколько дней подряд, и ваш бонус будет расти на +5 единиц за каждый день серии (до 5 дней) 🔥."
                         )
                         
                         Divider()

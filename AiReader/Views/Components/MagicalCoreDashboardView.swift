@@ -11,14 +11,7 @@ struct MagicalCoreDashboardView: View {
     @State private var innerRotate = 0.0
     @State private var energyFill: Double = 0.0
     
-    private func getDayString(_ count: Int) -> String {
-        let mod10 = count % 10
-        let mod100 = count % 100
-        if mod100 >= 11 && mod100 <= 14 { return "дней" }
-        if mod10 == 1 { return "день" }
-        if mod10 >= 2 && mod10 <= 4 { return "дня" }
-        return "дней"
-    }
+    // MARK: - Body
     
     var body: some View {
         VStack(spacing: 8) {
@@ -109,18 +102,18 @@ struct MagicalCoreDashboardView: View {
                 .opacity(cardsAppear ? 1 : 0)
                 .shadow(color: Color.indigo.opacity(0.18), radius: 12, x: 0, y: 6)
                 
-                // Floating Card 2: Streak (Bottom Right offset)
+                // Floating Card 2: Ads (Bottom Right offset)
                 FloatingStatCard(
-                    title: "Серия",
-                    value: "\(energyManager.currentStreak)",
-                    unit: getDayString(energyManager.currentStreak),
-                    icon: "flame.fill",
-                    iconColor: .orange
+                    title: "Реклама",
+                    value: "\(energyManager.totalAdsWatched)",
+                    unit: "просмотров",
+                    icon: "play.tv.fill",
+                    iconColor: .blue
                 )
                 .offset(x: 100, y: 40)
                 .scaleEffect(cardsAppear ? 1 : 0.7)
                 .opacity(cardsAppear ? 1 : 0)
-                .shadow(color: Color.orange.opacity(0.18), radius: 12, x: 0, y: 6)
+                .shadow(color: Color.blue.opacity(0.18), radius: 12, x: 0, y: 6)
                 
                 // Glowing Particle Elements
                 ParticleView()
