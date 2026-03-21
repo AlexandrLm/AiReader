@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import SwiftData
 import os
+import Combine
 
 @MainActor
 struct ReaderView: View {
@@ -70,8 +71,7 @@ struct ReaderView: View {
     
     // MARK: - Debounce Tasks
     
-    @State private var translationUpdateTask: Task<Void, Never>?
-    @State private var settingsUpdateTask: Task<Void, Never>?
+    @State private var settingsUpdateSubject = PassthroughSubject<Void, Never>()
     
     // MARK: - Computed Properties
     
@@ -96,6 +96,9 @@ struct ReaderView: View {
     var body: some View {
         GeometryReader { geo in
             mainContent(geometry: geo)
+        }
+        .onReceive(settingsUpdateSubject.debounce(for: .milliseconds(300), scheduler: RunLoop.main)) { _ in
+            triggerRecalculate(forceRebuild: true)
         }
     }
     
@@ -322,7 +325,7 @@ private struct ReaderEventModifiers: ViewModifier {
     let onModeChange: () -> Void
     let onCheckMilestones: (Int) -> Void
     
-    @State private var translationUpdateTask: Task<Void, Never>?
+    @State private var translationUpdateSubject = PassthroughSubject<Void, Never>()
     
     func body(content: Content) -> some View {
         registerObservers(to: content)
@@ -331,6 +334,9 @@ private struct ReaderEventModifiers: ViewModifier {
     @ViewBuilder
     private func registerObservers(to content: Content) -> some View {
         content
+            .onReceive(translationUpdateSubject.debounce(for: .milliseconds(300), scheduler: RunLoop.main)) { _ in
+                onUpdateTranslations()
+            }
             .onChange(of: translationManager.displayMode) { _, newMode in
                 handleTranslationModeChange(newMode)
             }
@@ -386,20 +392,7 @@ private struct ReaderEventModifiers: ViewModifier {
     }
     
     private func handleTranslationsChange() {
-        // Remove the guard check for displayMode != .off because glossary 
-        // should be visible even if global translation is off.
-        translationUpdateTask?.cancel()
-        translationUpdateTask = Task { @MainActor in
-            // P0 FIX: Increased debounce 100ms → 300ms to reduce layout thrashing
-            do {
-                try await Task.sleep(nanoseconds: 300_000_000)
-            } catch {
-                // Expected when task is cancelled
-            }
-            if !Task.isCancelled {
-                onUpdateTranslations()
-            }
-        }
+        translationUpdateSubject.send()
     }
     
     private func handleScenePhaseChange(oldPhase: ScenePhase, newPhase: ScenePhase) {
@@ -513,16 +506,7 @@ extension ReaderView {
     }
     
     private func debouncedSettingsUpdate() {
-        settingsUpdateTask?.cancel()
-        settingsUpdateTask = Task { @MainActor in
-            do {
-                try await Task.sleep(nanoseconds: 300_000_000)
-            } catch {
-                // Expected when task is cancelled
-            }
-            guard !Task.isCancelled else { return }
-            triggerRecalculate(forceRebuild: true)
-        }
+        settingsUpdateSubject.send()
     }
     
     // MARK: - Content View

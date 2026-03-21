@@ -24,7 +24,8 @@ class BookManager {
     private let importService: BookImportService
     let coverService: BookCoverService
     
-    private var saveTask: Task<Void, Never>?
+    private let saveProgressSubject = PassthroughSubject<(bookId: UUID, position: Int, total: Int?), Never>()
+    private var cancellables = Set<AnyCancellable>()
     private var pendingSave: (bookId: UUID, position: Int, total: Int?)?
     
     init(modelContainer: ModelContainer) {
@@ -32,10 +33,26 @@ class BookManager {
         self.importService = BookImportService(databaseService: databaseService)
         self.coverService = BookCoverService()
         StorageService.ensureDirectoriesExist()
+        setupDebounce()
         
         Task {
             await loadBooks()
         }
+    }
+    
+    private func setupDebounce() {
+        saveProgressSubject
+            .debounce(for: .seconds(1), scheduler: RunLoop.main)
+            .sink { [weak self] progress in
+                guard let self = self else { return }
+                Task {
+                    await self.databaseService.updateProgress(bookId: progress.bookId, position: progress.position, total: progress.total)
+                    await MainActor.run {
+                        self.pendingSave = nil
+                    }
+                }
+            }
+            .store(in: &cancellables)
     }
     
     // MARK: - Import (delegates to BookImportService)
@@ -260,26 +277,10 @@ class BookManager {
         }
         
         pendingSave = (bookId, position, total)
-        saveTask?.cancel()
-        
-        saveTask = Task { [weak self] in
-            do {
-                try await Task.sleep(nanoseconds: 1 * 1_000_000_000)
-            } catch {
-                Log.general.debug("Save task sleep interrupted: \(error.localizedDescription)")
-            }
-            if !Task.isCancelled {
-                await self?.databaseService.updateProgress(bookId: bookId, position: position, total: total)
-                await MainActor.run {
-                    self?.pendingSave = nil
-                }
-            }
-        }
+        saveProgressSubject.send((bookId: bookId, position: position, total: total))
     }
     
     func forceSave() {
-        saveTask?.cancel()
-        
         guard let pending = pendingSave else { return }
         pendingSave = nil
         

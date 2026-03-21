@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 struct SearchView: View {
     var viewModel: ReaderViewModel
@@ -10,6 +11,7 @@ struct SearchView: View {
     @State private var groupedResults: [String: [SearchResult]] = [:]
     @State private var isSearching = false
     @State private var searchTask: Task<Void, Never>?
+    @State private var searchSubject = PassthroughSubject<String, Never>()
     @FocusState private var isFocused: Bool
     
     private let defaultChapterName = "Без главы"
@@ -60,11 +62,16 @@ struct SearchView: View {
         }
         .onChange(of: searchText) { _, newValue in
             if newValue.isEmpty {
+                searchTask?.cancel()
                 searchResults = []
                 groupedResults = [:]
+                isSearching = false
             } else {
-                performSearch()
+                searchSubject.send(newValue)
             }
+        }
+        .onReceive(searchSubject.debounce(for: .milliseconds(150), scheduler: RunLoop.main)) { _ in
+            performSearch()
         }
         .onAppear {
             isFocused = true
@@ -252,13 +259,6 @@ struct SearchView: View {
         isSearching = true
         
         searchTask = Task {
-            // Небольшая задержка для debounce
-            do {
-                try await Task.sleep(nanoseconds: 150_000_000)
-            } catch {
-                // Sleep cancelled, expected during search debounce
-            }
-            
             guard !Task.isCancelled else { return }
             
             let query = searchText.lowercased()

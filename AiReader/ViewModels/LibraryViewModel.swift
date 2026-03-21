@@ -9,7 +9,7 @@ import os
 final class LibraryViewModel {
     // MARK: - State: Filtering & Search
     var searchText = "" {
-        didSet { scheduleSearchDebounce() }
+        didSet { searchSubject.send(searchText) }
     }
     var selectedFilter: LibraryFilter = .reading {
         didSet { updateCachedBooks() }
@@ -45,11 +45,16 @@ final class LibraryViewModel {
     var startRenameFolder = false
     var draggingItemId: String?
     
-    private var searchDebounceTask: Task<Void, Never>?
+    private let searchSubject = PassthroughSubject<String, Never>()
+    private var cancellables = Set<AnyCancellable>()
     
     // References to inject
     private var bookManager: BookManager?
     private var modelContext: ModelContext?
+    
+    init() {
+        setupDebounce()
+    }
     
     // MARK: - Setup
     func setup(bookManager: BookManager, modelContext: ModelContext) {
@@ -71,17 +76,13 @@ final class LibraryViewModel {
         }
     }
     
-    private func scheduleSearchDebounce() {
-        searchDebounceTask?.cancel()
-        searchDebounceTask = Task { @MainActor in
-            do {
-                try await Task.sleep(nanoseconds: 300_000_000)
-            } catch {
-                Log.general.debug("Search debounce sleep interrupted: \(error.localizedDescription)")
+    private func setupDebounce() {
+        searchSubject
+            .debounce(for: .milliseconds(300), scheduler: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.updateCachedBooks()
             }
-            guard !Task.isCancelled else { return }
-            updateCachedBooks()
-        }
+            .store(in: &cancellables)
     }
     
     func updateCachedBooks() {
