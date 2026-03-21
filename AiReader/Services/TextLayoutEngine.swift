@@ -198,18 +198,7 @@ actor TextLayoutEngine {
             annotations: annotations
         )
         
-        if let cached = PaginationCacheManager.shared.load(for: cacheKey) {
-            let result = PagedLayoutResult(
-                attributedString: fullText,
-                pages: cached.pages,
-                paragraphRanges: paragraphRanges,
-                paragraphIndexMap: paragraphIndexMap
-            )
-            await setCachedLayout(result, for: cacheKey)
-            let elapsed = CFAbsoluteTimeGetCurrent() - startTime
-            Log.layout.info("Loaded from persistent cache - \(cached.pages.count) pages in \(String(format: "%.2f", elapsed))s")
-            return result
-        }
+
         
         // Use local storage for calculation (TextKit 2)
         let textStorage = NSTextStorage(attributedString: fullText)
@@ -360,12 +349,7 @@ actor TextLayoutEngine {
         
         await setCachedLayout(result, for: cacheKey)
         
-        PaginationCacheManager.shared.save(
-            pages: pages,
-            paragraphRanges: paragraphRanges,
-            paragraphIndexMap: paragraphIndexMap,
-            for: cacheKey
-        )
+
         
         let elapsed = CFAbsoluteTimeGetCurrent() - startTime
         Log.layout.info("Layout complete - \(pages.count) pages in \(String(format: "%.2f", elapsed))s")
