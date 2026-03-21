@@ -118,7 +118,7 @@ struct EnergyRingView: View {
         .accessibilityLabel("Энергия перевода: \(Int(energyManager.currentEnergy))%")
     }
     
-    // Quick action button (Bonus / Watch Ad) inside the pill
+    // Quick action button (Watch Ad) inside the pill
     @ViewBuilder
     private var actionButton: some View {
         Button {
