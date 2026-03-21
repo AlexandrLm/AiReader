@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Combine
 
 /// A unified text view for scroll reading mode using UITextView with TextKit 2.
 ///
@@ -137,11 +138,22 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         weak var lastAttributedText: NSAttributedString?
         var lastNavigationTarget: Int = -1
         
-        private var scrollReportWorkItem: DispatchWorkItem?
-        private let scrollReportDelay: TimeInterval = 0.15
+        private var scrollSubject = PassthroughSubject<UIScrollView, Never>()
+        private var cancellables = Set<AnyCancellable>()
         
         init(parent: UnifiedReaderTextView) {
             self.parent = parent
+            super.init()
+            setupDebounce()
+        }
+        
+        private func setupDebounce() {
+            scrollSubject
+                .debounce(for: .seconds(0.15), scheduler: RunLoop.main)
+                .sink { [weak self] scrollView in
+                    self?.reportScrollPosition(scrollView)
+                }
+                .store(in: &cancellables)
         }
         
         @objc func handleTap(_ gesture: UITapGestureRecognizer) {
@@ -226,13 +238,7 @@ struct UnifiedReaderTextView: UIViewRepresentable {
                 return
             }
             
-            scrollReportWorkItem?.cancel()
-            
-            let workItem = DispatchWorkItem { [weak self] in
-                self?.reportScrollPosition(scrollView)
-            }
-            scrollReportWorkItem = workItem
-            DispatchQueue.main.asyncAfter(deadline: .now() + scrollReportDelay, execute: workItem)
+            scrollSubject.send(scrollView)
         }
         
         func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
