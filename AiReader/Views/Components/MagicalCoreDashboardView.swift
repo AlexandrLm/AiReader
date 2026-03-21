@@ -22,7 +22,7 @@ struct MagicalCoreDashboardView: View {
                         RadialGradient(
                             stops: [
                                 .init(color: subscriptionManager.isPro ? .yellow.opacity(0.18) : .purple.opacity(0.18), location: 0),
-                                .init(color: .blue.opacity(0.06), location: 0.5),
+                                .init(color: .purple.opacity(0.06), location: 0.5),
                                 .init(color: .clear, location: 1)
                             ],
                             center: .center,
@@ -47,8 +47,8 @@ struct MagicalCoreDashboardView: View {
                             AngularGradient(
                                 stops: [
                                     .init(color: .purple, location: 0),
-                                    .init(color: .blue, location: 0.4),
-                                    .init(color: .cyan, location: 1)
+                                    .init(color: .indigo, location: 0.5),
+                                    .init(color: .purple, location: 1)
                                 ],
                                 center: .center
                             ),

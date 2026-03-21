@@ -8,7 +8,6 @@ struct EnergyRingView: View {
     var theme: ReaderTheme
     var onWatchAd: (() -> Void)?
     
-    @State private var pulseScale: CGFloat = 1.0
     @State private var floatingNumber: Double = 0
     @State private var showFloatingNumber = false
     @State private var isExpanded: Bool = false
@@ -34,17 +33,9 @@ struct EnergyRingView: View {
             }
             .padding(.horizontal, 4) // Reduced horizontal padding for nesting
             .padding(.vertical, 2)
-            .animation(.spring(response: 0.4, dampingFraction: 0.7), value: isExpanded)
+            .animation(.easeInOut(duration: 0.3), value: isExpanded)
             .onAppear {
-                startPulseIfNeeded()
                 checkExpansionState()
-            }
-            .onChange(of: energyManager.energyColor) { _, newColor in
-                if newColor == .critical {
-                    startPulseAnimation()
-                } else {
-                    stopPulseAnimation()
-                }
             }
             .onChange(of: energyManager.currentEnergy) { oldValue, newValue in
                 let diff = newValue - oldValue
@@ -62,7 +53,7 @@ struct EnergyRingView: View {
     private var ringButton: some View {
         Button {
             Haptics.light()
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
+            withAnimation(.easeInOut(duration: 0.3)) {
                 isExpanded.toggle()
             }
         } label: {
@@ -76,7 +67,7 @@ struct EnergyRingView: View {
                     .trim(from: 0, to: energyManager.energyPercentage)
                     .stroke(energyGradient, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .animation(.spring(response: 0.5, dampingFraction: 0.7), value: energyManager.energyPercentage)
+                    .animation(.easeInOut(duration: 0.3), value: energyManager.energyPercentage)
                 
                 // Overcharge ring fill (if infinite energy > 100%)
                 if energyManager.overchargePercentage > 0 {
@@ -84,7 +75,7 @@ struct EnergyRingView: View {
                         .trim(from: 0, to: energyManager.overchargePercentage)
                         .stroke(overchargeGradient, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                         .rotationEffect(.degrees(-90))
-                        .animation(.spring(response: 0.5, dampingFraction: 0.7), value: energyManager.overchargePercentage)
+                        .animation(.easeInOut(duration: 0.3), value: energyManager.overchargePercentage)
                 }
                 // Center Icon
                 if isExpanded {
@@ -94,12 +85,10 @@ struct EnergyRingView: View {
                         .lineLimit(1)
                         .padding(.horizontal, 2)
                         .foregroundStyle(energyManager.currentEnergy > 100 ? overchargeGradient : iconGradient)
-                        .scaleEffect(pulseScale)
                 } else {
                     Image(systemName: "bolt.fill")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(iconGradient)
-                        .scaleEffect(pulseScale)
                 }
                 
                 if showFloatingNumber {
@@ -163,7 +152,7 @@ struct EnergyRingView: View {
     
     private var energyColorText: Color {
         switch energyManager.energyColor {
-        case .good: return .green
+        case .good: return .purple
         case .warning: return .orange
         case .critical: return .red
         case .pro: return .purple
@@ -179,10 +168,10 @@ struct EnergyRingView: View {
     private var energyGradient: LinearGradient {
         let colors: [Color]
         switch energyManager.energyColor {
-        case .good: colors = [.green, .mint]
+        case .good: colors = [.indigo, .purple]
         case .warning: colors = [.yellow, .orange]
         case .critical: colors = [.red, .red.opacity(0.8)]
-        case .pro: colors = [.purple, .blue]
+        case .pro: colors = [.purple, .pink]
         }
         return LinearGradient(
             colors: colors,
@@ -236,30 +225,12 @@ struct EnergyRingView: View {
     private func checkExpansionState() {
         // Auto-expand if critical
         // Auto-collapse if energy is good
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
+        withAnimation(.easeInOut(duration: 0.3)) {
             if energyManager.energyColor == .critical {
                 isExpanded = true
             } else if energyManager.energyColor == .good {
                 isExpanded = false
             }
-        }
-    }
-    
-    private func startPulseIfNeeded() {
-        if energyManager.energyColor == .critical {
-            startPulseAnimation()
-        }
-    }
-    
-    private func startPulseAnimation() {
-        withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) {
-            pulseScale = 1.3
-        }
-    }
-    
-    private func stopPulseAnimation() {
-        withAnimation(.easeOut(duration: 0.3)) {
-            pulseScale = 1.0
         }
     }
 }
