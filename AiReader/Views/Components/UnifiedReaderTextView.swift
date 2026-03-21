@@ -120,50 +120,7 @@ struct UnifiedReaderTextView: UIViewRepresentable {
             
             context.coordinator.lastNavigationTarget = target
             DispatchQueue.main.async {
-                self.navigateSmooth(to: target, in: uiView)
-            }
-        }
-    }
-    
-    private func navigateSmooth(to paragraphIndex: Int, in textView: UITextView) {
-        guard paragraphIndex < paragraphRanges.count else { return }
-        let range = paragraphRanges[paragraphIndex]
-        
-        guard range.location < textView.attributedText.length else { return }
-        
-        guard let layoutManager = textView.textLayoutManager,
-              let storage = layoutManager.textContentManager as? NSTextContentStorage else {
-            return
-        }
-        
-        let documentStart = storage.documentRange.location
-        guard let targetLocation = storage.location(documentStart, offsetBy: range.location) else {
-            return
-        }
-        
-        var targetRect: CGRect? = nil
-        layoutManager.enumerateTextLayoutFragments(
-            from: targetLocation,
-            options: [.ensuresLayout]
-        ) { fragment in
-            targetRect = fragment.layoutFragmentFrame
-            return false
-        }
-        
-        if let rect = targetRect {
-            let targetY = max(0, rect.origin.y + textView.textContainerInset.top - 20)
-            
-            // TextKit 2 lays out asynchronously. Often contentSize hasn't grown enough to reach targetY.
-            // If we try to animate contentOffset past contentSize, UIScrollView silently clamps it,
-            // resulting in falling short. We'll artificially bump contentSize before scrolling
-            // so the animation reaches targetY.
-            let neededHeight = targetY + textView.bounds.height
-            if textView.contentSize.height < neededHeight {
-                textView.contentSize = CGSize(width: textView.contentSize.width, height: neededHeight + 500)
-            }
-            
-            UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut]) {
-                textView.contentOffset = CGPoint(x: 0, y: targetY)
+                context.coordinator.navigateTo(paragraphIndex: target, in: uiView, animated: true)
             }
         }
     }
@@ -314,6 +271,10 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         }
         
         func restoreScrollPosition(to paragraphIndex: Int, in textView: UITextView) {
+            navigateTo(paragraphIndex: paragraphIndex, in: textView, animated: false)
+        }
+        
+        func navigateTo(paragraphIndex: Int, in textView: UITextView, animated: Bool) {
             guard paragraphIndex < parent.paragraphRanges.count else { return }
             let range = parent.paragraphRanges[paragraphIndex]
             
@@ -329,24 +290,66 @@ struct UnifiedReaderTextView: UIViewRepresentable {
                 return
             }
             
+            scrollToEstimatedTarget(targetLocation: targetLocation, in: textView, animated: animated, attempt: 0)
+        }
+        
+        private func scrollToEstimatedTarget(targetLocation: NSTextLocation, in textView: UITextView, animated: Bool, attempt: Int) {
+            guard attempt < 3 else { return } // Prevent infinite loops
+            guard let layoutManager = textView.textLayoutManager else { return }
+            
             var targetRect: CGRect? = nil
-            layoutManager.enumerateTextLayoutFragments(
-                from: targetLocation,
-                options: [.ensuresLayout]
-            ) { fragment in
+            layoutManager.enumerateTextLayoutFragments(from: targetLocation, options: [.ensuresLayout]) { fragment in
                 targetRect = fragment.layoutFragmentFrame
                 return false
             }
             
-            if let rect = targetRect {
-                let targetY = max(0, rect.origin.y + textView.textContainerInset.top - 20) // 20pt padding
-                
-                let neededHeight = targetY + textView.bounds.height
+            guard let rect = targetRect else { return }
+            
+            // Mathematically anchor at origin.y so it appears seamlessly at the textContainer padding depth.
+            let targetY = max(0, rect.origin.y)
+            let neededHeight = targetY + textView.bounds.height
+            
+            let applyOffset = {
                 if textView.contentSize.height < neededHeight {
                     textView.contentSize = CGSize(width: textView.contentSize.width, height: neededHeight + 500)
                 }
-                
-                textView.setContentOffset(CGPoint(x: 0, y: targetY), animated: false)
+                textView.contentOffset = CGPoint(x: 0, y: targetY)
+            }
+            
+            // Step 1: Jump to the currently estimated target map.
+            if animated {
+                UIView.animate(withDuration: attempt == 0 ? 0.25 : 0.15, delay: 0, options: [.curveEaseOut]) {
+                    applyOffset()
+                } completion: { _ in
+                    self.verifyScrollPosition(targetLocation: targetLocation, currentTargetY: targetY, in: textView, animated: animated, attempt: attempt)
+                }
+            } else {
+                applyOffset()
+                // Yield to main unblock Layout updates
+                DispatchQueue.main.async {
+                    self.verifyScrollPosition(targetLocation: targetLocation, currentTargetY: targetY, in: textView, animated: animated, attempt: attempt)
+                }
+            }
+        }
+        
+        private func verifyScrollPosition(targetLocation: NSTextLocation, currentTargetY: CGFloat, in textView: UITextView, animated: Bool, attempt: Int) {
+            guard let layoutManager = textView.textLayoutManager else { return }
+            
+            var targetRect: CGRect? = nil
+            // Because the text is now visibly rendered on screen, layoutManager has updated the physical locations of everything!
+            layoutManager.enumerateTextLayoutFragments(from: targetLocation, options: [.ensuresLayout]) { fragment in
+                targetRect = fragment.layoutFragmentFrame
+                return false
+            }
+            
+            guard let rect = targetRect else { return }
+            
+            let updatedTargetY = max(0, rect.origin.y)
+            
+            // Step 2: Did the true physical document coordinate shift by more than 5pt from where we just animated?
+            // If so, the layout engine tricked us originally. We recalculate and snap to the mathematically perfect destination iteratively.
+            if abs(updatedTargetY - currentTargetY) > 5 {
+                self.scrollToEstimatedTarget(targetLocation: targetLocation, in: textView, animated: animated, attempt: attempt + 1)
             }
         }
     }
