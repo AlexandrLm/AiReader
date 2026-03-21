@@ -16,7 +16,7 @@ struct UnifiedReaderTextView: UIViewRepresentable {
     let updateVersion: Int
     var onScrollPositionChanged: ((Int) -> Void)?
     var navigationTarget: Int?
-    var onTap: ((Int, UUID?) -> Void)?
+    var onTap: ((Int, UUID?, Bool) -> Void)? // location, paragraphId, isCenterTap
     var onTapFootnote: ((String) -> Void)?
     var onAddToGlossary: ((String) -> Void)?
     var onTranslateSelection: ((String) -> Void)?
@@ -147,7 +147,16 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         @objc func handleTap(_ gesture: UITapGestureRecognizer) {
             guard let textView = gesture.view as? ReaderUITextView else { return }
             
+            // Prevent accidental taps while scrolling
+            if textView.isDragging || textView.isDecelerating {
+                return
+            }
+            
             let point = gesture.location(in: textView)
+            
+            // Check if tap was in the center area (middle 60% of the screen horizontally)
+            let width = textView.bounds.width
+            let isCenterTap = point.x > width * 0.2 && point.x < width * 0.8
             
             if let tapPosition = textView.closestPosition(to: point),
                let range = textView.tokenizer.rangeEnclosingPosition(
@@ -171,12 +180,12 @@ struct UnifiedReaderTextView: UIViewRepresentable {
                         effectiveRange: nil
                     ) as? UUID
                     
-                    parent.onTap?(location, paragraphId)
+                    parent.onTap?(location, paragraphId, isCenterTap)
                 } else {
-                    parent.onTap?(-1, nil)
+                    parent.onTap?(-1, nil, isCenterTap)
                 }
             } else {
-                parent.onTap?(-1, nil)
+                parent.onTap?(-1, nil, isCenterTap)
             }
         }
         

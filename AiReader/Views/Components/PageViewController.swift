@@ -7,7 +7,7 @@ struct PageViewController: UIViewControllerRepresentable {
     @Binding var currentPageIndex: Int
     let updateVersion: Int
     let theme: ReaderTheme
-    var onTap: ((Int, UUID?) -> Void)?
+    var onTap: ((Int, UUID?, Bool) -> Void)?
     var onTapFootnote: ((String) -> Void)?
     var onAddToGlossary: ((String) -> Void)?
     var onTranslateSelection: ((String) -> Void)?
@@ -280,7 +280,7 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
     var page: RenderPage?
     var sharedTextStorage: NSTextStorage?
     var theme: ReaderTheme?
-    var onTap: ((Int, UUID?) -> Void)?
+    var onTap: ((Int, UUID?, Bool) -> Void)?
     var onTapFootnote: ((String) -> Void)?
     var onAddToGlossary: ((String) -> Void)?
     var onTranslateSelection: ((String) -> Void)?
@@ -384,11 +384,16 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
         // Always call onTap even if page/textView is not available
         guard let onTap = onTap else { return }
         
+        let viewWidth = view.bounds.width
+        let pointInView = gesture.location(in: view)
+        // Center 60% of the screen
+        let isCenterTap = pointInView.x > viewWidth * 0.2 && pointInView.x < viewWidth * 0.8
+        
         guard let page = page,
               let storage = sharedTextStorage,
               let textView = gesture.view as? UITextView else {
             // Still trigger the tap callback for UI toggle
-            onTap(-1, nil)
+            onTap(-1, nil, isCenterTap)
             return
         }
         
@@ -416,12 +421,12 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
                     effectiveRange: nil
                 ) as? UUID
                 
-                onTap(globalIndex, paragraphId)
+                onTap(globalIndex, paragraphId, isCenterTap)
             } else {
-                onTap(-1, nil)
+                onTap(-1, nil, isCenterTap)
             }
         } else {
-            onTap(-1, nil)
+            onTap(-1, nil, isCenterTap)
         }
     }
     

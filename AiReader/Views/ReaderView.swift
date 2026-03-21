@@ -547,7 +547,7 @@ extension ReaderView {
             currentPageIndex: $viewModel.currentPageIndex,
             updateVersion: viewModel.updateVersion,
             theme: theme,
-            onTap: { _, paragraphId in handleTap(paragraphId: paragraphId) },
+            onTap: { _, paragraphId, isCenterTap in handleTap(paragraphId: paragraphId, isCenterTap: isCenterTap) },
             onTapFootnote: handleFootnoteTap,
             onAddToGlossary: handleAddToGlossary,
             onTranslateSelection: handleTranslateSelection,
@@ -574,7 +574,7 @@ extension ReaderView {
             updateVersion: viewModel.updateVersion,
             onScrollPositionChanged: handleScrollChange,
             navigationTarget: viewModel.scrollTarget,
-            onTap: { _, paragraphId in handleTap(paragraphId: paragraphId) },
+            onTap: { _, paragraphId, isCenterTap in handleTap(paragraphId: paragraphId, isCenterTap: isCenterTap) },
             onTapFootnote: handleFootnoteTap,
             onAddToGlossary: handleAddToGlossary,
             onTranslateSelection: handleTranslateSelection,
@@ -726,9 +726,11 @@ extension ReaderView {
         }
     }
     
-    private func handleTap(paragraphId: UUID?) {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-            viewModel.showControls.toggle()
+    private func handleTap(paragraphId: UUID?, isCenterTap: Bool) {
+        if isCenterTap {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                viewModel.showControls.toggle()
+            }
         }
         
         guard let pid = paragraphId,
