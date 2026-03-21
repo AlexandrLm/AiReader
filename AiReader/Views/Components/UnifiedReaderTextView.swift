@@ -152,11 +152,18 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         
         if let rect = targetRect {
             let targetY = max(0, rect.origin.y + textView.textContainerInset.top - 20)
-            let maxY = max(0, textView.contentSize.height - textView.bounds.height)
-            let clampedY = min(targetY, maxY)
+            
+            // TextKit 2 lays out asynchronously. Often contentSize hasn't grown enough to reach targetY.
+            // If we try to animate contentOffset past contentSize, UIScrollView silently clamps it,
+            // resulting in falling short. We'll artificially bump contentSize before scrolling
+            // so the animation reaches targetY.
+            let neededHeight = targetY + textView.bounds.height
+            if textView.contentSize.height < neededHeight {
+                textView.contentSize = CGSize(width: textView.contentSize.width, height: neededHeight + 500)
+            }
             
             UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut]) {
-                textView.contentOffset = CGPoint(x: 0, y: clampedY)
+                textView.contentOffset = CGPoint(x: 0, y: targetY)
             }
         }
     }
@@ -333,10 +340,13 @@ struct UnifiedReaderTextView: UIViewRepresentable {
             
             if let rect = targetRect {
                 let targetY = max(0, rect.origin.y + textView.textContainerInset.top - 20) // 20pt padding
-                let maxY = max(0, textView.contentSize.height - textView.bounds.height)
-                let clampedY = min(targetY, maxY)
                 
-                textView.setContentOffset(CGPoint(x: 0, y: clampedY), animated: false)
+                let neededHeight = targetY + textView.bounds.height
+                if textView.contentSize.height < neededHeight {
+                    textView.contentSize = CGSize(width: textView.contentSize.width, height: neededHeight + 500)
+                }
+                
+                textView.setContentOffset(CGPoint(x: 0, y: targetY), animated: false)
             }
         }
     }
