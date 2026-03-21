@@ -32,7 +32,7 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         textView.isHidden = false // Ensure visibility
         textView.isEditable = false
         textView.isSelectable = true
-        textView.showsVerticalScrollIndicator = true
+        textView.showsVerticalScrollIndicator = false
         textView.showsHorizontalScrollIndicator = false
         textView.textContainerInset = contentInsets
         textView.textContainer.lineFragmentPadding = 0
