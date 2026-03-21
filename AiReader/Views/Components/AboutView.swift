@@ -4,7 +4,7 @@ struct AboutView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(RevenueCatSubscriptionManager.self) private var subscriptionManager
-    @Environment(TranslationEnergyManager.self) private var energyManager
+    @Environment(TranslationQuotaManager.self) private var quotaManager
     
     // Settings
     @AppStorage(AppConfiguration.UserDefaultsKeys.targetLanguage) private var targetLanguage = AppConfiguration.API.defaultTargetLanguage
@@ -31,40 +31,6 @@ struct AboutView: View {
                         }
                         .padding(.top, -10) // Tighter overlap
                         
-                        // Daily Bonus Banner if available
-                        if energyManager.isDailyBonusAvailable {
-                            Button(action: claimBonus) {
-                                HStack(spacing: 12) {
-                                    Image(systemName: "gift.fill")
-                                        .font(.system(size: 18))
-                                        .foregroundStyle(.pink)
-                                        .frame(width: 36, height: 36)
-                                        .background(Color.pink.opacity(0.12))
-                                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                                    
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("Забрать бонус")
-                                            .font(.system(size: 14, weight: .bold))
-                                        Text("Ежедневная награда")
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    
-                                    Spacer()
-                                    
-                                    Text("+\(Int(AppConfiguration.Ads.dailyBonusBase)) ⚡️")
-                                        .font(.system(size: 12, weight: .black, design: .rounded))
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 6)
-                                        .background(Color.pink.opacity(0.15))
-                                        .foregroundStyle(.pink)
-                                        .clipShape(Capsule())
-                                }
-                                .padding(12)
-                                .liquidGlass(cornerRadius: 16)
-                            }
-                            .buttonStyle(.plain)
-                        }
                         
                         // Content
                         VStack(spacing: 24) {
@@ -125,7 +91,7 @@ struct AboutView: View {
                                         icon: "book.fill",
                                         iconColor: .orange,
                                         title: "Гайд по приложению",
-                                        subtitle: "Энергия и механики"
+                                        subtitle: "Квота и возможности"
                                     )
                                 }
                             }
@@ -286,8 +252,7 @@ struct AboutView: View {
     }
     
     private func claimBonus() {
-        Haptics.success()
-        let _ = energyManager.claimDailyBonus()
+        // Obsolete
     }
     
     private func clearCache() {
@@ -449,7 +414,7 @@ struct UserGuideView: View {
                         Text("Гайд Rune")
                             .font(.system(size: 32, weight: .bold, design: .rounded))
                         
-                        Text("Механика энергии и перевода")
+                        Text("Механика AI-квоты и перевода")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -467,10 +432,10 @@ struct UserGuideView: View {
                     
                     VStack(spacing: 0) {
                         StoryHelper.FeatureCard(
-                            icon: "bolt.fill",
+                            icon: "text.alignleft",
                             color: .yellow,
-                            title: "Энергия Ограничена?",
-                            description: "Для пользователей бесплатной версии энергия ограничена 100 единицами. Одна единица позволяет перевести примерно 300 символов текста."
+                            title: "AI-Квота",
+                            description: "Для бесплатного использования доступно \(AppConfiguration.Ads.dailyFreeQuotaChars / 1000)k символов высококачественного AI-перевода ежедневно."
                         )
                         
                         Divider()
@@ -481,20 +446,9 @@ struct UserGuideView: View {
                             icon: "arrow.clockwise",
                             color: .green,
                             title: "Восстановление",
-                            description: "Энергия восстанавливается сама: +5 единиц каждый час, но только до 50 единиц. Заходите чаще, чтобы использовать её!"
+                            description: "Квота полностью обнуляется и восстанавливается каждый день в полночь. Вам всегда будут доступны новые символы на следующий день."
                         )
 
-                        Divider()
-                            .padding(.leading, 76)
-                            .padding(.vertical, 16)
-                        
-                        StoryHelper.FeatureCard(
-                            icon: "gift.fill",
-                            color: .pink,
-                            title: "Ежедневный Бонус",
-                            description: "Заходите каждый день и получайте 20 единиц энергии 🎁. Заходите несколько дней подряд, и ваш бонус будет расти на +5 единиц за каждый день серии (до 5 дней) 🔥."
-                        )
-                        
                         Divider()
                             .padding(.leading, 76)
                             .padding(.vertical, 16)
@@ -503,18 +457,7 @@ struct UserGuideView: View {
                             icon: "play.tv.fill",
                             color: .blue,
                             title: "Реклама",
-                            description: "За просмотр короткого видео вы мгновенно получаете 50 единиц энергии. Это отличный способ продолжить чтение."
-                        )
-                        
-                        Divider()
-                            .padding(.leading, 76)
-                            .padding(.vertical, 16)
-                            
-                        StoryHelper.FeatureCard(
-                            icon: "building.columns.fill",
-                            color: .cyan,
-                            title: "Энергетический Банк",
-                            description: "Если у вас уже максимум энергии (100) и вы смотрите рекламу, энергия отправляется в Банк 🏦. Энергия из Банка также тратится на переводы и не έχει ограничений. Большой Банк даёт бонус +% к каждой просмотренной рекламе (вплоть до +10%)!"
+                            description: "За просмотр короткого видео вы мгновенно получаете дополнительные \(AppConfiguration.Ads.adRewardQuotaChars / 1000)k символов. Это отличный способ продолжить чтение, когда квота исчерпана."
                         )
                         
                         Divider()
@@ -525,7 +468,7 @@ struct UserGuideView: View {
                             icon: "crown.fill",
                             color: .purple,
                             title: "Rune Pro",
-                            description: "Хотите читать без остановок? В подписке Rune Pro энергия больше не нужна — переводите без ограничений и получайте доступ к лучшим AI-моделям."
+                            description: "Хотите читать без остановок? В подписке Rune Pro квота больше не нужна — переводите без ограничений с максимальным приоритетом запросов к AI."
                         )
                     }
                 }

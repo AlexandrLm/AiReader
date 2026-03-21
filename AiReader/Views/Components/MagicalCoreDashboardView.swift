@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct MagicalCoreDashboardView: View {
-    @Environment(TranslationEnergyManager.self) private var energyManager
+    @Environment(TranslationQuotaManager.self) private var quotaManager
     @Environment(RevenueCatSubscriptionManager.self) private var subscriptionManager
     
     var onCoreTap: (() -> Void)? = nil
@@ -99,7 +99,7 @@ struct MagicalCoreDashboardView: View {
                 // Floating Card 1: Words (Top Left offset)
                 FloatingStatCard(
                     title: "Переведено",
-                    value: "\((energyManager.totalCharsTranslated / 6).formatted())",
+                    value: "\((quotaManager.totalCharsTranslated / 6).formatted())",
                     unit: "слов",
                     icon: "text.alignleft",
                     iconColor: .indigo
@@ -109,13 +109,12 @@ struct MagicalCoreDashboardView: View {
                 .opacity(cardsAppear ? 1 : 0)
                 .shadow(color: Color.indigo.opacity(0.18), radius: 12, x: 0, y: 6)
                 
-                // Floating Card 2: Streak (Bottom Right offset)
                 FloatingStatCard(
-                    title: "Серия",
-                    value: "\(energyManager.currentStreak)",
-                    unit: getDayString(energyManager.currentStreak),
-                    icon: "flame.fill",
-                    iconColor: .orange
+                    title: "Реклама",
+                    value: "\(quotaManager.totalAdsWatched)",
+                    unit: "просмотров",
+                    icon: "play.rectangle.fill",
+                    iconColor: .blue
                 )
                 .offset(x: 100, y: 40)
                 .scaleEffect(cardsAppear ? 1 : 0.7)
@@ -129,13 +128,13 @@ struct MagicalCoreDashboardView: View {
             }
             .frame(height: 250)
             
-            // Energy Numbers Details below core
+            // Quota Numbers Details below core
             VStack(spacing: 2) {
                 if !subscriptionManager.isPro {
-                    Text("\(Int(energyManager.currentEnergy)) / \(Int(AppConfiguration.Ads.maxEnergy))")
+                    Text("\(quotaManager.availableQuotaChars / 1000)k / \(AppConfiguration.Ads.dailyFreeQuotaChars / 1000)k")
                         .font(.system(size: 24, weight: .black, design: .rounded))
                     
-                    Text("ЭНЕРГИЯ")
+                    Text("КВОТА AI")
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(.secondary)
                         .tracking(1)
@@ -162,8 +161,8 @@ struct MagicalCoreDashboardView: View {
             withAnimation(.spring(response: 0.7, dampingFraction: 0.75).delay(0.3)) {
                 cardsAppear = true
             }
-            // Animate energy progress
-            energyFill = min(energyManager.currentEnergy / Double(AppConfiguration.Ads.maxEnergy), 1.0)
+            // Animate quota progress
+            energyFill = min(Double(quotaManager.availableQuotaChars) / Double(AppConfiguration.Ads.dailyFreeQuotaChars), 1.0)
         }
     }
 }

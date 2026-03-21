@@ -24,7 +24,7 @@ struct AiReaderApp: App {
     
     @State private var bookManager = BookManager(modelContainer: sharedModelContainer)
     @State private var subscriptionManager = RevenueCatSubscriptionManager.shared
-    @State private var energyManager = TranslationEnergyManager.shared
+    @State private var quotaManager = TranslationQuotaManager.shared
     
     init() {
         
@@ -42,7 +42,7 @@ struct AiReaderApp: App {
             LibraryView()
                 .environment(bookManager)
                 .environment(subscriptionManager)
-                .environment(energyManager)
+                .environment(quotaManager)
                 .modelContainer(Self.sharedModelContainer)
                 // Handle files shared from other apps (Telegram, Files, Safari, etc.)
                 .onOpenURL { url in

@@ -38,39 +38,18 @@ enum AppConfiguration {
         static let keychainService = "ai-reader-settings"
     }
     
-    // MARK: - Ads Configuration
+    // MARK: - Monetization / Ads Configuration
     
     enum Ads {
         /// Yandex Ad Unit ID for rewarded ads
         /// From Yandex Partner: partner.yandex.ru
         static let yandexRewardedAdUnitId = "R-M-18467475-1"
         
-        /// Energy granted per ad view
-        static let energyPerAd: Double = 50
+        /// Daily base characters available for translation for free users
+        static let dailyFreeQuotaChars: Int = 15000
         
-        /// Characters that can be translated per 1 energy unit
-        static let charsPerEnergy: Double = 300
-        
-        /// Passive regeneration per hour
-        static let passiveRegenRatePerHour: Double = 5
-        
-        /// Maximum energy from passive regeneration
-        static let passiveRegenMax: Double = 50
-        
-        /// Maximum energy level for free users
-        static let maxEnergy: Double = 100
-        
-        /// Minimum energy to start translation
-        static let minEnergyToTranslate: Double = 1
-        
-        /// Daily bonus base amount
-        static let dailyBonusBase: Double = 20
-        
-        /// Streak bonus per consecutive day
-        static let streakBonusPerDay: Double = 5
-        
-        /// Maximum streak days for bonus calculation
-        static let maxStreakDays: Int = 5
+        /// Reward quota in characters per ad watched
+        static let adRewardQuotaChars: Int = 15000
     }
     
     enum ReaderDefaults {
@@ -90,8 +69,8 @@ enum AppConfiguration {
         static let paragraphSpacing = "readerParagraphSpacing"
         static let parallelMode = "readerParallelMode"
         static let isPagedMode = "readerModePaged"
-        static let translationEnergy = "TranslationEnergy_Current"
-        static let lastEnergyUpdate = "TranslationEnergy_LastUpdate"
+        static let translationQuotaChars = "TranslationQuota_CurrentChars"
+        static let lastQuotaResetDate = "TranslationQuota_LastResetDate"
         static let targetLanguage = "translationTargetLanguage"
     }
 
