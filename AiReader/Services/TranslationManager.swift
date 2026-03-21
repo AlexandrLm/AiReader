@@ -55,10 +55,10 @@ class TranslationManager {
     private var pendingBatchStartIndex: Int? = nil
     
     private let maxBatchChars = 2500
-    private let quotaManager: any TranslationQuotaManaging
+    private let energyManager: any TranslationEnergyManaging
 
-    init(quotaManager: any TranslationQuotaManaging = TranslationQuotaManager.shared) {
-        self.quotaManager = quotaManager
+    init(energyManager: any TranslationEnergyManaging = TranslationEnergyManager.shared) {
+        self.energyManager = energyManager
         // Restore display mode from UserDefaults
         if let mode = TranslationDisplayMode(rawValue: UserSettingsService.shared.translationDisplayModeRaw) {
             self.displayMode = mode
@@ -102,12 +102,12 @@ class TranslationManager {
         guard !isTranslating else { return }
         guard displayMode != .off else { return } // Stop if translation is disabled
         
-        // Access Check: Pro users or Free users with quota
+        // Access Check: Pro users or Free users with energy
         let isPro = RevenueCatSubscriptionManager.shared.isPro
-        let hasQuota = quotaManager.canTranslate(charCount: 100) // estimate
+        let hasEnergy = energyManager.canTranslate(charCount: 100) // estimate
         
-        if !isPro && !hasQuota {
-            // Free user out of quota - handled by ReaderView overlay
+        if !isPro && !hasEnergy {
+            // Free user out of energy - handled by ReaderView overlay
             return
         }
         
@@ -209,12 +209,12 @@ class TranslationManager {
                         }
                     }
                     
-                    // CRITICAL FIX: Consume quota after successful translation
+                    // CRITICAL FIX: Consume energy after successful translation
                     if !RevenueCatSubscriptionManager.shared.isPro {
-                        _ = self.quotaManager.consumeQuota(charCount: totalCharsTranslated)
+                        _ = self.energyManager.consumeEnergy(charCount: totalCharsTranslated)
                         
                         #if DEBUG
-                        Log.info("[Quota] Consumed for \(totalCharsTranslated) chars, remaining: \(self.quotaManager.availableQuotaChars)", category: Log.translation)
+                        Log.info("[Energy] Consumed for \(totalCharsTranslated) chars, remaining: \(self.energyManager.currentEnergy)", category: Log.translation)
                         #endif
                     }
                     
@@ -447,12 +447,12 @@ class TranslationManager {
     
     /// Translate a specific text selection (doesn't use cached translation)
     func translateSelection(text: String, paragraphId: UUID? = nil) async throws -> String {
-        // Access Check: Pro users or Free users with quota
+        // Access Check: Pro users or Free users with energy
         let isPro = RevenueCatSubscriptionManager.shared.isPro
-        let hasQuota = quotaManager.canTranslate(charCount: text.count)
+        let hasEnergy = energyManager.canTranslate(charCount: text.count)
         
-        if !isPro && !hasQuota {
-            // Free user out of quota
+        if !isPro && !hasEnergy {
+            // Free user out of energy
             throw TranslationError.unauthorized
         }
         

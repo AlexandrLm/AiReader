@@ -44,14 +44,14 @@ final class RewardedAdManager: NSObject, ObservableObject {
     private var retryCount = 0
     private var onRewardCallback: ((Bool) -> Void)?
     private var didEarnReward = false
-    private let quotaManager: any TranslationQuotaManaging
+    private let energyManager: any TranslationEnergyManaging
     
     // MARK: - Singleton
     
     static let shared = RewardedAdManager()
     
     private override init() {
-        self.quotaManager = TranslationQuotaManager.shared
+        self.energyManager = TranslationEnergyManager.shared
         super.init()
     }
     
@@ -180,8 +180,8 @@ final class RewardedAdManager: NSObject, ObservableObject {
         rewardedAd = nil
         
         if didEarnReward {
-            // Grant quota reward
-            let reward = quotaManager.rewardForAd()
+            // Grant energy reward
+            let reward = energyManager.rewardForAd()
             
             #if DEBUG
             Log.info("[Ads] User earned reward: +\\(reward) to main")

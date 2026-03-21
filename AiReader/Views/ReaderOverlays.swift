@@ -12,7 +12,7 @@ struct ReaderOverlayModifiers: ViewModifier {
     @Binding var selectedTextTranslation: String
     @Binding var showTranslationResult: Bool
     @Binding var isTranslatingSelection: Bool
-    @Binding var showOutOfQuotaOverlay: Bool
+    @Binding var showOutOfEnergyOverlay: Bool
     @Binding var showFootnotePopup: Bool
     @Binding var selectedFootnoteText: String
     @Binding var showGlossaryAddAlert: Bool
@@ -81,12 +81,11 @@ struct ReaderOverlayModifiers: ViewModifier {
                     }
                     .transition(.opacity)
                 }
-                if showOutOfQuotaOverlay {
-                    QuotaExhaustedOverlay(
-                        isPresented: $showOutOfQuotaOverlay,
-                        onWatchAd: showRewardedAd,
-                        onGetPro: { translationManager.showAccessRequired = true },
-                        theme: theme
+                
+                if showOutOfEnergyOverlay {
+                    RewardedAdOverlay(
+                        isPresented: $showOutOfEnergyOverlay,
+                        onWatchAd: showRewardedAd
                     )
                     .transition(.opacity)
                 }

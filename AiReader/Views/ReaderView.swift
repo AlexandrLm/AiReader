@@ -19,7 +19,7 @@ struct ReaderView: View {
     
     @State private var viewModel: ReaderViewModel
     @State private var translationManager = TranslationManager()
-    @Environment(TranslationQuotaManager.self) var quotaManager
+    @Environment(TranslationEnergyManager.self) var energyManager
     @StateObject private var adManager = RewardedAdManager.shared
     
     // MARK: - User Settings (AppStorage)
@@ -46,7 +46,7 @@ struct ReaderView: View {
     @State private var selectedTextTranslation: String = ""
     @State private var showTranslationResult = false
     @State private var isTranslatingSelection = false
-    @State private var showOutOfQuotaOverlay = false
+    @State private var showOutOfEnergyOverlay = false
     
     // MARK: - Glossary State
     @State private var showGlossaryAddAlert = false
@@ -196,7 +196,7 @@ struct ReaderView: View {
             selectedTextTranslation: $selectedTextTranslation,
             showTranslationResult: $showTranslationResult,
             isTranslatingSelection: $isTranslatingSelection,
-            showOutOfQuotaOverlay: $showOutOfQuotaOverlay,
+            showOutOfEnergyOverlay: $showOutOfEnergyOverlay,
             showFootnotePopup: $showFootnotePopup,
             selectedFootnoteText: $selectedFootnoteText,
             showGlossaryAddAlert: $showGlossaryAddAlert,
@@ -310,7 +310,7 @@ private struct ReaderEventModifiers: ViewModifier {
     var viewModel: ReaderViewModel
     @Bindable var translationManager: TranslationManager
     @Environment(RevenueCatSubscriptionManager.self) var subscriptionManager
-    @Environment(TranslationQuotaManager.self) var quotaManager
+    @Environment(TranslationEnergyManager.self) var energyManager
     let isPagedMode: Bool
     let fontSize: Double
     let fontDesign: ReaderFont
@@ -380,8 +380,8 @@ private struct ReaderEventModifiers: ViewModifier {
         if mode != .off {
             // Pro users bypass all restrictions
             if !subscriptionManager.isPro {
-                // Free users need quota
-                if quotaManager.isOutOfQuota {
+                // Free users need energy
+                if energyManager.isOutOfEnergy {
                     // Will be handled by overlay in ReaderView
                     return
                 }
@@ -411,7 +411,7 @@ private struct ReaderSheetModifiers: ViewModifier {
     @Bindable var viewModel: ReaderViewModel
     @Bindable var translationManager: TranslationManager
     @Environment(RevenueCatSubscriptionManager.self) var subscriptionManager
-    @Environment(TranslationQuotaManager.self) var quotaManager
+    @Environment(TranslationEnergyManager.self) var energyManager
     @Binding var themeName: String
     @Binding var fontSize: Double
     @Binding var fontDesign: ReaderFont
@@ -614,9 +614,9 @@ extension ReaderView {
         
         // Pro users bypass energy check
         if !subscriptionManager.isPro {
-            // Check if user has quota
-            if !quotaManager.canTranslate(charCount: text.count) {
-                showOutOfQuotaOverlay = true
+            // Check if user has energy
+            if !energyManager.canTranslate(charCount: text.count) {
+                showOutOfEnergyOverlay = true
                 Haptics.warning()
                 return
             }
@@ -628,9 +628,9 @@ extension ReaderView {
         
         Task {
             do {
-                // Consume quota for free users
+                // Consume energy for free users
                 if !subscriptionManager.isPro {
-                    _ = quotaManager.consumeQuota(charCount: text.count)
+                    _ = energyManager.consumeEnergy(charCount: text.count)
                 }
                 
                 let translated = try await translationManager.translateSelection(text: text)

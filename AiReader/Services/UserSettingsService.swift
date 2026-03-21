@@ -71,17 +71,23 @@ public class UserSettingsService {
     @UserDefault(key: "AiReaderDeviceId", defaultValue: nil)
     public var deviceId: String?
     
-    // MARK: - Quota Settings
-    @UserDefault(key: AppConfiguration.UserDefaultsKeys.translationQuotaChars, defaultValue: nil)
-    public var availableQuotaChars: Int?
+    // MARK: - Energy Settings
+    @UserDefault(key: "TranslationEnergy_Current", defaultValue: nil)
+    public var currentEnergy: Double?
     
-    @UserDefault(key: AppConfiguration.UserDefaultsKeys.lastQuotaResetDate, defaultValue: 0)
-    public var lastQuotaResetDate: Double
+    @UserDefault(key: "TranslationEnergy_LastRegenTime", defaultValue: 0)
+    public var lastRegenTime: Double
     
-    @UserDefault(key: "TranslationQuota_TotalAdsWatched", defaultValue: 0)
+    @UserDefault(key: "TranslationEnergy_TotalAdsWatched", defaultValue: 0)
     public var totalAdsWatched: Int
     
-    @UserDefault(key: "TranslationQuota_TotalChars", defaultValue: 0)
+    @UserDefault(key: "TranslationEnergy_LastDailyBonusDate", defaultValue: 0)
+    public var lastDailyBonusDate: Double
+    
+    @UserDefault(key: "TranslationEnergy_CurrentStreak", defaultValue: 0)
+    public var currentStreak: Int
+    
+    @UserDefault(key: "TranslationEnergy_TotalChars", defaultValue: 0)
     public var totalCharsTranslated: Int
     
     

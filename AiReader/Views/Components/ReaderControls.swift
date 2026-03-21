@@ -9,7 +9,7 @@ struct ReaderControls: View {
     var onDismiss: () -> Void
     var onShowSearch: () -> Void // New callback
     
-    @Environment(TranslationQuotaManager.self) var quotaManager
+    @Environment(TranslationEnergyManager.self) var energyManager
     
     var body: some View {
         ZStack {
@@ -48,13 +48,11 @@ struct ReaderControls: View {
                 // Unified Energy & Tools Pill
                 HStack(spacing: 12) {
                     if !RevenueCatSubscriptionManager.shared.isPro {
-                        Text("AI: \(quotaManager.availableQuotaChars / 1000)k")
-                            .font(.caption.weight(.medium))
-                            .foregroundColor(theme.textColor)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(theme.textColor.opacity(0.1))
-                            .clipShape(Capsule())
+                        if energyManager.shouldShowEnergyBar {
+                            EnergyRingView(theme: theme, onWatchAd: {
+                                NotificationCenter.default.post(name: .showRewardedAd, object: nil)
+                            })
+                        }
                     }
                     
                     // Top Right Tools
@@ -96,7 +94,7 @@ struct ReaderControls: View {
                         .accessibilityLabel("Поиск")
                     }
                 }
-                .padding(.leading, RevenueCatSubscriptionManager.shared.isPro ? 4 : 12)
+                .padding(.leading, energyManager.shouldShowEnergyBar && !RevenueCatSubscriptionManager.shared.isPro ? 4 : 4)
                 .padding(.trailing, 4)
                 .liquidGlass(cornerRadius: 22, highlightOpacity: 0.3)
             }
