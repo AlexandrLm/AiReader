@@ -248,6 +248,11 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         }
         
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            // Prevent layout shifts or programmatic scrolling from overwriting the reading progress
+            guard scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating else {
+                return
+            }
+            
             scrollReportWorkItem?.cancel()
             
             let workItem = DispatchWorkItem { [weak self] in
