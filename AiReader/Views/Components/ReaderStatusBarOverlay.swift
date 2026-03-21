@@ -21,24 +21,7 @@ struct ReaderStatusBarOverlay: View {
                 
                 VStack(spacing: 4) {
                     // Existing Progress Bar
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule()
-                                .fill(theme.textColor.opacity(0.08))
-                            Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [theme.tintColor.opacity(0.8), theme.tintColor],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                                .frame(width: geo.size.width * max(0, min(1, progress)))
-                                .animation(.easeOut(duration: 0.3), value: progress)
-                        }
-                    }
-                    .frame(height: 3)
-                    .padding(.horizontal, ReaderTheme.horizontalPadding)
+
                     
                     HStack {
                         // Time
