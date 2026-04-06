@@ -11,6 +11,7 @@ final class SDBook {
     var importDate: Date
     var lastReadDate: Date
     var lastReadPosition: Int
+    var lastReadParagraphId: String?
     var totalParagraphs: Int
     var totalCharacters: Int
     var isImported: Bool
@@ -77,6 +78,7 @@ extension SDBook {
             fileName: fileName
         )
         book.lastReadPosition = lastReadPosition
+        book.lastReadParagraphId = lastReadParagraphId.flatMap { UUID(uuidString: $0) }
         book.lastReadDate = lastReadDate
         book.totalParagraphs = totalParagraphs
         book.totalCharacters = totalCharacters

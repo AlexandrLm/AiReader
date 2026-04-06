@@ -279,23 +279,26 @@ struct ReaderView: View {
     
     private func handleModeChange() {
         Task { @MainActor in
+            // Save current position before mode switch
+            viewModel.saveProgressInternal(viewModel.currentVisibleIndex)
+            
             withAnimation(.easeOut(duration: 0.15)) {
                 contentOpacity = 0
             }
             
             do {
-                try await Task.sleep(nanoseconds: 150_000_000)
+                try await Task.sleep(nanoseconds: 180_000_000)
             } catch {
                 Log.error("Sleep interrupted: \(error.localizedDescription)")
             }
             triggerRecalculate(forceRebuild: true)
             do {
-                try await Task.sleep(nanoseconds: 100_000_000)
+                try await Task.sleep(nanoseconds: 200_000_000)
             } catch {
                 Log.error("Sleep interrupted: \(error.localizedDescription)")
             }
             
-            withAnimation(.easeIn(duration: 0.2)) {
+            withAnimation(.easeIn(duration: 0.25)) {
                 contentOpacity = 1
             }
             Haptics.soft()
@@ -397,6 +400,7 @@ private struct ReaderEventModifiers: ViewModifier {
     
     private func handleScenePhaseChange(oldPhase: ScenePhase, newPhase: ScenePhase) {
         if newPhase == .background || newPhase == .inactive {
+            // Force immediate save — don't rely on debounce when app may be killed
             viewModel.onDisappear()
         } else if newPhase == .active && oldPhase != .active {
             if !viewModel.isLoading && viewSize != .zero {

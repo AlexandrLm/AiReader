@@ -100,8 +100,9 @@ class DatabaseService {
         }.value
     }
     
-    func updateProgress(bookId: UUID, position: Int, total: Int? = nil) async {
+    func updateProgress(bookId: UUID, position: Int, total: Int? = nil, paragraphId: UUID? = nil) async {
         let container = self.modelContainer
+        let paragraphIdString = paragraphId?.uuidString
         
         await Task.detached(priority: .background) {
             let context = ModelContext(container)
@@ -111,6 +112,9 @@ class DatabaseService {
                 if let book = try context.fetch(descriptor).first {
                     book.lastReadPosition = position
                     book.lastReadDate = Date()
+                    if let paragraphIdStr = paragraphIdString {
+                        book.lastReadParagraphId = paragraphIdStr
+                    }
                     if let total = total {
                          book.totalParagraphs = total
                     }
@@ -123,13 +127,16 @@ class DatabaseService {
     }
     
     /// Synchronous version for critical saves (like app termination)
-    func updateProgressSync(bookId: UUID, position: Int, total: Int? = nil) {
+    func updateProgressSync(bookId: UUID, position: Int, total: Int? = nil, paragraphId: UUID? = nil) {
         let descriptor = FetchDescriptor<SDBook>(predicate: #Predicate { $0.id == bookId })
         
         do {
             if let book = try modelContext.fetch(descriptor).first {
                 book.lastReadPosition = position
                 book.lastReadDate = Date()
+                if let paragraphIdStr = paragraphId?.uuidString {
+                    book.lastReadParagraphId = paragraphIdStr
+                }
                 if let total = total {
                      book.totalParagraphs = total
                 }

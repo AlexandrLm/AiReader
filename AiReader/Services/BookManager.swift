@@ -20,9 +20,9 @@ class BookManager {
     private let importService: BookImportService
     let coverService: BookCoverService
     
-    private let saveProgressSubject = PassthroughSubject<(bookId: UUID, position: Int, total: Int?), Never>()
+    private let saveProgressSubject = PassthroughSubject<(bookId: UUID, position: Int, total: Int?, paragraphId: UUID?), Never>()
     private var cancellables = Set<AnyCancellable>()
-    private var pendingSave: (bookId: UUID, position: Int, total: Int?)?
+    private var pendingSave: (bookId: UUID, position: Int, total: Int?, paragraphId: UUID?)?
     
     init(modelContainer: ModelContainer) {
         self.databaseService = DatabaseService(modelContainer: modelContainer)
@@ -38,11 +38,11 @@ class BookManager {
     
     private func setupDebounce() {
         saveProgressSubject
-            .debounce(for: .seconds(1), scheduler: RunLoop.main)
+            .debounce(for: .seconds(0.5), scheduler: RunLoop.main)
             .sink { [weak self] progress in
                 guard let self = self else { return }
                 Task {
-                    await self.databaseService.updateProgress(bookId: progress.bookId, position: progress.position, total: progress.total)
+                    await self.databaseService.updateProgress(bookId: progress.bookId, position: progress.position, total: progress.total, paragraphId: progress.paragraphId)
                     await MainActor.run {
                         self.pendingSave = nil
                     }
@@ -262,9 +262,10 @@ class BookManager {
     
     // MARK: - Progress
     
-    func saveProgress(for bookId: UUID, position: Int, total: Int? = nil) {
+    func saveProgress(for bookId: UUID, position: Int, total: Int? = nil, paragraphId: UUID? = nil) {
         if let index = books.firstIndex(where: { $0.id == bookId }) {
             books[index].lastReadPosition = position
+            books[index].lastReadParagraphId = paragraphId
             books[index].lastReadDate = Date()
             
             if let total = total, total > 0 {
@@ -272,15 +273,15 @@ class BookManager {
             }
         }
         
-        pendingSave = (bookId, position, total)
-        saveProgressSubject.send((bookId: bookId, position: position, total: total))
+        pendingSave = (bookId, position, total, paragraphId)
+        saveProgressSubject.send((bookId: bookId, position: position, total: total, paragraphId: paragraphId))
     }
     
     func forceSave() {
         guard let pending = pendingSave else { return }
         pendingSave = nil
         
-        databaseService.updateProgressSync(bookId: pending.bookId, position: pending.position, total: pending.total)
+        databaseService.updateProgressSync(bookId: pending.bookId, position: pending.position, total: pending.total, paragraphId: pending.paragraphId)
     }
     
     func getProgress(for bookId: UUID) -> Int {

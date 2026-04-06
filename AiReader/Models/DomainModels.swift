@@ -6,6 +6,7 @@ struct Book: Identifiable, Codable, Hashable, Sendable {
     var author: String
     var fileName: String
     var lastReadPosition: Int = 0
+    var lastReadParagraphId: UUID?
     var lastReadDate: Date?
     var totalParagraphs: Int = 0
     var totalCharacters: Int = 0

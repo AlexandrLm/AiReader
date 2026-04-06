@@ -115,7 +115,7 @@ struct PageViewController: UIViewControllerRepresentable {
         
         // Cache for view controllers (±3 pages for smooth navigation)
         private var vcCache: [Int: SinglePageViewController] = [:]
-        private let cacheRadius = 3
+        private let cacheRadius = 4
         
         init(parent: PageViewController) {
             self.parent = parent
@@ -183,8 +183,8 @@ struct PageViewController: UIViewControllerRepresentable {
         
         /// Preloads adjacent pages asynchronously for smoother navigation
         private func preloadAdjacentPages(around index: Int) {
-            // Preload ±2 pages for better experience
-            let offsets = [-2, -1, 1, 2]
+            // Preload ±3 pages for better experience
+            let offsets = [-3, -2, -1, 1, 2, 3]
             
             for offset in offsets {
                 let adjacentIndex = index + offset
@@ -391,6 +391,7 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
     
     func configure(page: RenderPage, textStorage: NSTextStorage?, theme: ReaderTheme) {
         let themeChanged = self.theme?.rawValue != theme.rawValue
+        let rangeChanged = self.page?.range != page.range
         
         self.page = page
         self.sharedTextStorage = textStorage
@@ -410,10 +411,17 @@ class SinglePageViewController: UIViewController, UIGestureRecognizerDelegate {
         }
         
         textView.textContainerInset = page.contentInsets
+        
+        // Only update text content if range actually changed (avoid redundant NSTextStorage copies)
+        guard rangeChanged else { return }
+        
         let charRange = page.range
-        // Ensure we don't crash if range is somehow out of bounds
         if let storage = textStorage, charRange.location + charRange.length <= storage.length {
-            textView.attributedText = storage.attributedSubstring(from: charRange)
+            let newContent = storage.attributedSubstring(from: charRange)
+            // Use crossfade for smooth visual transition when content updates
+            UIView.transition(with: textView, duration: 0.15, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+                textView.attributedText = newContent
+            }
         }
     }
     

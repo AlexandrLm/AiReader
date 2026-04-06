@@ -47,7 +47,7 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         textView.isPagingEnabled = false
         textView.alwaysBounceVertical = true
         textView.alwaysBounceHorizontal = false
-        textView.decelerationRate = .fast
+        textView.decelerationRate = .normal
         
         // Custom Interaction
         textView.onCustomTranslate = { text in
@@ -103,14 +103,35 @@ struct UnifiedReaderTextView: UIViewRepresentable {
             context.coordinator.lastUpdateVersion = updateVersion
             
             let textToUpdate = attributedText
+            
+            // Capture current scroll proportion before update
+            let oldOffset = uiView.contentOffset.y
+            let oldHeight = uiView.contentSize.height
+            let scrollProportion = oldHeight > 0 ? oldOffset / oldHeight : 0
+            
+            // Suppress implicit animations during text replacement
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            
+            context.coordinator.isRestoringPosition = true
+            uiView.attributedText = textToUpdate
+            
+            // Restore scroll position using proportion as fast initial estimate
+            if oldHeight > 0 && uiView.contentSize.height > 0 {
+                let estimatedOffset = scrollProportion * uiView.contentSize.height
+                uiView.contentOffset = CGPoint(x: 0, y: max(0, estimatedOffset))
+            }
+            
+            // Then refine position using paragraph-based anchor
+            if context.coordinator.parent.currentParagraphIndex >= 0 {
+                context.coordinator.restoreScrollPosition(to: context.coordinator.parent.currentParagraphIndex, in: uiView)
+            }
+            
+            CATransaction.commit()
+            
+            // Delay clearing the flag to prevent scroll callbacks from firing during layout
             DispatchQueue.main.async {
-                uiView.attributedText = textToUpdate
-                
-                // Fix: Anchor to the current paragraph index instead of relative percentage
-                // This prevents the view from "jumping" when content above expands
-                if context.coordinator.parent.currentParagraphIndex >= 0 {
-                    context.coordinator.restoreScrollPosition(to: context.coordinator.parent.currentParagraphIndex, in: uiView)
-                }
+                context.coordinator.isRestoringPosition = false
             }
         }
         
@@ -137,6 +158,7 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         var lastUpdateVersion: Int = 0
         weak var lastAttributedText: NSAttributedString?
         var lastNavigationTarget: Int = -1
+        var isRestoringPosition: Bool = false
         
         private var scrollSubject = PassthroughSubject<UIScrollView, Never>()
         private var cancellables = Set<AnyCancellable>()
@@ -234,7 +256,8 @@ struct UnifiedReaderTextView: UIViewRepresentable {
         
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
             // Prevent layout shifts or programmatic scrolling from overwriting the reading progress
-            guard scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating else {
+            guard !isRestoringPosition,
+                  scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating else {
                 return
             }
             

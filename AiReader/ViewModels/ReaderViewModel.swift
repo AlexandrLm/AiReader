@@ -93,14 +93,25 @@ class ReaderViewModel {
             self.bookContent = content
             self.restorePosition()
             
-            let total = content.paragraphs.count
-            bookManager.saveProgress(for: book.id, position: book.lastReadPosition, total: total)
+            // Save with paragraphId for reliable next restoration
+            saveProgressInternal(currentVisibleIndex)
         }
         self.isLoading = false
     }
     
     private func restorePosition() {
-        self.currentVisibleIndex = book.lastReadPosition
+        // Try UUID-based restoration first (stable across re-parsing)
+        if let savedId = book.lastReadParagraphId,
+           let resolvedIndex = bookContent?.paragraphs.firstIndex(where: { $0.id == savedId }) {
+            self.currentVisibleIndex = resolvedIndex
+            Log.general.debug("Restored position via paragraphId to index \(resolvedIndex)")
+        } else {
+            // Fallback to numeric index
+            let total = bookContent?.paragraphs.count ?? 0
+            self.currentVisibleIndex = min(book.lastReadPosition, max(0, total - 1))
+        }
+        // Set scroll target for immediate navigation in scroll mode
+        self.scrollTarget = self.currentVisibleIndex
     }
     
     // MARK: - Layout & Pagination Wrappers
@@ -294,7 +305,13 @@ class ReaderViewModel {
     
     func saveProgressInternal(_ index: Int) {
         let total = bookContent?.paragraphs.count ?? 0
-        bookManager?.saveProgress(for: book.id, position: index, total: total)
+        let paragraphId: UUID?
+        if let content = bookContent, index >= 0, index < content.paragraphs.count {
+            paragraphId = content.paragraphs[index].id
+        } else {
+            paragraphId = nil
+        }
+        bookManager?.saveProgress(for: book.id, position: index, total: total, paragraphId: paragraphId)
     }
     
     func onDisappear() {
