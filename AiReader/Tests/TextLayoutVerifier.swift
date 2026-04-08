@@ -5,7 +5,9 @@ import SwiftUI
 /// Usage: Call `await TextLayoutVerifier.verify()` from App.init or a debug button
 enum TextLayoutVerifier {
     static func verify() async {
+        #if DEBUG
         print("🔍 Starting TextLayoutEngine Verification...")
+        #endif
         
         let engine = TextLayoutEngine()
         
@@ -18,7 +20,9 @@ enum TextLayoutVerifier {
         let bookId = content.id
         
         // 1. Verify Cache Uniqueness for Translations
+        #if DEBUG
         print("   Checking Cache Uniqueness...")
+        #endif
         let id1 = paragraphs[0].id
         
         // Run 1: Translation "A"
@@ -55,6 +59,7 @@ enum TextLayoutVerifier {
         let string1 = result1.attributedString.string
         let string2 = result2.attributedString.string
         
+        #if DEBUG
         if string1.contains("Translation A") && string2.contains("Translation B") && !string2.contains("Translation A") {
             print("✅ Cache Verification PASSED: Results differ despite same translation count.")
         } else {
@@ -62,13 +67,17 @@ enum TextLayoutVerifier {
             print("   Result 1: \(string1)")
             print("   Result 2: \(string2)")
         }
+        #endif
         
         // 2. Thread Safety / Result Type Check
+        #if DEBUG
         print("   Checking Thread Safety...")
+        #endif
         // We verify that the result does NOT contain an NSTextStorage that is linked to the actor
         // Since we explicitly return NSAttributedString now, the View must create its own Storage.
         // We simulate that here.
         let storage = NSTextStorage(attributedString: result1.attributedString)
+        #if DEBUG
         if storage.layoutManagers.isEmpty {
             print("✅ Memory Safety PASSED: Result returned raw attributed string, no dangling layout managers.")
         } else {
@@ -76,5 +85,6 @@ enum TextLayoutVerifier {
         }
         
         print("🏁 Verification Complete.")
+        #endif
     }
 }

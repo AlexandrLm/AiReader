@@ -14,13 +14,55 @@ struct AiReaderApp: App {
             SDAnnotation.self
         ])
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-
-        do {
-            return try ModelContainer(for: schema, configurations: modelConfiguration)
-        } catch {
-            fatalError("Could not create ModelContainer: \(error)")
+        
+        // 1. Try to create container
+        if let container = try? ModelContainer(for: schema, configurations: modelConfiguration) {
+            return container
         }
+        
+        print("[AiReader] ModelContainer creation failed, attempting recovery...")
+        
+        // 2. Delete all SQLite files using exact URL from configuration
+        deleteSwiftDataStore(at: modelConfiguration.url)
+        
+        // 3. Try again
+        if let container = try? ModelContainer(for: schema, configurations: modelConfiguration) {
+            print("[AiReader] ModelContainer recovered successfully")
+            return container
+        }
+        
+        // 4. Last resort — In-Memory
+        let fallbackConfig = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        if let container = try? ModelContainer(for: schema, configurations: fallbackConfig) {
+            print("[AiReader] WARNING: Running in-memory only mode due to persistent storage failure")
+            return container
+        }
+        
+        fatalError("Could not create ModelContainer even after recovery attempts")
     }()
+    
+    private static func deleteSwiftDataStore(at url: URL) {
+        let fileManager = FileManager.default
+        let basePath = url.path
+        
+        // SQLite creates 3 related files. Delete all together.
+        let filesToDelete = [
+            basePath,
+            basePath + "-shm",
+            basePath + "-wal"
+        ]
+        
+        for file in filesToDelete {
+            if fileManager.fileExists(atPath: file) {
+                do {
+                    try fileManager.removeItem(atPath: file)
+                    print("[AiReader] Deleted corrupted store file: \(file)")
+                } catch {
+                    print("[AiReader] Could not delete store file \(file): \(error.localizedDescription)")
+                }
+            }
+        }
+    }
     
     @State private var bookManager = BookManager(modelContainer: sharedModelContainer)
     @State private var subscriptionManager = RevenueCatSubscriptionManager.shared
