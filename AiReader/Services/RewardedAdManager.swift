@@ -1,24 +1,26 @@
 import Foundation
 import UIKit
 import Combine
+import Observation
 import YandexMobileAds
 import os
 
 /// Manages rewarded video ads via Yandex Mobile Ads SDK
 /// Handles loading, showing, and rewarding users for watching ads
 @MainActor
-final class RewardedAdManager: NSObject, ObservableObject {
+@Observable
+final class RewardedAdManager: NSObject {
     
     // MARK: - Published Properties
     
     /// Whether an ad is currently loaded and ready to show
-    @Published private(set) var isAdReady: Bool = false
+    private(set) var isAdReady: Bool = false
     
     /// Whether an ad is currently loading
-    @Published private(set) var isLoading: Bool = false
+    private(set) var isLoading: Bool = false
     
     /// Error message if ad failed to load
-    @Published private(set) var errorMessage: String?
+    private(set) var errorMessage: String?
     
     /// Whether ad loading should be attempted (false for Pro users)
     var shouldLoadAds: Bool {

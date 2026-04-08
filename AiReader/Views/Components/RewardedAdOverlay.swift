@@ -4,7 +4,7 @@ import SwiftUI
 /// Offers option to watch ad, claim daily bonus, or upgrade to Pro
 struct RewardedAdOverlay: View {
     @Environment(TranslationEnergyManager.self) var energyManager
-    @StateObject private var adManager = RewardedAdManager.shared
+    @State private var adManager = RewardedAdManager.shared
     @State private var subscriptionManager = RevenueCatSubscriptionManager.shared
     
     @Binding var isPresented: Bool

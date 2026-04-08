@@ -1,8 +1,7 @@
 import Foundation
-import Combine
 
 @MainActor
-protocol TranslationEnergyManaging: ObservableObject {
+protocol TranslationEnergyManaging {
     var currentEnergy: Double { get }
     var isOutOfEnergy: Bool { get }
     var timeUntilNextRegen: TimeInterval { get }

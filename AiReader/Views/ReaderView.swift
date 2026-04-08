@@ -20,7 +20,7 @@ struct ReaderView: View {
     @State private var viewModel: ReaderViewModel
     @State private var translationManager = TranslationManager()
     @Environment(TranslationEnergyManager.self) var energyManager
-    @StateObject private var adManager = RewardedAdManager.shared
+    @State private var adManager = RewardedAdManager.shared
     
     // MARK: - User Settings (AppStorage)
     
