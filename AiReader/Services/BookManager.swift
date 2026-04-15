@@ -1,12 +1,51 @@
 import Foundation
 import SwiftUI
+import RevenueCat
 import Combine
 import SwiftData
 import os
 
 @MainActor
+protocol BookManaging {
+    var books: [Book] { get }
+    var folders: [Folder] { get }
+    var isLoading: Bool { get }
+    var errorMessage: String? { get }
+    var isImportingExternal: Bool { get }
+    
+    func loadBooks() async
+    func importBook(from sourceURL: URL) async -> Book?
+    func loadContent(for book: Book) async -> BookContent?
+    func loadCover(for book: Book) -> UIImage?
+    func deleteBook(_ book: Book)
+    func createFolder(name: String) async
+    func deleteFolder(_ folder: Folder) async
+    func renameFolder(_ folder: Folder, newName: String) async
+    func moveBook(_ book: Book, to folder: Folder?) async
+    func updateMetadata(for book: Book, title: String, author: String) async
+    func saveProgress(for bookId: UUID, position: Int, total: Int?, paragraphId: UUID?)
+    func forceSave()
+    func importFileOrArchive(from sourceURL: URL) async -> [Book]
+}
+
+protocol SubscriptionManaging: AnyObject {
+    var isProUser: Bool { get }
+    var isLoading: Bool { get }
+    var errorMessage: String? { get }
+    var isPro: Bool { get }
+    var offerings: Offerings? { get }
+    var managementURL: URL? { get }
+    
+    func configure()
+    func refreshCustomerInfo() async
+    func fetchOfferings() async
+    func purchase(package: Package) async throws
+    func restorePurchases() async throws
+}
+
+@MainActor
 @Observable
-class BookManager {
+class BookManager: BookManaging {
     var books: [Book] = []
     var folders: [Folder] = []
     var isLoading: Bool = false
