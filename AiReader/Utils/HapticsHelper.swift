@@ -51,11 +51,4 @@ enum Haptics {
     static func error() {
         notification.notificationOccurred(.error)
     }
-    
-    /// Call before expected interaction to reduce latency
-    static func prepare() {
-        lightImpact.prepare()
-        mediumImpact.prepare()
-        selectionGenerator.prepare()
-    }
 }

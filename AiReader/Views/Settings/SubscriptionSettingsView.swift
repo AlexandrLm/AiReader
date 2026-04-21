@@ -423,9 +423,6 @@ private struct SecondaryActionButton: View {
     }
 }
 
-// MARK: - Feature Card
-
-
 // MARK: - Confetti View
 
 private struct ConfettiView: View {

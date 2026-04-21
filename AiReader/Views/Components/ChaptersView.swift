@@ -46,8 +46,6 @@ struct ChaptersView: View {
                 
                 ScrollView {
                     LazyVStack(spacing: 12) {
-                        // Removed top banner for compactness
-                        
                         if filteredChapters.isEmpty {
                             if searchText.isEmpty {
                                 emptyStateView
@@ -84,7 +82,6 @@ struct ChaptersView: View {
                                     }
                                 }
                             }
-                            // Container background removed
                         }
                     }
                     .padding(.horizontal)
@@ -214,9 +211,6 @@ struct ChapterRow: View {
                         .lineLimit(2)
                     
                     HStack(spacing: 8) {
-                        // Progress line removed (handled by ring)
-                        // Read text removed (handled by green circle)
-                        
                         // Translation progress indicator
                         if translationProgress > 0 {
                             HStack(spacing: 6) {

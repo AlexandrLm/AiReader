@@ -323,10 +323,6 @@ class BookManager: BookManaging {
         databaseService.updateProgressSync(bookId: pending.bookId, position: pending.position, total: pending.total, paragraphId: pending.paragraphId)
     }
     
-    func getProgress(for bookId: UUID) -> Int {
-        return books.first(where: { $0.id == bookId })?.lastReadPosition ?? 0
-    }
-    
     // MARK: - Smart Import (Files & Archives)
     
     /// Unified import entry-point: handles single book files and ZIP archives.
