@@ -129,8 +129,7 @@ class AnnotationService {
                 annotationId: ann.id,
                 rangeLocation: ann.rangeLocation,
                 rangeLength: ann.rangeLength,
-                color: ann.color,
-                hasNote: ann.note != nil && !(ann.note?.isEmpty ?? true)
+                color: ann.color
             )
             map[ann.paragraphId, default: []].append(highlight)
         }

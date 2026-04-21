@@ -27,13 +27,4 @@ enum TranslationDisplayMode: String, CaseIterable, Codable {
         case .parallel: return "rectangle.split.1x2"
         }
     }
-    
-    /// Следующий режим при циклическом переключении
-    var next: TranslationDisplayMode {
-        switch self {
-        case .off: return .replace
-        case .replace: return .parallel
-        case .parallel: return .off
-        }
-    }
 }

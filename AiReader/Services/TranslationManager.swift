@@ -44,7 +44,6 @@ class TranslationManager {
     private var bookContent: BookContent?
     private var bookTitle: String = ""
 
-    private var bookAuthor: String = ""
     var bookGlossary: [String: String] = [:]
     
     private var modelContext: ModelContext?
@@ -83,7 +82,6 @@ class TranslationManager {
     func configure(book: Book, content: BookContent, modelContext: ModelContext) {
         self.bookId = book.id
         self.bookTitle = book.title
-        self.bookAuthor = book.author
         self.bookContent = content
         self.modelContext = modelContext
         

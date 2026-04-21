@@ -114,7 +114,6 @@ struct AnnotationHighlight: Sendable {
     let rangeLocation: Int
     let rangeLength: Int
     let color: AnnotationColor
-    let hasNote: Bool
 }
 
 // MARK: - NSAttributedString Key

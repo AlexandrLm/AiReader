@@ -24,12 +24,6 @@ final class TranslationEnergyManager: TranslationEnergyManaging {
     
     // MARK: - Stats Properties
     
-    /// Estimated money saved (based on typical translation costs)
-    var estimatedMoneySaved: Double {
-        // Average cost: $0.02 per 100 chars (based on typical API pricing)
-        Double(totalCharsTranslated) / 100.0 * 0.02
-    }
-    
     /// Whether energy bar should be shown (hidden for Pro users)
     var shouldShowEnergyBar: Bool {
         !RevenueCatSubscriptionManager.shared.isPro
@@ -161,13 +155,6 @@ final class TranslationEnergyManager: TranslationEnergyManaging {
     /// Get formatted time until next regen
     var formattedTimeUntilRegen: String {
         formatTime(timeUntilNextRegen)
-    }
-    
-    /// Reset energy to max (for testing)
-    func resetEnergy() {
-        currentEnergy = AppConfiguration.Ads.maxEnergy
-        isOutOfEnergy = false
-        saveEnergy()
     }
     
     // MARK: - Passive Regeneration

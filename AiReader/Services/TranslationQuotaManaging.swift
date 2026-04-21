@@ -7,7 +7,6 @@ protocol TranslationEnergyManaging {
     var timeUntilNextRegen: TimeInterval { get }
     var totalCharsTranslated: Int { get }
     
-    var estimatedMoneySaved: Double { get }
     var shouldShowEnergyBar: Bool { get }
     var energyPercentage: Double { get }
     var overchargePercentage: Double { get }
@@ -20,6 +19,4 @@ protocol TranslationEnergyManaging {
     
     @discardableResult
     func rewardForAd() -> Double
-    
-    func resetEnergy()
 }

@@ -250,46 +250,6 @@ final class RevenueCatSubscriptionManager: NSObject {
         return max(0, days ?? 0)
     }
     
-    /// Check if subscription is expiring soon (within 7 days)
-    var isSubscriptionExpiringSoon: Bool {
-        guard let days = daysUntilExpiration else { return false }
-        return days <= 7 && !willRenew
-    }
-    
-    /// Human-readable subscription type name
-    var subscriptionTypeDisplayName: String? {
-        guard let productId = activeSubscriptionProductID else { return nil }
-        
-        // 1. Try to find the package in current offerings to get the exact type
-        if let offerings = offerings,
-           let package = offerings.current?.availablePackages.first(where: { $0.storeProduct.productIdentifier == productId }) {
-            switch package.packageType {
-            case .monthly: return "Ежемесячная"
-            case .annual: return "Годовая"
-            case .weekly: return "Еженедельная"
-            case .lifetime: return "Навсегда"
-            case .sixMonth: return "6 месяцев"
-            case .threeMonth: return "3 месяца"
-            case .twoMonth: return "2 месяца"
-            default: break
-            }
-        }
-        
-        // 2. Fallback to string matching
-        let lowerId = productId.lowercased()
-        if lowerId.contains("month") {
-            return "Ежемесячная"
-        } else if lowerId.contains("year") || lowerId.contains("annual") {
-            return "Годовая"
-        } else if lowerId.contains("week") {
-            return "Еженедельная"
-        } else if lowerId.contains("life") {
-            return "Навсегда"
-        }
-        
-        return "Pro"
-    }
-    
     /// Smart renewal message handling "Today", "Tomorrow" and days count
     var smartRenewalMessage: String? {
         guard let expirationDate = subscriptionExpirationDate else { return nil }

@@ -26,14 +26,6 @@ struct Book: Identifiable, Codable, Hashable, Sendable {
         return Double(lastReadPosition) / Double(totalParagraphs)
     }
     
-    /// Character-based progress for more accurate display.
-    /// Falls back to paragraph-based if character data unavailable.
-    var accurateProgress: Double {
-        guard totalParagraphs > 0 else { return 0 }
-        // Fallback to paragraph ratio (legacy books without character data)
-        return Double(lastReadPosition) / Double(totalParagraphs)
-    }
-    
     var isFinished: Bool {
         return progress > 0.95 // Read if > 95%
     }
