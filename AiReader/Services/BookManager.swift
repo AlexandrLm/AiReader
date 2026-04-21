@@ -159,7 +159,7 @@ class BookManager: BookManaging {
         coverService.loadCover(for: book)
     }
     
-    func preloadCovers(for books: [Book], limit: Int = 20) async {
+    func preloadCovers(for books: [Book], limit: Int = AppConfiguration.Performance.coverPreloadLimit) async {
         await coverService.preloadCovers(for: books, limit: limit)
     }
     

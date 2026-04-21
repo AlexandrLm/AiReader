@@ -115,7 +115,6 @@ struct ChaptersView: View {
     
 // MARK: - Subviews
     
-    // Removed currentChapterBanner
     
     private var noResultsView: some View {
         VStack(spacing: 12) {

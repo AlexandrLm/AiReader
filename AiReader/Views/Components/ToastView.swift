@@ -29,7 +29,7 @@ struct ToastItem: Identifiable, Equatable {
     let id = UUID()
     let message: String
     let type: ToastType
-    var duration: TimeInterval = 3.0
+    var duration: TimeInterval = AppConfiguration.UI.toastDuration
     
     static func == (lhs: ToastItem, rhs: ToastItem) -> Bool {
         lhs.id == rhs.id

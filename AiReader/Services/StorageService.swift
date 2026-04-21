@@ -7,11 +7,11 @@ enum StorageService {
     }
     
     static var booksDirectory: URL {
-        documentsDirectory.appendingPathComponent("Books")
+        documentsDirectory.appendingPathComponent(AppConfiguration.Storage.booksDirectory)
     }
     
     static var coversDirectory: URL {
-        documentsDirectory.appendingPathComponent("Covers")
+        documentsDirectory.appendingPathComponent(AppConfiguration.Storage.coversDirectory)
     }
     
     static var cacheDirectory: URL {

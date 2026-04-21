@@ -7,7 +7,7 @@ struct SkeletonLoaderView: View {
     
     @State private var shimmerPhase: CGFloat = 0
     
-    init(theme: ReaderTheme, lineCount: Int = 12, statusMessage: String? = nil) {
+    init(theme: ReaderTheme, lineCount: Int = AppConfiguration.UI.skeletonLineCount, statusMessage: String? = nil) {
         self.theme = theme
         self.lineCount = lineCount
         self.statusMessage = statusMessage

@@ -10,7 +10,7 @@ class BookCoverService {
     // Cover cache - nonisolated to avoid MainActor isolation issues in Swift 6
     private nonisolated(unsafe) let coverCache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
-        cache.countLimit = 50
+        cache.countLimit = AppConfiguration.UI.coverCacheLimit
         return cache
     }()
     
@@ -20,7 +20,7 @@ class BookCoverService {
         if let cached = coverCache.object(forKey: key) { return cached }
         
         let coverURL = book.coverUrl
-        if let image = downsampledImage(at: coverURL, targetWidth: 200) {
+        if let image = downsampledImage(at: coverURL, targetWidth: AppConfiguration.UI.coverThumbnailWidth) {
             coverCache.setObject(image, forKey: key)
             return image
         }
@@ -29,7 +29,7 @@ class BookCoverService {
     }
     
     /// Preload cover images for a batch of books.
-    func preloadCovers(for books: [Book], limit: Int = 20) async {
+    func preloadCovers(for books: [Book], limit: Int = AppConfiguration.Performance.coverPreloadLimit) async {
         let booksToPreload = Array(books.prefix(limit))
         
         for book in booksToPreload {
@@ -39,7 +39,7 @@ class BookCoverService {
                 continue
             }
             
-            if let image = downsampledImage(at: book.coverUrl, targetWidth: 200) {
+            if let image = downsampledImage(at: book.coverUrl, targetWidth: AppConfiguration.UI.coverThumbnailWidth) {
                 coverCache.setObject(image, forKey: key)
             }
         }
